@@ -1,14 +1,13 @@
 /**
- * HTML 생성 → (필요 시 페이지별 print zoom 주입) → 크롬 전체 인쇄 PDF
+ * HTML 생성 → 인쇄 맞춤 분할 → 크롬 인쇄 PDF
  * → 표지·목차 총 페이지를 실제 인쇄 쪽수와 동기화.
  *
- * HTML을 크롬에서 "PDF로 저장"해도 표기 쪽수와 같도록, zoom을 HTML에 인라인으로 남긴다.
+ * 크롬에서 HTML을 "PDF로 저장"해도 표기 쪽수와 같도록,
+ * 넘치는 논리 페이지를 미리 나누고 필요 시 zoom을 HTML에 남긴다.
  */
 import { PDFDocument } from "pdf-lib";
 import { generateProductReportHtml } from "../../src/lib/productReportHtml.js";
-import { htmlPagesToMergedPdf } from "./htmlPagesToPdf.mjs";
-
-const A4_CONTENT_PX = (253 * 96) / 25.4;
+import { htmlPagesToMergedPdf, refitHtmlPagesForPrint } from "./htmlPagesToPdf.mjs";
 
 function shownTotalPages(html) {
   const m =
@@ -21,12 +20,20 @@ function logicalPageCount(html) {
   return (String(html || "").match(/class="page[\s"]/g) || []).length;
 }
 
+function stampTotalPages(html, total) {
+  return String(html)
+    .replace(/총\s*\d+\s*페이지/g, `총 ${total}페이지`)
+    .replace(/전체\s*\d+\s*페이지/g, `전체 ${total}페이지`)
+    .replace(/__TOTAL_PAGES__/g, String(total));
+}
+
 /**
  * 각 논리 .page 높이를 재 크롬 인쇄용 zoom을 HTML에 인라인 주입
  * @param {import('puppeteer').Browser} browser
  * @param {string} html
  */
 export async function injectPrintFitZoom(browser, html) {
+  const A4_CONTENT_PX = (263 * 96) / 25.4;
   const page = await browser.newPage();
   try {
     await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 300000 });
@@ -34,6 +41,8 @@ export async function injectPrintFitZoom(browser, html) {
     const zooms = await page.evaluate((limit) => {
       return [...document.querySelectorAll(".page")].map((el) => {
         if (/cover-page/.test(el.className)) return 1;
+        if (/has-roomy-art/.test(el.innerHTML || "")) return 1;
+        if (/style="zoom:/.test(el.getAttribute("style") || "")) return 1;
         const dense = el.querySelector(".dense") || el;
         const ratio = dense.getBoundingClientRect().height / limit;
         if (ratio > 1.01 && ratio <= 1.5) {
@@ -44,16 +53,71 @@ export async function injectPrintFitZoom(browser, html) {
     }, A4_CONTENT_PX);
 
     let idx = 0;
-    const out = String(html).replace(/<div class="page([^"]*)"/g, (m, cls) => {
+    const out = String(html).replace(/<div class="page([^"]*)"([^>]*)>/g, (m, cls, rest) => {
       const z = zooms[idx] ?? 1;
       idx += 1;
       if (!z || z >= 0.999) return m;
-      // 기존 style 있으면 zoom만 갱신
-      return `<div class="page${cls}" style="zoom:${z.toFixed(4)}"`;
+      if (/style=/.test(rest)) {
+        return `<div class="page${cls}"${rest.replace(/style="/, `style="zoom:${z.toFixed(4)};`)}>`;
+      }
+      return `<div class="page${cls}" style="zoom:${z.toFixed(4)}"${rest}>`;
     });
     return out;
   } finally {
     await page.close();
+  }
+}
+
+/**
+ * 본문 텍스트가 거의 없는 PDF 쪽 제거(헤더/바닥글만 있는 빈 장).
+ * @param {import('puppeteer').Browser} browser
+ * @param {Buffer|Uint8Array} pdfBytes
+ */
+async function stripEmptyPdfPages(browser, pdfBytes) {
+  const probe = await browser.newPage();
+  try {
+    await probe.goto("about:blank");
+    await probe.addScriptTag({
+      url: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+    });
+    await probe.evaluate(() => {
+      // eslint-disable-next-line no-undef
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    });
+    const b64 = Buffer.from(pdfBytes).toString("base64");
+    const keep = await probe.evaluate(async (data) => {
+      const raw = atob(data);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+      // eslint-disable-next-line no-undef
+      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+      const out = [];
+      for (let n = 1; n <= doc.numPages; n += 1) {
+        const pg = await doc.getPage(n);
+        const tc = await pg.getTextContent();
+        let text = tc.items.map((it) => it.str).join("").replace(/\s+/g, "");
+        text = text
+          .replace(/천기노트\|.*?맞춤리포트/g, "")
+          .replace(/천기노트—참고용안내자료/g, "")
+          .replace(/천기노트.*?참고용안내자료/g, "");
+        // 표지·도표 전용 쪽은 글자가 적을 수 있어 차트 키워드·길이로 보존
+        const chartish = /(지수|그래프|월별|대운|오행|원국|십신|운성|신살|天機|貴人|천기노트)/.test(text);
+        if (text.length >= 40 || (chartish && text.length >= 12)) out.push(n - 1);
+      }
+      return out.length ? out : [0];
+    }, b64);
+
+    if (keep.length === (await PDFDocument.load(pdfBytes)).getPageCount()) {
+      return pdfBytes;
+    }
+    const src = await PDFDocument.load(pdfBytes);
+    const dst = await PDFDocument.create();
+    const copied = await dst.copyPages(src, keep);
+    copied.forEach((p) => dst.addPage(p));
+    return Buffer.from(await dst.save());
+  } finally {
+    await probe.close();
   }
 }
 
@@ -63,58 +127,71 @@ export async function injectPrintFitZoom(browser, html) {
  */
 export async function chromePrintHtmlToPdf(browser, html) {
   const page = await browser.newPage();
+  let buf;
   try {
     const running = `<div class="print-running-footer">천기노트 — 참고용 안내 자료</div>`;
     const hasRunning = /print-running-footer/.test(html);
     const doc = hasRunning ? html : String(html).replace(/<\/body>/i, `${running}</body>`);
     await page.setContent(doc, { waitUntil: "domcontentloaded", timeout: 300000 });
     await page.emulateMediaType("print");
-    const buf = await page.pdf({
+    buf = await page.pdf({
       format: "A4",
       printBackground: true,
       preferCSSPageSize: true,
       margin: { top: "0", right: "0", bottom: "0", left: "0" },
     });
-    return buf;
   } finally {
     await page.close();
   }
+  // HTML→크롬 인쇄 경로에서도 빈 꼬리 쪽 제거(미리보기 PDF 저장과 산출물 일치)
+  return stripEmptyPdfPages(browser, Buffer.from(buf));
 }
 
 /**
  * @param {import('puppeteer').Browser} browser
  * @param {object} reading
  * @param {object} [htmlOptions]
- * @param {{ preferMerged?: boolean }} [pdfOpts]
+ * @param {{ preferMerged?: boolean, preferChromePrint?: boolean }} [pdfOpts]
  */
 export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}, pdfOpts = {}) {
-  // 기본: 논리 .page 단독 병합 PDF(빈 꼬리·쪽수 폭증 방지).
-  // preferChromePrint=true 이면 크롬 전체인쇄(검수용).
-  const useChrome = Boolean(pdfOpts.preferChromePrint);
-  const useMerged = !useChrome;
+  // 기본: 인쇄 맞춤 HTML + 크롬 전체인쇄(= HTML에서 PDF 저장과 동일).
+  // preferMerged=true 이면 논리장 병합 PDF(검수·폴백).
+  const useMerged = Boolean(pdfOpts.preferMerged) && !Boolean(pdfOpts.preferChromePrint);
 
   let html = generateProductReportHtml(reading, htmlOptions);
-  if (useChrome) {
-    html = await injectPrintFitZoom(browser, html);
-  }
+  html = await refitHtmlPagesForPrint(browser, html);
+  // refit이 이미 zoom을 심음 — 추가 inject는 이중 zoom 방지로 생략
+  // (잔여 초과만 보완)
+  html = await injectPrintFitZoom(browser, html);
 
   const renderPdf = (docHtml) =>
     useMerged ? htmlPagesToMergedPdf(browser, docHtml) : chromePrintHtmlToPdf(browser, docHtml);
 
   let pdfBytes = await renderPdf(html);
+  // 헤더/바닥글만 있는 빈 꼬리 쪽 제거 후 쪽수 확정
+  if (!useMerged) {
+    pdfBytes = await stripEmptyPdfPages(browser, pdfBytes);
+  }
   let pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
   let logicalPages = logicalPageCount(html);
   let shown = shownTotalPages(html);
   let synced = shown === pdfPages;
 
   for (let pass = 0; pass < 3 && !synced; pass += 1) {
-    html = generateProductReportHtml(reading, { ...htmlOptions, totalPagesOverride: pdfPages });
-    if (!useMerged) {
-      html = await injectPrintFitZoom(browser, html);
+    html = stampTotalPages(html, pdfPages);
+    if (pass === 0 && htmlOptions.totalPagesOverride == null) {
+      let rebuilt = generateProductReportHtml(reading, { ...htmlOptions, totalPagesOverride: pdfPages });
+      rebuilt = await refitHtmlPagesForPrint(browser, rebuilt);
+      rebuilt = await injectPrintFitZoom(browser, rebuilt);
+      html = stampTotalPages(rebuilt, pdfPages);
     }
     pdfBytes = await renderPdf(html);
+    if (!useMerged) {
+      pdfBytes = await stripEmptyPdfPages(browser, pdfBytes);
+    }
     pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
     logicalPages = logicalPageCount(html);
+    html = stampTotalPages(html, pdfPages);
     shown = shownTotalPages(html);
     synced = shown === pdfPages;
   }

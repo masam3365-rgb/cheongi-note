@@ -26,7 +26,7 @@ export function estimateBodyWeight(html) {
   const cards = (raw.match(/class="card"/g) || []).length;
   const paras = (raw.match(/<p[\s>]/g) || []).length;
   const visuals = (raw.match(/data-visual=/g) || []).length;
-  const ornaments = (raw.match(/data-ornament=/g) || []).length;
+  const ornaments = (raw.match(/data-ornament=/g) || []).length + (raw.match(/data-art=/g) || []).length;
   const tables = (raw.match(/<table[\s>]/g) || []).length;
   const text = raw.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
   // 본문 길이를 자르지 않음 — A4 한 장(~1000px) 초과 과밀을 조기에 감지
@@ -55,15 +55,19 @@ function topicHint(html) {
 /**
  * 보고서 전역에서 1회씩만 소모하는 시각자료 금고
  */
-/** 본문에서 세운·월운 연도 추출 (없으면 null) */
+/** 본문에서 세운·월운 연도 추출 (없으면 null) — 해당 연도 월별 도표에만 사용 */
 export function extractContextYear(html) {
   const t = String(html || "");
   const sewoon = t.match(/(\d{4})\s*년\s*세운/);
   if (sewoon) return Number(sewoon[1]);
   const monthPack = t.match(/(\d{4})\s*년\s*\d+\s*[~～\-–]\s*\d+\s*월/);
   if (monthPack) return Number(monthPack[1]);
+  const oneMonth = t.match(/(\d{4})\s*년\s*\d{1,2}\s*월\s*운세/);
+  if (oneMonth) return Number(oneMonth[1]);
   const labeled = t.match(/(\d{4})\s*년\s*월별/);
   if (labeled) return Number(labeled[1]);
+  const dataYear = t.match(/data-year="(\d{4})"/);
+  if (dataYear) return Number(dataYear[1]);
   return null;
 }
 
@@ -259,15 +263,16 @@ export function createVisualBank(reading) {
   };
 }
 
-/** 이 미만이면 도표·장식으로 하단 공백 보완 (12.5pt 기준) */
-const SPARSE_SOFT = 680;
-const TARGET_FILL = 800;
+/** 이 미만이면 도표·장식으로 하단 공백 보완 (12.5pt·A4 기준) */
+const SPARSE_SOFT = 560;
+/** 채움 목표 — 반드시 PRINT_FIT 이하 (초과 채움→크롬 빈 꼬리 쪽) */
+const TARGET_FILL = 660;
 /** 일반 본문 병합 한도 — A4에 안전하게 들어가는 선 */
-const MERGE_SOFT = 820;
-/** 이보다 무거우면 카드 단위 분할 — 12.5pt에서 ~1.0 A4에 맞추면 인쇄 꼬리 감소 */
-const HEAVY_SOFT = 700;
-/** 인쇄 한 장 병합 상한(오버플로·빈 꼬리 방지) */
-const PRINT_FIT = 740;
+const MERGE_SOFT = 700;
+/** 이보다 무거우면 카드 단위 분할 */
+const HEAVY_SOFT = 640;
+/** 인쇄 한 장 병합·채움 상한(오버플로·빈 꼬리 방지) */
+const PRINT_FIT = 680;
 
 function sectionHeadCount(html) {
   return (String(html || "").match(/class="section-head"/g) || []).length;
@@ -788,24 +793,25 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const w = estimateBodyWeight(body);
     const chapterish = /\bchapter\b|keep-apart|month-flow|用語/.test(cur) || /month-flow|제\d+부/.test(body);
     // 이미 도표+장식이면 스킵. 희소·장 시작만 보완
+    if (/data-art=/.test(body)) continue; // 지정 전통 삽화가 있으면 추가 장식 금지
     if (/data-visual=/.test(body) && /data-ornament=/.test(body)) continue;
-    if (!chapterish && w >= 620) continue;
-    if (chapterish && w >= 780) continue;
+    if (!chapterish && w >= SPARSE_SOFT) continue;
+    if (chapterish && w >= TARGET_FILL) continue;
     let next = body;
     const hint = topicHint(next);
-    if (!/data-visual=/.test(next) && (w < 680 || (chapterish && w < 780))) {
+    if (!/data-visual=/.test(next) && (w < SPARSE_SOFT || (chapterish && w < TARGET_FILL))) {
       const forYear = extractContextYear(next);
-      const chart = bank.takeData(hint, { allowReuse: w < 560 || chapterish, forYear });
+      const chart = bank.takeData(hint, { allowReuse: w < 480 || chapterish, forYear });
       if (chart) {
         const trial = `${next}\n${chart}`;
-        if (estimateBodyWeight(trial) <= PRINT_FIT + (chapterish ? 80 : 40)) next = trial;
+        if (estimateBodyWeight(trial) <= PRINT_FIT) next = trial;
       }
     }
-    if (!/data-ornament=/.test(next) && estimateBodyWeight(next) < 600) {
-      const orn = bank.takeOrnament({ allowReuse: estimateBodyWeight(next) < 420 });
+    if (!/data-ornament=/.test(next) && estimateBodyWeight(next) < SPARSE_SOFT) {
+      const orn = bank.takeOrnament({ allowReuse: estimateBodyWeight(next) < 400 });
       if (orn) {
         const trial = `${next}\n${orn}`;
-        if (estimateBodyWeight(trial) <= PRINT_FIT + 60) next = trial;
+        if (estimateBodyWeight(trial) <= PRINT_FIT) next = trial;
       }
     }
     if (next !== body) finalPages[i] = rebuildPage(cur, next);

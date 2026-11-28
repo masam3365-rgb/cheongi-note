@@ -45,6 +45,7 @@ import {
   svgTenYearFlow,
   svgWuxingBalance,
 } from "./reportVisuals.js";
+import { reportArtBlock } from "./reportArt.js";
 
 function fortunePack(reading) {
   return buildCustomFortunePack(reading);
@@ -267,7 +268,8 @@ const WX_COLOR = {
 
 const STYLES = `
 /* 상·하 안전 여백 — 제목 잘림·고정 바닥글 겹침 방지 */
-@page { size: A4 portrait; margin: 16mm 14mm 28mm 14mm; }
+/* 하단 여백은 고정 안내문구만 확보 — 과도한 28mm는 본문 한도를 줄여 빈 꼬리 쪽을 만듦 */
+@page { size: A4 portrait; margin: 14mm 14mm 20mm 14mm; }
 * {
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
@@ -285,8 +287,8 @@ html, body {
   overflow-wrap: break-word;
 }
 p {
-  orphans: 4;
-  widows: 4;
+  orphans: 2;
+  widows: 2;
   margin: 0 0 0.5em;
   break-inside: auto;
   page-break-inside: auto;
@@ -297,10 +299,10 @@ p {
   padding: 0 0 4mm;
   position: relative;
   background: #f7f1e6;
-  page-break-after: always;
-  break-after: page;
+  /* 화면 구분만 — 인쇄 강제 break는 @media print의 .page+.page before만 사용(이중 break→빈 쪽) */
+  page-break-after: auto;
+  break-after: auto;
 }
-/* footer도 div라 :last-of-type 사용 금지 — sheet-root 마지막 .page만 해제 */
 .sheet-root > .page:last-child,
 .page.last-page {
   page-break-after: auto;
@@ -313,8 +315,9 @@ p {
 .page.flow { page-break-inside: auto; }
 /* 제목+첫 블록만 묶음 — 과대 keep은 Chromium이 무시하며 고립 제목을 만듦 */
 .keep-block {
-  break-inside: avoid;
-  page-break-inside: avoid;
+  /* 전체 avoid는 과대 블록에서 빈 꼬리 쪽을 만듦 — 제목 결합만 CSS로 유지 */
+  break-inside: auto;
+  page-break-inside: auto;
   break-after: auto;
 }
 .keep-block > .section-head {
@@ -326,8 +329,8 @@ p {
   page-break-before: avoid;
 }
 .card-keep {
-  break-inside: avoid;
-  page-break-inside: avoid;
+  break-inside: auto;
+  page-break-inside: auto;
 }
 h1, h2, h3, h4 {
   break-after: avoid;
@@ -618,18 +621,18 @@ h3 {
 .toc-page .section-head { margin: 0 0 4px; }
 .toc-page .quiet { margin: 0 0 4px !important; font-size: 10pt; line-height: 1.4; }
 
-/* —— 표·그래프 —— */
+/* —— 표·그래프 (글자·줄간격·여백 통일, 본문 12pt 계열) —— */
 .data-table {
-  width: 100%; border-collapse: collapse; font-size: 10.5pt; background: #fff;
+  width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; background: #fff;
 }
 .data-table th, .data-table td {
-  border: 1px solid #d0c0a4; padding: 6px 7px; text-align: center; vertical-align: middle;
+  border: 1px solid #d0c0a4; padding: 6px 7px; text-align: center; vertical-align: middle; line-height: 1.5;
 }
 .data-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; }
 .data-table td.left { text-align: left; }
 .data-table tr:nth-child(even) td { background: #fcf8f0; }
 .data-table.month-flow th, .data-table.month-flow td {
-  padding: 5px 6px; font-size: 10pt; line-height: 1.45; vertical-align: top;
+  padding: 6px 7px; font-size: 12pt; line-height: 1.5; vertical-align: top;
 }
 .data-table.month-flow td.left {
   text-align: left; word-break: keep-all; overflow-wrap: break-word; hyphens: auto;
@@ -686,23 +689,71 @@ h3 {
   print-color-adjust: exact !important;
 }
 .ornament.is-lotus { margin-top: 10px; margin-bottom: 4px; }
+/* 전통 삽화 — 본문 아래 빈 공간용, 과대 채움·추가 빈 쪽 방지 */
+.report-art {
+  margin: 12px auto 6px;
+  max-width: 460px;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.report-art img {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  max-height: 168px;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  border: 1px solid #d0c0a4;
+  background: #f7f1e6;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.report-art-caption {
+  margin: 5px 8px 0;
+  font-size: 9.5pt;
+  line-height: 1.45;
+  color: #6a5a4a;
+  letter-spacing: .02em;
+}
+/* 잔여 공백 장: 본문 아래 남는 공간의 세로 중앙(padding — 빈 div 붕괴 방지) */
+.dense.has-roomy-art {
+  box-sizing: border-box;
+}
+.sparse-art-rest {
+  width: 100%;
+  text-align: center;
+  margin: 0;
+  /* 상·하 동일 padding으로 중앙 배치 — 합이 한 장을 넘지 않게 조절 */
+  padding: 48mm 0;
+  box-sizing: border-box;
+}
+.report-art.is-roomy {
+  margin: 0 auto;
+  max-width: 360px;
+}
+.report-art.is-roomy img {
+  max-width: 360px;
+  max-height: 200px;
+}
 .year-points { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
 .year-points li { font-size: 12pt; line-height: 1.55; color: #3a342e; margin: 0 0 6px; list-style: none; }
 .year-points li strong { color: #8b1e1e; }
-.gloss-table { width: 100%; border-collapse: collapse; font-size: 10.5pt; background: #fff; margin-bottom: 8px; }
-.gloss-table th, .gloss-table td { border: 1px solid #d0c0a4; padding: 6px 7px; vertical-align: top; text-align: left; }
+.gloss-table { width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; background: #fff; margin-bottom: 8px; }
+.gloss-table th, .gloss-table td { border: 1px solid #d0c0a4; padding: 6px 7px; vertical-align: top; text-align: left; line-height: 1.5; }
 .gloss-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; white-space: nowrap; }
 .gloss-table td.term { font-weight: 700; color: #8b1e1e; white-space: nowrap; width: 72px; }
-.gloss-note { font-size: 10.5pt; color: #6a5a4a; margin: 0 0 8px; line-height: 1.45; }
-.compare-table { width: 100%; border-collapse: collapse; font-size: 10.5pt; margin: 6px 0 8px; }
-.compare-table th, .compare-table td { border: 1px solid #d9cbb0; padding: 5px 6px; vertical-align: top; line-height: 1.55; }
+.gloss-note { font-size: 12pt; color: #6a5a4a; margin: 0 0 8px; line-height: 1.5; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; margin: 6px 0 8px; }
+.compare-table th, .compare-table td { border: 1px solid #d9cbb0; padding: 6px 7px; vertical-align: top; line-height: 1.5; }
 .compare-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; }
 .compare-table td.lbl { width: 72px; font-weight: 700; color: #8b1e1e; background: #faf6ee; white-space: nowrap; }
 .compare-table td.good { background: #f3f8f1; }
 .compare-table td.bad { background: #fbf4f2; }
 .job-block {
   margin: 0 0 8px; padding: 6px 8px; border: 1px solid #e4d7c0; background: #fffdf8;
-  break-inside: avoid; page-break-inside: avoid;
+  break-inside: auto; page-break-inside: auto;
 }
 .job-block h4 { margin: 0 0 4px; font-size: 12pt; color: #8b1e1e; break-after: avoid; }
 .job-block .jobs { margin: 0; font-size: 11pt; line-height: 1.5; color: #3a342e; }
@@ -733,8 +784,9 @@ td, th {
     margin: 0 !important;
     padding: 0 !important;
     font-size: 12.5pt !important;
-    line-height: 1.6 !important;
+    line-height: 1.55 !important;
   }
+  p { orphans: 2; widows: 2; }
   /* 논리 .page 단위로 쪽 나눔 — after+before 이중 강제 시 빈 쪽이 생기므로 before만 사용 */
   .page {
     width: auto !important;
@@ -761,24 +813,18 @@ td, th {
   }
   /* 전통 표지 — A4 본문 영역에 맞춰 1장으로 (빈 표지 꼬리 쪽 방지) */
   .page.cover-page .book-cover {
-    min-height: 248mm !important;
-    height: 248mm !important;
-    max-height: 248mm !important;
+    min-height: 255mm !important;
+    height: 255mm !important;
+    max-height: 255mm !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
   }
-  .page.cover-page .report-header,
-  .page.cover-page .footer {
+  /* 인쇄 시 상단 report-header는 숨김.
+     Chromium이 header+본문을 한 덩어리로 밀어 첫 장을 통째로 비우는 버그 방지.
+     화면 미리보기에는 유지. 인쇄 브랜딩은 print-running-footer 사용. */
+  .page .report-header,
+  .page .footer {
     display: none !important;
-  }
-  /* 상단 헤더는 인쇄에도 유지 — 제목이 판면 상단에 붙어 잘리는 느낌 완화 */
-  .report-header {
-    display: block !important;
-    margin: 0 0 3px !important;
-    padding-bottom: 1px !important;
-    font-size: 8.5pt !important;
-    break-after: avoid !important;
-    page-break-after: avoid !important;
   }
   .card {
     padding: 8px 10px !important;
@@ -810,9 +856,9 @@ td, th {
     display: block !important;
     position: fixed;
     left: 0; right: 0;
-    /* @page bottom 28mm 안쪽 — 본문·월운 카드와 겹치지 않게 */
-    bottom: 6mm;
-    height: 5mm;
+    /* @page bottom 20mm 안쪽 */
+    bottom: 5mm;
+    height: 4.5mm;
     z-index: 10;
     text-align: center;
     font-size: 7.5pt;
@@ -825,7 +871,18 @@ td, th {
     pointer-events: none;
   }
   .no-print { display: none !important; }
-  .compare-table { font-size: 10.5pt; }
+  .compare-table,
+  .gloss-table,
+  .data-table {
+    font-size: 12pt !important;
+    line-height: 1.5 !important;
+  }
+  .compare-table th, .compare-table td,
+  .gloss-table th, .gloss-table td,
+  .data-table th, .data-table td {
+    padding: 6px 7px !important;
+    line-height: 1.5 !important;
+  }
   .compare-table td.lbl { white-space: normal; }
   /* card-keep/solid-card를 avoid로 두면 살짝 넘치는 장이 빈 꼬리 쪽을 많이 만듦 → auto */
   .visual-slot, .ornament {
@@ -872,6 +929,30 @@ td, th {
     text-align: center;
   }
   .visual-slot svg { max-height: 140px !important; }
+  .report-art {
+    margin: 10px auto 4px !important;
+    max-width: 440px !important;
+  }
+  .report-art img {
+    max-height: 155px !important;
+  }
+  .report-art-caption {
+    font-size: 9pt !important;
+    margin: 4px 6px 0 !important;
+  }
+  .sparse-art-rest {
+    width: 100% !important;
+    text-align: center !important;
+    padding: 48mm 0 !important;
+    box-sizing: border-box !important;
+  }
+  .report-art.is-roomy {
+    margin: 0 auto !important;
+    max-width: 340px !important;
+  }
+  .report-art.is-roomy img {
+    max-height: 190px !important;
+  }
   .evidence { break-inside: auto !important; page-break-inside: auto !important; }
   .evidence > h3,
   .card > h3,
@@ -1264,7 +1345,7 @@ function wuxingGuideRows() {
     .join("");
 }
 
-/** 용어 가이드 — 표가 A4 1장을 넘기지 않도록 2페이지로 분할 */
+/** 용어 가이드 — 오행 / 십신(+수묵) / 12운성·신살 로 나눠 하단 공백·잔여 빈 쪽을 줄임 */
 function glossaryGuidePages(reading, startNo) {
   const terms = collectChartTerms(reading.chart);
   const godRows = glossRows(terms.gods, TEN_GOD_GLOSS);
@@ -1283,16 +1364,22 @@ function glossaryGuidePages(reading, startNo) {
     <table class="gloss-table">
       <thead><tr><th>오행</th><th>자연 비유 · 삶의 의미</th><th>강점</th><th>주의점</th></tr></thead>
       <tbody>${wuxingGuideRows()}</tbody>
-    </table>
-    <h3 style="margin:8px 0 4px;color:#8b1e1e;font-size:12px">십신(나와 세상의 관계 역할)</h3>
-    <table class="gloss-table">
-      <thead><tr><th>용어</th><th>한자 뜻 · 쉬운 설명</th><th>강점</th><th>주의점</th></tr></thead>
-      <tbody>${godRows || `<tr><td colspan="4">십신 데이터를 준비 중입니다.</td></tr>`}</tbody>
     </table>`,
     startNo,
   );
   const p2 = page(
-    `<div class="section-head"><h2>핵심 용어 · 12운성·신살</h2><span class="num">用語 2</span></div>
+    `<div class="section-head"><h2>핵심 용어 · 십신</h2><span class="num">用語 2</span></div>
+    <h3 style="margin:8px 0 4px;color:#8b1e1e;font-size:12px">십신(나와 세상의 관계 역할)</h3>
+    <table class="gloss-table">
+      <thead><tr><th>용어</th><th>한자 뜻 · 쉬운 설명</th><th>강점</th><th>주의점</th></tr></thead>
+      <tbody>${godRows || `<tr><td colspan="4">십신 데이터를 준비 중입니다.</td></tr>`}</tbody>
+    </table>
+    ${reportArtBlock("pine")}`,
+    startNo + 1,
+    "flow",
+  );
+  const p3 = page(
+    `<div class="section-head"><h2>핵심 용어 · 12운성·신살</h2><span class="num">用語 3</span></div>
     <h3 style="margin:8px 0 4px;color:#8b1e1e;font-size:12px">12운성(기운의 호흡·온도)</h3>
     <table class="gloss-table">
       <thead><tr><th>용어</th><th>한자 뜻 · 쉬운 설명</th><th>강점</th><th>주의점</th></tr></thead>
@@ -1306,12 +1393,11 @@ function glossaryGuidePages(reading, startNo) {
     <div class="summary-panel" style="min-height:auto;margin-top:8px">
       <h3>이 사주에서 먼저 기억할 키워드</h3>
       <ul class="year-points" style="grid-template-columns:1fr">${tips || "<li>명식 용어를 준비 중입니다.</li>"}</ul>
-    </div>
-    ${svgWuxingBalance(reading.chart?.count || {})}`,
-    startNo + 1,
+    </div>`,
+    startNo + 2,
     "flow",
   );
-  return [p1, p2];
+  return [p1, p2, p3];
 }
 
 /** 3. 10부 차례 — 반드시 한 장 */
@@ -1518,7 +1604,7 @@ function buildOriginPages(reading, western) {
     pt(`${elementPhrase(k, "origin")} ${v} — ${WX_COLOR[k]?.label || k} 기운의 비중입니다.`),
   );
   pages.push(
-    sectionBlocks("오행 균형", "본원", [
+    `${sectionBlocks("오행 균형", "본원", [
       svgWuxingBalance(chart.count || {}),
       card("오행 분포", countLines.join("") || pt("오행 분포를 준비 중입니다.")),
       card("해석", [
@@ -1526,7 +1612,8 @@ function buildOriginPages(reading, western) {
         pt(`도움이 되는 기운은 ${favorBundlePhrase(ys.hee, "origin")}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi, "origin")}입니다. 옷·식탁·방위에 도움 기운을 먼저 들이면 선택이 가벼워집니다.`),
         pt(character?.tip || "오행이 부족한 쪽은 ‘더 하려는 욕심’보다 ‘한 가지를 규칙으로 넣는 일’이 효과가 큽니다."),
       ].join("")),
-    ]),
+    ])}
+    ${reportArtBlock("wuxing")}`,
   );
 
   const hideCards = (chart.pillars || [])
@@ -2215,8 +2302,11 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   n = 1;
   pages.push(reportIntroPage(reading, ++n));
   pages.push(overviewPage(reading, ++n));
-  pages.push(...glossaryGuidePages(reading, ++n));
-  n += 1;
+  {
+    const gloss = glossaryGuidePages(reading, ++n);
+    pages.push(...gloss);
+    n += gloss.length - 1;
+  }
   pages.push(tocPage(++n));
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
@@ -2226,9 +2316,11 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
     n = topic.nextNo;
   });
   pages.push(closingPage(reading, ++n));
+  const bank = createVisualBank(reading);
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
   return wrap(
     `${reading.displayName} · 3가지 맞춤 천기노트`,
-    finalizePageList(pages, options.totalPagesOverride).join("\n"),
+    finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
 
@@ -2245,8 +2337,11 @@ export function generateFullProductHtml(reading, options = {}) {
   n = 1;
   pages.push(reportIntroPage(reading, ++n));
   pages.push(overviewPage(reading, ++n));
-  pages.push(...glossaryGuidePages(reading, ++n));
-  n += 1;
+  {
+    const gloss = glossaryGuidePages(reading, ++n);
+    pages.push(...gloss);
+    n += gloss.length - 1;
+  }
   pages.push(tocPage(++n));
 
   const origin = appendBodies(pages, buildOriginPages(reading, western), n, { chapterFirst: true });
@@ -2399,11 +2494,62 @@ export function generateFullProductHtml(reading, options = {}) {
 
   // 전체 페이지: 얇은 장 병합·실데이터 도표/삽화로 하단 공백 보정(임의 수치·반복 삽화 금지)
   const bank = createVisualBank(reading);
-  const balanced = balanceWrappedPages(pages, bank);
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
   return wrap(
     `${reading.displayName} · 천기노트 풀 패키지`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
+}
+
+/** 실천 삽화·잔여 공백 오행도 배치(본문 삭제·축약 없음) */
+function applyPaidReportArtPass(pageList) {
+  const balanced = [...pageList];
+  const sunrise = reportArtBlock("sunrise");
+  if (sunrise && !balanced.some((h) => /data-art="sunrise"/.test(h))) {
+    for (let i = 0; i < balanced.length; i += 1) {
+      const html = balanced[i];
+      if (/cover-page|toc-page|目次/.test(html)) continue;
+      if (!/생활 속 실천/.test(html)) continue;
+      if (/data-art=/.test(html)) continue;
+      const dense = (html.match(/<div class="dense">([\s\S]*)<\/div>\s*<div class="footer">/) || [])[1];
+      if (dense == null) continue;
+      const w = estimateBodyWeight(dense);
+      if (w > 780 || w < 280) continue;
+      balanced[i] = html.replace(
+        /(<div class="dense">)([\s\S]*)(<\/div>\s*<div class="footer">)/,
+        `$1$2\n${sunrise}$3`,
+      );
+      break;
+    }
+  }
+  const sparseWuxing = reportArtBlock("wuxing", { roomy: true });
+  if (sparseWuxing) {
+    for (let i = 0; i < balanced.length; i += 1) {
+      const html = balanced[i];
+      if (/cover-page|toc-page|目次|book-cover/.test(html)) continue;
+      if (/data-art=/.test(html)) continue;
+      if (!/생활 속 실천/.test(html) || !/지금 실천할 일 한 가지/.test(html)) continue;
+      const denseMatch = html.match(/<div class="dense">([\s\S]*)<\/div>\s*<div class="footer">/);
+      if (!denseMatch) continue;
+      const dense = denseMatch[1];
+      const w = estimateBodyWeight(dense);
+      if (w < 650) continue;
+      const peeled = dense.match(
+        /^([\s\S]*)(<p>지금 실천할 일 한 가지:[^<]*<\/p>)((?:\s*<\/div>)*)\s*$/,
+      );
+      if (!peeled) continue;
+      const header = (html.match(/<div class="report-header">[\s\S]*?<\/div>/) || [""])[0];
+      const cls = ((html.match(/class="page([^"]*)"/) || [, " flow"])[1] || " flow").replace(/\bchapter\b/g, "");
+      balanced[i] = `<div class="page${cls}">${header}<div class="dense">${peeled[1].trim()}${peeled[3] || ""}</div>${footer(i + 1)}</div>`;
+      balanced.splice(
+        i + 1,
+        0,
+        `<div class="page flow keep-apart">${header}<div class="dense has-roomy-art"><div class="card counsel"><div class="card-body">${peeled[2]}</div></div><div class="sparse-art-rest">${sparseWuxing}</div></div>${footer(i + 2)}</div>`,
+      );
+      break;
+    }
+  }
+  return balanced;
 }
 
 export function generateProductReportHtml(reading, options = {}) {

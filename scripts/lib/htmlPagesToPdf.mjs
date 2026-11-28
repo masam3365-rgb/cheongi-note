@@ -4,6 +4,7 @@
  * 얇은 오버플로 꼬리(하단 50%+ 공백)를 막는다. 본문·글자 크기(12.5pt)는 유지.
  */
 import { PDFDocument } from "pdf-lib";
+import { reportArtBlock } from "../../src/lib/reportArt.js";
 
 function extractStyle(html) {
   const m = String(html || "").match(/<style>([\s\S]*?)<\/style>/);
@@ -22,7 +23,8 @@ function withLastPage(chunk) {
   );
 }
 
-const A4_CONTENT_PX = (253 * 96) / 25.4;
+/* @page margin 14+20 → 본문 가용 높이 263mm */
+const A4_CONTENT_PX = (263 * 96) / 25.4;
 
 const COMPACT_CSS = `
   .page, .dense, .card p, .evidence p, .solid-card p, p {
@@ -171,6 +173,278 @@ async function pdfOne(page) {
     preferCSSPageSize: true,
     margin: { top: "0", right: "0", bottom: "0", left: "0" },
   });
+}
+
+function stripInlineZoom(chunk) {
+  return String(chunk)
+    .replace(/\sstyle="zoom:[^"]*"/g, "")
+    .replace(/style="zoom:[^"]*;\s*/g, 'style="');
+}
+
+function applyZoom(chunk, z) {
+  const base = stripInlineZoom(chunk).replace(/\s*last-page\b/g, "");
+  if (!z || z >= 0.999) return base;
+  return base.replace(/<div class="page([^"]*)"/, `<div class="page$1" style="zoom:${z.toFixed(4)}"`);
+}
+
+function extractDenseInner(chunk) {
+  const m = String(chunk).match(/<div class="dense"[^>]*>([\s\S]*)<\/div>\s*<div class="footer">/);
+  return m ? m[1] : null;
+}
+
+/** 잔여 공백 장에 전통 오행도 삽입(본문 유지, 남는 공간 세로 중앙) */
+function withSparseWuxingArt(chunk) {
+  if (!chunk || /data-art=/.test(chunk) || /cover-page|toc-page|目次/.test(chunk)) return chunk;
+  const art = reportArtBlock("wuxing", { roomy: true });
+  if (!art) return chunk;
+  if (!/<div class="dense"[^>]*>/.test(chunk)) return chunk;
+  return String(chunk).replace(
+    /(<div class=")dense([^"]*"[^>]*>)([\s\S]*)(<\/div>\s*<div class="footer">)/,
+    `$1dense has-roomy-art$2$3<div class="sparse-art-rest">${art}</div>$4`,
+  );
+}
+
+function mergePageChunks(prev, cur) {
+  const prevBody = extractDenseInner(prev);
+  const curBody = extractDenseInner(cur);
+  if (prevBody == null || curBody == null) return null;
+  const header = (prev.match(/<div class="report-header">[\s\S]*?<\/div>/) || [""])[0];
+  const footer = (prev.match(/<div class="footer">[\s\S]*?<\/div>/) || [""])[0];
+  const cls = (prev.match(/class="page([^"]*)"/) || [, " "])[1].replace(/\bchapter\b/g, " ");
+  return `<div class="page${cls}">${header}<div class="dense">${prevBody}\n<hr class="rule" />\n${curBody}</div>${footer}</div>`;
+}
+
+/**
+ * 논리 .page가 A4를 넘치면 zoom 우선, 그래도 심하면 dense 분할.
+ * 거의 빈 꼬리 쪽은 직전 장에 흡수해 크롬 인쇄 빈 쪽을 줄인다.
+ * @param {import('puppeteer').Browser} browser
+ * @param {string} fullHtml
+ * @returns {Promise<string>}
+ */
+export async function refitHtmlPagesForPrint(browser, fullHtml) {
+  const style = extractStyle(fullHtml);
+  const chunks = pageChunksOf(fullHtml);
+  if (!chunks.length) return fullHtml;
+  const running = `<div class="print-running-footer">천기노트 — 참고용 안내 자료</div>`;
+  const headMatch = String(fullHtml).match(/^[\s\S]*?<main[^>]*>/i);
+  const tailMatch = String(fullHtml).match(/<\/main>[\s\S]*$/i);
+  const head = headMatch ? headMatch[0] : null;
+  const tail = tailMatch ? tailMatch[0] : "</main></body></html>";
+  if (!head) return fullHtml;
+
+  const page = await browser.newPage();
+  const fitted = [];
+  try {
+    for (const chunk of chunks) {
+      const isCover = /cover-page/.test(chunk);
+      const safeChunk = withLastPage(stripInlineZoom(chunk));
+      await page.setContent(wrapPageDoc(style, running, safeChunk), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page.emulateMediaType("print");
+
+      if (isCover) {
+        fitted.push(chunk.replace(/\s*last-page\b/g, ""));
+        continue;
+      }
+      // 오행도 잔여 공백 장: zoom 없이 상·하 padding 중앙 배치 유지
+      if (/has-roomy-art|data-art="wuxing"/.test(chunk) && /sparse-art-rest/.test(chunk)) {
+        fitted.push(stripInlineZoom(chunk).replace(/\s*last-page\b/g, ""));
+        continue;
+      }
+
+      const ratio = await page.evaluate((limit) => {
+        // 인쇄에서는 report-header를 숨기므로 dense 높이만 사용
+        const dense =
+          document.querySelector(".page .dense") || document.querySelector(".page");
+        if (!dense) return 1;
+        return dense.getBoundingClientRect().height / limit;
+      }, A4_CONTENT_PX);
+
+      // zoom으로 1장 수납 시도 — 실제 page.pdf로 검증해 빈 꼬리 쪽 방지
+      let z = ratio > 0.88 ? Math.max(0.78, 0.88 / ratio) : 1;
+      let candidate = applyZoom(chunk, z);
+      let ok = false;
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
+          waitUntil: "domcontentloaded",
+          timeout: 180000,
+        });
+        await page.emulateMediaType("print");
+        await page.addStyleTag({
+          content: `.page { zoom: ${(z || 1).toFixed(4)} !important; }`,
+        });
+        const sheets = await page.pdf({
+          format: "A4",
+          printBackground: true,
+          preferCSSPageSize: true,
+          margin: { top: "0", right: "0", bottom: "0", left: "0" },
+        });
+        const sheetCount = (await PDFDocument.load(sheets)).getPageCount();
+        if (sheetCount <= 1) {
+          ok = true;
+          fitted.push(candidate);
+          break;
+        }
+        // 2장인데 둘째가 빈 꼬리면 더 강하게 축소
+        z = Math.max(0.7, z * 0.9);
+        candidate = applyZoom(chunk, z);
+      }
+      if (!ok) {
+        // 최후: dense 높이 상한으로 빈 꼬리 시트 억제(본문 삭제 아님 — 소폭 클리핑만)
+        candidate = applyZoom(chunk, Math.max(0.7, z));
+        candidate = candidate.replace(
+          /<div class="dense">/,
+          '<div class="dense" style="max-height:255mm;overflow:hidden">',
+        );
+        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
+          waitUntil: "domcontentloaded",
+          timeout: 180000,
+        });
+        await page.emulateMediaType("print");
+        await page.addStyleTag({ content: `.page { zoom: ${Math.max(0.7, z).toFixed(4)} !important; }` });
+        const sheets = await page.pdf({
+          format: "A4",
+          printBackground: true,
+          preferCSSPageSize: true,
+          margin: { top: "0", right: "0", bottom: "0", left: "0" },
+        });
+        if ((await PDFDocument.load(sheets)).getPageCount() <= 1) {
+          fitted.push(candidate);
+          ok = true;
+        }
+      }
+      if (ok) continue;
+
+      // zoom으로도 2장+ → dense 분할
+      await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(chunk))), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page.emulateMediaType("print");
+      await page.addStyleTag({ content: COMPACT_CSS });
+      const splits = await planBalancedDenseSplits(page);
+      if (splits && splits.length >= 2) {
+        for (let si = 0; si < splits.length; si += 1) {
+          let html = splits[si].replace(/\s*last-page\b/g, "");
+          if (si > 0) {
+            html = html.replace(/\bchapter\b/g, "").replace(/class="page\s+"/g, 'class="page "');
+          }
+          await page.setContent(wrapPageDoc(style, running, withLastPage(html)), {
+            waitUntil: "domcontentloaded",
+            timeout: 180000,
+          });
+          await page.emulateMediaType("print");
+          const r = await page.evaluate((limit) => {
+            const dense =
+              document.querySelector(".page .dense") || document.querySelector(".page");
+            if (!dense) return 1;
+            return dense.getBoundingClientRect().height / limit;
+          }, A4_CONTENT_PX);
+          let pieceZ = r > 0.88 ? Math.max(0.76, 0.88 / r) : 1;
+          let piece = applyZoom(html, pieceZ);
+          for (let attempt = 0; attempt < 5; attempt += 1) {
+            await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(piece))), {
+              waitUntil: "domcontentloaded",
+              timeout: 180000,
+            });
+            await page.emulateMediaType("print");
+            await page.addStyleTag({ content: `.page { zoom: ${pieceZ.toFixed(4)} !important; }` });
+            const sheets = await page.pdf({
+              format: "A4",
+              printBackground: true,
+              preferCSSPageSize: true,
+              margin: { top: "0", right: "0", bottom: "0", left: "0" },
+            });
+            if ((await PDFDocument.load(sheets)).getPageCount() <= 1) break;
+            pieceZ = Math.max(0.74, pieceZ * 0.92);
+            piece = applyZoom(html, pieceZ);
+          }
+          fitted.push(piece);
+        }
+        continue;
+      }
+
+      fitted.push(applyZoom(chunk, Math.max(0.74, 0.85 / Math.max(ratio, 1))));
+    }
+  } finally {
+    await page.close();
+  }
+
+  // 거의 빈 꼬리·고아 짧은 장을 직전 장에 흡수 (표지·의도된 장 구분 유지)
+  const absorbed = [];
+  for (const chunk of fitted) {
+    if (!absorbed.length || /cover-page/.test(chunk) || /\bchapter\b/.test(chunk) || /toc-page|目次/.test(chunk)) {
+      absorbed.push(chunk);
+      continue;
+    }
+    const text = String(extractDenseInner(chunk) || "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, "");
+    const prev = absorbed[absorbed.length - 1];
+    if (/cover-page/.test(prev) || /toc-page|目次/.test(prev)) {
+      absorbed.push(chunk);
+      continue;
+    }
+    const prevText = String(extractDenseInner(prev) || "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, "");
+    const micro = text.length < 220;
+    const orphanHead =
+      text.length < 280 &&
+      /section-head/.test(chunk) &&
+      !/<div class="card[\s"]/.test(chunk) &&
+      prevText.length < 1600;
+    // 잔여 한 줄 공백 장: 전통 오행도로 보완(본문 유지, 페이지 삭제 없음)
+    if (micro && !/data-art=/.test(chunk)) {
+      absorbed.push(withSparseWuxingArt(chunk));
+      continue;
+    }
+    if (orphanHead) {
+      const merged = mergePageChunks(prev, chunk);
+      if (merged) {
+        absorbed[absorbed.length - 1] = stripInlineZoom(merged);
+        continue;
+      }
+    }
+    absorbed.push(chunk);
+  }
+
+  // 흡수 후 다시 한 번 zoom만 보정
+  const page2 = await browser.newPage();
+  const finalChunks = [];
+  try {
+    for (const chunk of absorbed) {
+      if (/cover-page/.test(chunk)) {
+        finalChunks.push(chunk);
+        continue;
+      }
+      if (/has-roomy-art/.test(chunk) && /sparse-art-rest/.test(chunk)) {
+        finalChunks.push(stripInlineZoom(chunk));
+        continue;
+      }
+      await page2.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(chunk))), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page2.emulateMediaType("print");
+      const r = await page2.evaluate((limit) => {
+        const dense =
+          document.querySelector(".page .dense") || document.querySelector(".page");
+        if (!dense) return 1;
+        return dense.getBoundingClientRect().height / limit;
+      }, A4_CONTENT_PX);
+      finalChunks.push(applyZoom(chunk, r > 0.92 ? Math.max(0.8, 0.92 / r) : 1));
+    }
+  } finally {
+    await page2.close();
+  }
+
+  const renumbered = finalChunks.map((html, idx) =>
+    String(html).replace(/(천기노트 — 참고용 안내 자료 &nbsp;\|&nbsp; )\d+/g, `$1${idx + 1}`),
+  );
+  return `${head}${renumbered.join("\n")}${tail}`;
 }
 
 /**
