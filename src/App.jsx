@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
+import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
 import { createReading } from "./lib/reading";
 
 const SCHOOLS = [
@@ -178,12 +179,15 @@ export default function App() {
                 정리
               </li>
             </ul>
-            <a
-              href="#reading"
-              className="mt-7 inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night"
-            >
-              내 흐름 무료 요약 보기
-            </a>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <a
+                href="#reading"
+                className="inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night"
+              >
+                내 흐름 무료 요약 보기
+              </a>
+              <YeonhwaGuideVideo videoId="welcome" />
+            </div>
           </div>
           <div className="moon-drift relative mx-auto grid h-48 w-48 place-items-center sm:h-64 sm:w-64">
             <span className="absolute inset-6 rounded-full bg-gold/20 blur-2xl" />
@@ -269,6 +273,23 @@ export default function App() {
             requestId={requestId}
             onPartnerSubmit={updatePartner}
           />
+        ) : null}
+        {reading ? (
+          <section
+            id="thanks-guide"
+            className="scroll-mt-24 rounded-3xl border border-gold/30 bg-gold/5 p-5 sm:p-6"
+            aria-label="이용 감사 안내"
+          >
+            <p className="text-xs tracking-[0.22em] text-gold">연화 선생 · 마무리</p>
+            <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">이용해 주셔서 감사합니다</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-mist">
+              무료 요약과 맞춤 구성 안내를 마치셨다면, 연화 선생의 감사 인사로 짧게 마무리해 보세요. 필요하면 언제든 다시
+              명식을 입력해 흐름을 살펴보실 수 있습니다.
+            </p>
+            <div className="mt-4">
+              <YeonhwaGuideVideo videoId="thanks" />
+            </div>
+          </section>
         ) : null}
       </main>
       <footer className="border-t border-white/10 px-5 py-8 text-center text-xs leading-6 text-mist">

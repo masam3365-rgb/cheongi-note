@@ -1,4 +1,5 @@
 import { PLANS, formatWon } from "../lib/customFortune.js";
+import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
 /**
  * 공개 무료 요약 하단 — 유료 맞춤 PDF·마켓(당근·크몽) 안내.
@@ -38,6 +39,9 @@ export default function PaidPdfCta({ context = "detail" }) {
         <li>생년월일·출생시간·원하는 구성(1종·3종·풀)을 알려 주세요.</li>
         <li>판매자가 주문을 확인한 뒤 심층 PDF를 전달합니다.</li>
       </ol>
+      <div className="mt-4">
+        <YeonhwaGuideVideo videoId="payment" />
+      </div>
     </article>
   );
 }

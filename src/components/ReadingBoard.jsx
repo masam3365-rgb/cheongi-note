@@ -9,6 +9,7 @@ import TodayFortune from "./TodayFortune";
 import CustomFortuneSystem from "./CustomFortuneSystem";
 import TenYearFortune from "./TenYearFortune";
 import YearFortunePane from "./YearFortunePane";
+import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 import { buildDaYunLifeFlow } from "../lib/flowCopy";
 import { readingToText } from "../lib/plainText";
 import { readingToReportHtml } from "../lib/reportHtml";
@@ -141,6 +142,9 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
             {reading.chart.genderLabel} · {reading.profile.statusLabel} · {reading.profile.roleLabel} · {reading.chart.clock} · 양력 {reading.chart.solarText} · {reading.chart.lunarText} · 야자시{" "}
             {reading.chart.yaja ? "적용" : "미적용"}
           </p>
+          <div className="mt-3">
+            <YeonhwaGuideVideo videoId="free" />
+          </div>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <button type="button" onClick={copyText} className="touch-target rounded-full border border-gold/40 px-4 py-2 text-sm text-gold">
