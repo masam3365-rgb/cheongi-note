@@ -95,7 +95,7 @@ export default function YeonhwaGuideVideo({ videoId, className = "" }) {
         aria-haspopup="dialog"
       >
         <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-gold" />
-        연화 선생 안내 영상 보기
+        {meta.buttonLabel}
       </button>
 
       {open ? (
@@ -154,10 +154,13 @@ export default function YeonhwaGuideVideo({ videoId, className = "" }) {
                   {error}
                 </p>
               ) : (
-                <p className="mt-3 text-xs leading-5 text-mist/80">
-                  영상이 없어도 천기노트 이용에는 영향이 없습니다. 필요할 때만 불러옵니다.
+                <p className="mt-3 text-xs leading-5 text-mist/90 sm:text-sm">
+                  연화 선생의 안내를 통해 천기노트를 더욱 쉽고 편리하게 이용해 보세요.
                 </p>
               )}
+              <p className="mt-2 text-[10px] leading-4 text-mist/55 sm:text-[11px]">
+                연화 선생은 천기노트의 가상 안내 캐릭터입니다.
+              </p>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-white/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
