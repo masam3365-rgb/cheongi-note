@@ -6,6 +6,14 @@ import {
   normalizeAdminPayload,
   resolveAdminForm,
 } from "../lib/adminFormFromReading.js";
+import {
+  ANALYSIS_YEAR_MAX,
+  ANALYSIS_YEAR_MIN,
+  analysisYearQuickPicks,
+  clampAnalysisYear,
+  defaultAnalysisYear,
+  listAnalysisYears,
+} from "../lib/analysisYear.js";
 import { CUSTOM_CATALOG } from "../lib/customFortune.js";
 
 async function api(path, options = {}) {
@@ -42,12 +50,16 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const [password, setPassword] = useState("");
   const [product, setProduct] = useState("full");
   const [selected, setSelected] = useState(() => CUSTOM_CATALOG.map((item) => item.id));
+  const [analysisYear, setAnalysisYear] = useState(() => defaultAnalysisYear());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [meta, setMeta] = useState(null);
   const [tallPreview, setTallPreview] = useState(true);
   const [draft, setDraft] = useState(emptyAdminDraft);
+
+  const yearQuick = useMemo(() => analysisYearQuickPicks(), []);
+  const analysisYearOptions = useMemo(() => listAnalysisYears(), []);
 
   const seed = useMemo(() => resolveAdminForm(form, reading), [form, reading]);
   const draftReady = isAdminDraftReady(draft);
@@ -87,9 +99,24 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     setDraft((prev) => ({ ...prev, ...patch }));
   }
 
+  function clearGeneratedReport(notice = "") {
+    setReportHtml("");
+    setMeta(null);
+    if (notice) setMessage(notice);
+  }
+
+  function chooseAnalysisYear(nextYear) {
+    const year = clampAnalysisYear(nextYear);
+    setAnalysisYear(year);
+    clearGeneratedReport(
+      `운세 분석 기준연도를 ${year}년으로 바꿨습니다. 보고서를 다시 생성해 주세요.`,
+    );
+  }
+
   function chooseProduct(next) {
     setProduct(next);
     setMessage("");
+    clearGeneratedReport();
     if (next === "full") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
       return;
@@ -206,7 +233,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     setBusy(true);
     setMessage("");
     try {
-      const payload = normalizeAdminPayload(draft, product, selected);
+      const payload = normalizeAdminPayload(draft, product, selected, analysisYear);
       const data = await api("/api/admin/report", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -222,8 +249,15 @@ export default function AdminReportPanel({ form = null, reading = null }) {
       }
       // 유료 HTML만 사용 — 무료 readingToReportHtml 과 분리
       setReportHtml(data.html);
-      setMeta({ pages: data.pages, pillars: data.pillars, productLabel: data.productLabel });
-      setMessage(`유료 전체 보고서를 생성했습니다 (${data.pages}쪽 · ${data.productLabel} · ${data.pillars}).`);
+      setMeta({
+        pages: data.pages,
+        pillars: data.pillars,
+        productLabel: data.productLabel,
+        analysisYear: data.analysisYear ?? analysisYear,
+      });
+      setMessage(
+        `유료 전체 보고서를 생성했습니다 (${data.pages}쪽 · 기준 ${data.analysisYear ?? analysisYear}년 · ${data.productLabel} · ${data.pillars}).`,
+      );
       document.getElementById("admin-full-report")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
       if (asPdf) {
@@ -251,7 +285,11 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   function saveHtmlFile() {
     if (!reportHtml) return;
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    downloadBlob(new Blob([reportHtml], { type: "text/html;charset=utf-8" }), `dalbit-paid-report-${stamp}.html`);
+    const year = meta?.analysisYear ?? analysisYear;
+    downloadBlob(
+      new Blob([reportHtml], { type: "text/html;charset=utf-8" }),
+      `dalbit-paid-report-${year}-${stamp}.html`,
+    );
   }
 
   function applySeedFromFreeReading() {
@@ -459,6 +497,53 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               </label>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-night/40 p-4">
+            <p className="text-xs tracking-[0.18em] text-gold">운세 분석 기준연도</p>
+            <p className="mt-2 text-sm leading-7 text-mist">
+              선택한 연도 기준으로 세운·월운·10년 세운·주제별 시기 풀이를 다시 계산합니다. 사주 원국과 평생 대운 표는
+              그대로입니다. 기본값은 한국 시간 기준 1~10월은 올해, 11~12월은 내년입니다(지금 기본 {yearQuick.defaultYear}년).
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="min-w-[10rem] text-xs text-mist">
+                기준연도 ({ANALYSIS_YEAR_MIN}–{ANALYSIS_YEAR_MAX})
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                  value={analysisYear}
+                  onChange={(e) => chooseAnalysisYear(e.target.value)}
+                >
+                  {analysisYearOptions.map((year) => (
+                    <option key={year} value={year}>
+                      {year}년
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => chooseAnalysisYear(yearQuick.current)}
+                className={`touch-target rounded-full px-4 py-2 text-sm ${
+                  analysisYear === yearQuick.current
+                    ? "bg-gold text-night"
+                    : "border border-white/15 text-mist"
+                }`}
+              >
+                올해 {yearQuick.current}
+              </button>
+              <button
+                type="button"
+                onClick={() => chooseAnalysisYear(yearQuick.next)}
+                className={`touch-target rounded-full px-4 py-2 text-sm ${
+                  analysisYear === yearQuick.next ? "bg-gold text-night" : "border border-white/15 text-mist"
+                }`}
+              >
+                내년 {yearQuick.next}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-mist/80">
+              적용 구간: {analysisYear}년 세운·월운 · 향후 10년 {analysisYear}–{analysisYear + 9}년
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="보고서 구성">

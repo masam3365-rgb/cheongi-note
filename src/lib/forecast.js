@@ -253,9 +253,17 @@ function audience(id, profile) {
   return "";
 }
 
-export function buildForecast(chart, engines, compat, profile) {
+/**
+ * @param {{ startYear?: number }} [options]
+ * startYear가 있으면 그해부터 12년 축을 잡는다(관리자 기준연도). 없으면 기존(현재연도) 유지.
+ */
+export function buildForecast(chart, engines, compat, profile, options = {}) {
   const now = new Date().getFullYear();
-  const start = Math.max(now, chart.solar.year);
+  const focus =
+    options.startYear != null && Number.isFinite(Number(options.startYear))
+      ? Number(options.startYear)
+      : now;
+  const start = Math.max(focus, chart.solar.year);
   const years = Array.from({ length: 12 }, (_, index) => start + index);
   const ids = ["wealth", "career", "study", "love", "health", "family", "move"];
 

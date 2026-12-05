@@ -4,6 +4,7 @@
  */
 import { createReading } from "../src/lib/reading.js";
 import { generateProductReportHtml } from "../src/lib/productReportHtml.js";
+import { clampAnalysisYear, defaultAnalysisYear } from "../src/lib/analysisYear.js";
 import { buildFormFromInput, productMode } from "./reportInput.mjs";
 
 function pickSelected(input, fallback) {
@@ -13,22 +14,31 @@ function pickSelected(input, fallback) {
   return fallback;
 }
 
+function resolveAnalysisYear(input) {
+  if (input.analysisYear != null && input.analysisYear !== "") {
+    return clampAnalysisYear(input.analysisYear);
+  }
+  return defaultAnalysisYear();
+}
+
 export function buildPaidReport(input) {
   const form = buildFormFromInput(input);
   const prod = productMode(input.product);
-  const reading = createReading(form);
+  const analysisYear = resolveAnalysisYear(input);
+  const reading = createReading(form, { analysisYear });
   const customSelected = pickSelected(input, prod.selected || ["wealth", "career", "marriage"]);
   const topicId = String(input.topicId || customSelected[0] || prod.topicId || "wealth");
 
   const htmlOptions =
     prod.mode === "full"
-      ? { mode: "full" }
+      ? { mode: "full", analysisYear }
       : prod.mode === "triple"
-        ? { mode: "triple", selected: customSelected.slice(0, 3) }
+        ? { mode: "triple", selected: customSelected.slice(0, 3), analysisYear }
         : {
             mode: "single",
             topicId,
             selected: [topicId],
+            analysisYear,
           };
 
   const html = generateProductReportHtml(reading, htmlOptions);
@@ -48,6 +58,7 @@ export function buildPaidReport(input) {
     displayName: reading.displayName,
     productLabel: selectedLabel,
     mode: prod.mode,
+    analysisYear,
     selected: prod.mode === "full" ? null : prod.mode === "triple" ? customSelected.slice(0, 3) : [topicId],
     reading,
     htmlOptions,

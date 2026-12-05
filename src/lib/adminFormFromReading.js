@@ -131,7 +131,7 @@ export function isAdminDraftReady(draft) {
 }
 
 /** /api/admin/report 용 페이로드 정규화 */
-export function normalizeAdminPayload(draft, product, selected) {
+export function normalizeAdminPayload(draft, product, selected, analysisYear) {
   const unknownTime = Boolean(draft.unknownTime || draft.hour === "" || draft.hour == null);
   const topics = Array.isArray(selected) && selected.length ? selected : ["wealth"];
   const { surnameHanja, givenHanja } = resolvedAdminHanja(draft);
@@ -156,6 +156,7 @@ export function normalizeAdminPayload(draft, product, selected) {
     product: product || "full",
     topicId: topics[0],
     selected: topics,
+    analysisYear: Number(analysisYear),
     format: "html",
   };
 }

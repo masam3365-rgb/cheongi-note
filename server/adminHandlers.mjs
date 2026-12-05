@@ -144,6 +144,7 @@ export async function handleAdminReport(req, res) {
       product: body.product || "full",
       topicId: body.topicId,
       selected: body.selected,
+      analysisYear: body.analysisYear,
     });
 
     // 고객 원문·보고서를 서버 디스크에 쓰지 않음
@@ -155,11 +156,12 @@ export async function handleAdminReport(req, res) {
           htmlOptions: report.htmlOptions,
         });
         const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-        const filename = `dalbit-full-${stamp}.pdf`;
+        const filename = `dalbit-${report.mode || "full"}-${report.analysisYear}-${stamp}.pdf`;
         sendBinary(res, 200, pdf, "application/pdf", {
           "Content-Disposition": `attachment; filename="${filename}"`,
           "X-Report-Pages": String(report.pages),
           "X-Report-Pillars": report.pillars,
+          "X-Report-Analysis-Year": String(report.analysisYear),
         });
         return;
       } catch (pdfErr) {
@@ -171,6 +173,7 @@ export async function handleAdminReport(req, res) {
           pillars: report.pillars,
           productLabel: report.productLabel,
           mode: report.mode,
+          analysisYear: report.analysisYear,
           html: report.html,
           hint: "서버 PDF 엔진을 쓸 수 없습니다. HTML을 연 뒤 브라우저 인쇄(PDF 저장)를 사용해 주세요.",
         });
@@ -186,6 +189,7 @@ export async function handleAdminReport(req, res) {
         pillars: report.pillars,
         productLabel: report.productLabel,
         mode: report.mode,
+        analysisYear: report.analysisYear,
         html: report.html,
         hint: "개발 서버에서는 브라우저 인쇄(PDF로 저장)를 사용합니다. 서버 Puppeteer PDF는 비활성입니다.",
       });
@@ -199,6 +203,7 @@ export async function handleAdminReport(req, res) {
       pillars: report.pillars,
       productLabel: report.productLabel,
       mode: report.mode,
+      analysisYear: report.analysisYear,
       html: report.html,
     });
   } catch (cause) {

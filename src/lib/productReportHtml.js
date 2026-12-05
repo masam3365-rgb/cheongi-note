@@ -1136,8 +1136,16 @@ export function coverPlanLabel(mode, detail = "") {
   return "평생운세 풀 패키지(29,000원) · 심층 명리";
 }
 
+function resolveReportAnalysisYear(reading, options = {}) {
+  const fromOpt = Number(options.analysisYear);
+  if (Number.isFinite(fromOpt) && fromOpt >= 1900) return fromOpt;
+  const fromReading = Number(reading?.analysisYear ?? reading?.yearFortune?.defaultYear);
+  if (Number.isFinite(fromReading) && fromReading >= 1900) return fromReading;
+  return new Date().getFullYear();
+}
+
 /** 1. 선장본 표지(표준) — 붉은 전통 책표지. HTML·PDF·관리자 다운로드 공통 */
-function traditionalCover(reading, planLabel = "맞춤 구성") {
+function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
   const chart = reading.chart;
   const gz8 = (chart.pillars || []).map((p) => p.gz).join(" ");
   const hanja = String(reading.hanja || "").trim();
@@ -1153,6 +1161,8 @@ function traditionalCover(reading, planLabel = "맞춤 구성") {
     .filter(Boolean)
     .map((x) => String(x).trim())
     .filter(Boolean);
+  const analysisYear = resolveReportAnalysisYear(reading, options);
+  const tenEnd = analysisYear + 9;
   const stitches = [36, 72, 108, 144, 180, 216, 252]
     .map((top) => `<div class="binding-stitch" style="top:${top}px"></div>`)
     .join("");
@@ -1168,6 +1178,7 @@ function traditionalCover(reading, planLabel = "맞춤 구성") {
         <p class="sub cover-meta-lines">
           작성일 ${esc(formatReportDate())}<br/>
           생년월일 ${esc(birthBits.join(" · ") || "—")}<br/>
+          운세 분석 기준연도 ${esc(String(analysisYear))}년 · 10년 ${esc(String(analysisYear))}~${esc(String(tenEnd))}년<br/>
           총 __TOTAL_PAGES__페이지
         </p>
       </div>
@@ -1182,13 +1193,17 @@ function traditionalCover(reading, planLabel = "맞춤 구성") {
   </div>`;
 }
 
-function reportIntroPage(reading, pageNo) {
+function reportIntroPage(reading, pageNo, options = {}) {
+  const analysisYear = resolveReportAnalysisYear(reading, options);
   return page(
     sectionBlocks("리포트 시작 안내", "안내", [
       solidCard(
         "이 보고서를 읽는 방법",
         [
           p("이 보고서는 타고난 기질과 시기별 흐름을 이해하는 데 도움을 드리며, 일상과 중요한 결정을 스스로 점검할 때 참고하시면 됩니다."),
+          p(
+            `운세 분석 기준연도는 ${analysisYear}년입니다. 세운·월운·향후 10년(${analysisYear}~${analysisYear + 9}년)·주제별 시기 풀이는 이 연도를 기준으로 다시 계산했으며, 사주 원국과 평생 대운 표의 고정 정보는 그대로입니다.`,
+          ),
           p("전체 분량은 총 __TOTAL_PAGES__페이지입니다. 명식과 선택 구성에 따라 달라지며, 아래 목차와 바닥글 쪽수가 실제 구성과 같습니다."),
           p("풀이 내용은 참고용입니다. 건강·재무·법률처럼 중요한 결정은 해당 분야 전문가의 판단과 함께 살펴 주세요. 건강 장은 생활 리듬 참고이며 질병을 진단하지 않습니다."),
           reading.notices?.hourUnknown
@@ -1401,14 +1416,25 @@ function glossaryGuidePages(reading, startNo) {
 }
 
 /** 3. 10부 차례 — 반드시 한 장 */
-function tocPage(pageNo) {
-  const rows = TOC_PARTS.map(
-    (row) => `<div class="toc-row"><div class="part">${esc(row.part)}</div><div class="topic">${esc(row.title)}<small>${esc(row.blurb)}</small></div></div>`,
-  ).join("");
+function tocPage(pageNo, analysisYear) {
+  const year = Number.isFinite(Number(analysisYear)) ? Number(analysisYear) : null;
+  const tenBlurb = year
+    ? `${year}~${year + 9}년 세운·해당 대운 곡선`
+    : "앞으로 10년 상승·하락 곡선";
+  const monthBlurb = year ? `${year}년 월운 달력과 개운 7대 비교표` : "월운 달력과 개운 7대 비교표";
+  const rows = TOC_PARTS.map((row) => {
+    let blurb = row.blurb;
+    if (row.part === "제9부") blurb = tenBlurb;
+    if (row.part === "제10부") blurb = monthBlurb;
+    return `<div class="toc-row"><div class="part">${esc(row.part)}</div><div class="topic">${esc(row.title)}<small>${esc(blurb)}</small></div></div>`;
+  }).join("");
+  const yearNote = year
+    ? ` · 운세 분석 기준연도 ${year}년(세운·월운·10년 세운 실계산)`
+    : "";
   return page(
     `<div class="toc-page">
     <div class="section-head"><h2>目次 · 열 부의 차례</h2><span class="num">CONTENTS</span></div>
-    <p class="quiet">전체 __TOTAL_PAGES__페이지(생성된 PDF 기준) · 각 운세는 원인→성향→현황→흐름→주의→실천 순입니다. 브라우저에서 HTML을 직접 인쇄하면 쪽수가 달라질 수 있으니 전달·확인은 PDF 파일을 사용해 주세요.</p>
+    <p class="quiet">전체 __TOTAL_PAGES__페이지(생성된 PDF 기준)${esc(yearNote)} · 각 운세는 원인→성향→현황→흐름→주의→실천 순입니다. 브라우저에서 HTML을 직접 인쇄하면 쪽수가 달라질 수 있으니 전달·확인은 PDF 파일을 사용해 주세요.</p>
     <div class="toc">${rows}</div>
     </div>`,
     pageNo,
@@ -2275,11 +2301,12 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
   const item = pack.items.find((row) => row.id === topicId) || pack.items[0];
   const planLabel = coverPlanLabel("single", item.title);
+  const analysisYear = resolveReportAnalysisYear(reading, options);
   const pages = [];
   let n = 0;
-  pages.push(traditionalCover(reading, planLabel));
+  pages.push(traditionalCover(reading, planLabel, options));
   n = 1;
-  pages.push(reportIntroPage(reading, ++n));
+  pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));
   // 단품은 용어 안내 1장만 — 불필요한 쪽수 증가 완화
   pages.push(glossaryGuidePages(reading, ++n)[0]);
@@ -2290,7 +2317,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   const bank = createVisualBank(reading);
   const balanced = balanceWrappedPages(pages, bank);
   return wrap(
-    `${reading.displayName} · ${item.title} 천기노트`,
+    `${reading.displayName} · ${item.title} · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
@@ -2302,18 +2329,19 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
   const titles = ids.map((id) => pack.items.find((row) => row.id === id)?.title).filter(Boolean);
   const planLabel = coverPlanLabel("triple", titles.join(" · ") || "선택 구성");
+  const analysisYear = resolveReportAnalysisYear(reading, options);
   const pages = [];
   let n = 0;
-  pages.push(traditionalCover(reading, planLabel));
+  pages.push(traditionalCover(reading, planLabel, options));
   n = 1;
-  pages.push(reportIntroPage(reading, ++n));
+  pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));
   {
     const gloss = glossaryGuidePages(reading, ++n);
     pages.push(...gloss);
     n += gloss.length - 1;
   }
-  pages.push(tocPage(++n));
+  pages.push(tocPage(++n, analysisYear));
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
     if (!item) return;
@@ -2325,7 +2353,7 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
   return wrap(
-    `${reading.displayName} · 3가지 맞춤 천기노트`,
+    `${reading.displayName} · 3가지 맞춤 · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
@@ -2336,19 +2364,20 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
 export function generateFullProductHtml(reading, options = {}) {
   const pack = fortunePack(reading);
   const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
+  const analysisYear = resolveReportAnalysisYear(reading, options);
   const pages = [];
   let n = 0;
 
-  pages.push(traditionalCover(reading, coverPlanLabel("full")));
+  pages.push(traditionalCover(reading, coverPlanLabel("full"), options));
   n = 1;
-  pages.push(reportIntroPage(reading, ++n));
+  pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));
   {
     const gloss = glossaryGuidePages(reading, ++n);
     pages.push(...gloss);
     n += gloss.length - 1;
   }
-  pages.push(tocPage(++n));
+  pages.push(tocPage(++n, analysisYear));
 
   const origin = appendBodies(pages, buildOriginPages(reading, western), n, { chapterFirst: true });
   pages.push(...origin.pages);
@@ -2502,7 +2531,7 @@ export function generateFullProductHtml(reading, options = {}) {
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
   return wrap(
-    `${reading.displayName} · 천기노트 풀 패키지`,
+    `${reading.displayName} · 천기노트 풀 패키지 · ${analysisYear}년`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }

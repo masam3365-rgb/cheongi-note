@@ -380,12 +380,23 @@ export function buildYearFortune(chart, year, engines = {}, profile = null) {
   };
 }
 
-export function buildYearFortuneBook(chart, engines, profile) {
-  const years = listYearOptions();
-  const defaultYear = new Date().getFullYear();
+/**
+ * @param {{ focusYear?: number }} [options]
+ * focusYear가 있으면 해당 연도를 defaultYear로 쓰고 byYear에 반드시 포함(실계산).
+ * 없으면 기존과 같이 민정 현재 연도를 기본으로 둔다(무료 화면 호환).
+ */
+export function buildYearFortuneBook(chart, engines, profile, options = {}) {
+  const baseYears = listYearOptions();
+  const focusRaw = options.focusYear;
+  const defaultYear =
+    focusRaw != null && Number.isFinite(Number(focusRaw))
+      ? Number(focusRaw)
+      : new Date().getFullYear();
+  const years = [...new Set([...baseYears, defaultYear])].sort((a, b) => a - b);
   return {
     years,
     defaultYear,
+    analysisYear: defaultYear,
     byYear: Object.fromEntries(years.map((year) => [year, buildYearFortune(chart, year, engines, profile)])),
   };
 }

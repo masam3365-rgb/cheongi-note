@@ -20,6 +20,7 @@ import { buildYearFortuneBook } from "./yearFortune.js";
 import { buildZiwei } from "./ziwei.js";
 import { preferredGiven, preferredSurname } from "./hanjaSuggest.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
+import { clampAnalysisYear } from "./analysisYear.js";
 
 function normalizeName(value) {
   return String(value || "")
@@ -140,10 +141,18 @@ function stripChart(chart) {
   return plain;
 }
 
-export function createReading(raw) {
+/**
+ * @param {object} raw
+ * @param {{ analysisYear?: number }} [options]
+ * analysisYear: 관리자 유료 보고서용 운세 분석 기준연도(세운·월운·10년·주제 시기 재계산).
+ * 미지정 시 무료 화면과 동일하게 현재 연도 기준을 유지한다. 원국·평생 고정 정보는 변하지 않는다.
+ */
+export function createReading(raw, options = {}) {
   const profile = readProfile(raw);
   const selfInput = cleanPerson(raw, "본인");
   const chart = buildChart(selfInput);
+  const hasAnalysisYear = options.analysisYear != null && Number.isFinite(Number(options.analysisYear));
+  const analysisYear = hasAnalysisYear ? clampAnalysisYear(options.analysisYear) : null;
   const name = buildNameology(selfInput.surname, selfInput.given, selfInput.surnameHanja, selfInput.givenHanja);
   const ziwei = buildZiwei(chart);
   const qimen = buildQimen(chart);
@@ -182,7 +191,13 @@ export function createReading(raw) {
   }
 
   const engines = [bazi, ziwei, yijing, liuyao, qimen, liuren, fengshui, name, tojeong];
-  const forecast = buildForecast(chart, { ziwei, qimen }, compat, profile);
+  const forecast = buildForecast(
+    chart,
+    { ziwei, qimen },
+    compat,
+    profile,
+    analysisYear != null ? { startYear: analysisYear } : {},
+  );
   const guide = buildLifeGuide(chart, { qimen });
   const dashboard = buildDashboard(chart, forecast, guide, profile, ziwei);
   const today = buildToday(stripChart(chart), profile);
@@ -193,8 +208,17 @@ export function createReading(raw) {
   const taegil = buildTaegil(chart);
   const yearEngines = { ziwei, qimen };
   const plainChart = stripChart(chart);
-  const yearFortune = buildYearFortuneBook(plainChart, yearEngines, profile);
-  const tenYear = buildTenYearFortune(plainChart, profile);
+  const yearFortune = buildYearFortuneBook(
+    plainChart,
+    yearEngines,
+    profile,
+    analysisYear != null ? { focusYear: analysisYear } : {},
+  );
+  const tenYear = buildTenYearFortune(
+    plainChart,
+    profile,
+    analysisYear != null ? analysisYear : undefined,
+  );
   const autoSurname = preferredSurname(selfInput.surname);
   const autoGiven = preferredGiven(selfInput.given);
   const hanjaEmpty = !selfInput.surnameHanja && !selfInput.givenHanja;
@@ -234,6 +258,7 @@ export function createReading(raw) {
     yearEngines,
     yearFortune,
     tenYear,
+    analysisYear: analysisYear ?? yearFortune.defaultYear,
     bridge: easeSentence(
       `사주의 네 기둥(년·월·일·시)은 ${chart.pillars.map((pillar) => pillar.gzKo).join(" ")}입니다. 집과 책상 동선으로 보면, 살림·회복은 ${qimen.doors.생문} 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 ${qimen.doors.개문}이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`,
     ),
