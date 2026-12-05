@@ -83,7 +83,9 @@ function buildHundredDays(chart, profile, startDate = new Date(), days = 100) {
           ? "사업은 입금 확인을 먼저 하세요."
           : profile?.role === "seeker"
             ? "지원·공부 일정 하나를 확정하세요."
-            : "업무는 문서 한 장으로 남기세요.",
+            : profile?.role === "student"
+              ? "과제·시험 일정 하나를 확정하세요."
+              : "업무는 문서 한 장으로 남기세요.",
     };
   });
 }

@@ -2,6 +2,9 @@
  * 보고서 입력 정규화 — Puppeteer 비의존 (Vercel HTML API용)
  */
 
+import { sanitizeConcern } from "../src/lib/concernAdvice.js";
+import { normalizeRole, normalizeStatus } from "../src/lib/profile.js";
+
 export function buildFormFromInput(input) {
   const year = Number(input.year);
   const month = Number(input.month);
@@ -39,8 +42,9 @@ export function buildFormFromInput(input) {
     minute: Number.isFinite(minute) ? minute : 0,
     unknownTime: Boolean(input.unknownTime),
     yaja: Boolean(input.yaja),
-    status: input.status === "married" || input.status === "기혼" ? "married" : "single",
-    role: input.role === "owner" || input.role === "사업" ? "owner" : "employee",
+    status: normalizeStatus(input.status),
+    role: normalizeRole(input.role),
+    concern: sanitizeConcern(input.concern),
   };
 }
 
@@ -49,6 +53,9 @@ export function productMode(product) {
   if (p === "single" || p === "단품") return { mode: "single", topicId: "wealth", label: "단품" };
   if (p === "triple" || p === "3종") {
     return { mode: "triple", selected: ["wealth", "career", "marriage"], label: "3종맞춤" };
+  }
+  if (p === "dual" || p === "2인" || p === "2인궁합") {
+    return { mode: "dual", selected: null, label: "2인종합·궁합" };
   }
   return { mode: "full", selected: null, label: "풀패키지" };
 }

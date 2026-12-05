@@ -110,17 +110,25 @@ function buildSections(chart, profile, day, meta) {
       ? "입금과 미수금"
       : profile.role === "seeker"
         ? "시험비와 생활비"
-        : profile.role === "retiree"
-          ? "생활비·연금·고정 지출"
-          : "월급과 오늘의 지출";
+        : profile.role === "student"
+          ? "용돈·학비·아르바이트"
+          : profile.role === "retiree"
+            ? "생활비·연금·고정 지출"
+            : "월급과 오늘의 지출";
   const bondLead =
-    profile.status === "married"
+    profile.partnered || profile.status === "married" || profile.status === "remarried"
       ? "부부 사이는 거창한 이벤트보다 오늘 저녁의 한 끼와 일정 한 줄이 온도를 바꿉니다."
-      : "연인이나 호감 있는 사람에게는 긴 설명보다 오늘 만날 수 있는 시간을 구체적으로 제안하세요.";
+      : profile.status === "dating"
+        ? "지금 연인과는 긴 설명보다 오늘 만날 수 있는 시간을 구체적으로 제안하세요."
+        : profile.status === "divorced" || profile.status === "widowed"
+          ? "관계의 온도는 거창한 만남보다 오늘 하루의 리듬과 가까운 안부에서 회복됩니다."
+          : "연인이나 호감 있는 사람에게는 긴 설명보다 오늘 만날 수 있는 시간을 구체적으로 제안하세요.";
   const roleAttitude =
     profile.role === "retiree"
       ? `${profile.roleLabel}에게 오늘은 새로운 성과보다 몸과 일정의 리듬을 지키는 태도가 하루를 편안하게 합니다.`
-      : `${profile.roleLabel}에게 오늘은 성과를 자랑하기보다 맡은 범위를 또렷이 말하는 태도가 하루를 지킵니다.`;
+      : profile.role === "student"
+        ? `${profile.roleLabel}에게 오늘은 성적 자랑보다 오늘 과제·시험 일정 하나를 확정하는 태도가 하루를 지킵니다.`
+        : `${profile.roleLabel}에게 오늘은 성과를 자랑하기보다 맡은 범위를 또렷이 말하는 태도가 하루를 지킵니다.`;
   return [
     {
       id: "total",
@@ -148,9 +156,11 @@ function buildSections(chart, profile, day, meta) {
           ? "오늘 확인할 입금은 세 건만 적고, 그 외 송금은 내일로 미루세요."
           : profile.role === "seeker"
             ? "오늘은 충동 구매를 멈추고, 면접·시험에 쓰는 돈만 따로 두세요."
-            : profile.role === "retiree"
-              ? "오늘 나갈 고정비만 확인하고, 큰 이체·투자 결정은 하루 미뤄 보세요."
-              : "카드 명세에서 오늘 결제될 항목만 보고, 새 구독은 넣지 마세요.",
+            : profile.role === "student"
+              ? "오늘은 충동 소비를 멈추고, 과제·시험에 쓰는 돈만 따로 두세요."
+              : profile.role === "retiree"
+                ? "오늘 나갈 고정비만 확인하고, 큰 이체·투자 결정은 하루 미뤄 보세요."
+                : "카드 명세에서 오늘 결제될 항목만 보고, 새 구독은 넣지 마세요.",
       lines: [
         `오늘의 재물은 ${money}처럼 손에 잡히는 돈에서 갈립니다.`,
         meta.tg === "겁재" || meta.tg === "비견"
@@ -169,7 +179,7 @@ function buildSections(chart, profile, day, meta) {
       tipTitle: "관계·소통 팁",
       tip: "답장 전에 한 박자 쉬고, 사실 한 문장과 마음 한 문장을 나눠 보내세요.",
       lines: [
-        profile.status === "married"
+        profile.partnered || profile.status === "married" || profile.status === "remarried" || profile.status === "dating"
           ? "오늘은 새 사람보다 이미 곁에 있는 사람과의 말투가 운을 가릅니다."
           : "오늘은 새로운 시선과 기존 친구의 한 마디가 같이 들어옵니다. 한 사람에게 집중하세요.",
         relationText(meta.relDay),
@@ -211,9 +221,11 @@ function buildSections(chart, profile, day, meta) {
       title: "부부·연인 금슬운",
       tipTitle: "애정 표현 팁",
       tip:
-        profile.status === "married"
+        profile.partnered || profile.status === "married" || profile.status === "remarried"
           ? "오늘 배우자에게 고마운 일 하나를 구체적으로 말해 주세요. 선물은 없어도 됩니다."
-          : "좋아한다는 말 대신, 내일 만날 시간과 장소를 먼저 제안해 보세요.",
+          : profile.status === "dating"
+            ? "좋아한다는 말 대신, 내일 만날 시간과 장소를 먼저 제안해 보세요."
+            : "좋아한다는 말 대신, 내일 만날 시간과 장소를 먼저 제안해 보세요.",
       lines: [
         bondLead,
         profile.love,

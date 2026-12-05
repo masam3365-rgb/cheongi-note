@@ -7,15 +7,18 @@ import { MonthBasisNote, MonthCardTitle } from "./MonthBasisNote";
 import { ScoreIndexNote, TraditionEvidence, WuxingPriorityNote } from "./ReadingNotes";
 import TodayFortune from "./TodayFortune";
 import CustomFortuneSystem from "./CustomFortuneSystem";
+import PaidPdfCta from "./PaidPdfCta";
 import TenYearFortune from "./TenYearFortune";
 import YearFortunePane from "./YearFortunePane";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 import { buildDaYunLifeFlow } from "../lib/flowCopy";
+import { openFreeSixPagePrint } from "../lib/freeSixPageHtml";
 import { readingToText } from "../lib/plainText";
+import { isPartneredStatus } from "../lib/profile";
 import { readingToReportHtml } from "../lib/reportHtml";
 
 function buildTabs(profile) {
-  const married = profile?.status === "married";
+  const married = isPartneredStatus(profile?.status);
   const loveLabel = married ? "부부·관계" : "연애·궁합";
   const familyLabel = married ? "가족·자녀" : "자녀 인연·가족";
   return [
@@ -108,6 +111,17 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
     );
   }
 
+  function saveFreeSixPdf() {
+    const opened = openFreeSixPagePrint(reading, {
+      analysisYear: reading.yearFortune?.defaultYear,
+    });
+    setNote(
+      opened
+        ? "무료 사주 PDF(약 6페이지) 인쇄 창을 열었습니다. 「PDF로 저장」을 선택하세요. 회원가입·이메일은 필요 없습니다."
+        : "팝업이 막혀 무료 사주 PDF HTML을 다운로드했습니다. 파일을 연 뒤 인쇄·PDF 저장을 해 주세요.",
+    );
+  }
+
   const category = reading.forecast.find((item) => item.id === tab);
   const tabs = useMemo(() => buildTabs(reading.profile), [reading.profile]);
   const visibleTabs = useMemo(() => {
@@ -150,10 +164,13 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
           <button type="button" onClick={copyText} className="touch-target rounded-full border border-gold/40 px-4 py-2 text-sm text-gold">
             텍스트 복사
           </button>
+          <button type="button" onClick={saveFreeSixPdf} className="touch-target rounded-full bg-gold px-4 py-2 text-sm font-medium text-night">
+            무료 사주 PDF 저장
+          </button>
           <button type="button" onClick={savePdfHtml} className="touch-target rounded-full border border-gold/40 px-4 py-2 text-sm text-gold">
             무료 요약 HTML
           </button>
-          <button type="button" onClick={savePng} className="touch-target rounded-full bg-gold px-4 py-2 text-sm font-medium text-night">
+          <button type="button" onClick={savePng} className="touch-target rounded-full border border-gold/40 px-4 py-2 text-sm text-gold">
             PNG 저장
           </button>
         </div>
@@ -161,6 +178,22 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
       <p className="mt-4 text-sm leading-7 text-cream">
         입력하신 정보를 바탕으로 핵심 성향과 흐름을 먼저 정리했습니다. 필요한 항목은 아래에서 차근차근 확인해 보세요.
       </p>
+      {reading.concernAdvice ? (
+        <article className="mt-4 rounded-2xl border border-gold/30 bg-gold/5 px-4 py-4">
+          <p className="text-xs tracking-[0.18em] text-gold">맞춤 생활 조언 · 선택 입력</p>
+          <p className="mt-2 text-sm leading-7 text-mist break-keep">{reading.concernAdvice.message}</p>
+          {reading.concernAdvice.matched && reading.concernAdvice.lines?.length ? (
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-7 text-cream">
+              {reading.concernAdvice.lines.map((line) => (
+                <li key={line.slice(0, 48)}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-3 text-[11px] leading-5 text-mist/80 break-keep">
+            고민 문구는 서버·기기에 자동 저장되지 않습니다.
+          </p>
+        </article>
+      ) : null}
       {reading.notices?.hourUnknown ? (
         <p className="mt-3 rounded-2xl border border-rose/30 bg-rose/5 px-4 py-3 text-sm leading-7 text-mist">
           출생 시각 정보가 없어 시간대별 세부 풀이는 일부 제한되거나 참고용으로 표시됩니다. 서양 점성술 상승궁·하우스는
@@ -242,6 +275,12 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
           <ForecastPane category={category} year={year} onYear={setYear} compat={reading.compat} />
         ) : null}
       </div>
+
+      {tab !== "shop" ? (
+        <div className="mt-8">
+          <PaidPdfCta context="free" />
+        </div>
+      ) : null}
     </section>
   );
 }

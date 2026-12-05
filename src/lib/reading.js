@@ -15,6 +15,7 @@ import { buildLiuren } from "./liuren.js";
 import { buildNameology, nameScore } from "./nameology.js";
 import { buildQimen } from "./qimen.js";
 import { buildCustomFortunePack } from "./customFortune.js";
+import { buildConcernAdvice, sanitizeConcern } from "./concernAdvice.js";
 import { buildTenYearFortune } from "./tenYearFortune.js";
 import { buildYearFortuneBook } from "./yearFortune.js";
 import { buildZiwei } from "./ziwei.js";
@@ -240,7 +241,7 @@ export function createReading(raw, options = {}) {
       birthPlaceLabel: western.place?.label || "서울(기본·미선택)",
       westernNotes: western.accuracyNotes || [],
       reportHint:
-        "오늘의 운세는 전체 무료, 1년·월별·10년 세운은 핵심 요약만 무료입니다. 상세 PDF는 단품 8,000원·3종 19,000원·풀 29,000원으로 크몽·당근 주문 후 판매자가 전달합니다(분량은 명식·구성에 따라 다르며 미보장, 풀은 통상 약 100페이지 전후). 무료 화면 요약은 기기·브라우저에만 쓰이며 서버에 자동 저장되지 않습니다.",
+        "오늘의 운세는 전체 무료, 1년·월별·10년 세운은 핵심 요약만 무료입니다. 상세 PDF는 단품 8,000원·3종 19,000원·풀 29,000원으로 크몽·당근 주문 후 판매자가 전달합니다(분량은 명식·구성에 따라 다르며 미보장, 풀은 통상 100페이지 이상·명식에 따라 상이). 무료 화면 요약은 기기·브라우저에만 쓰이며 서버에 자동 저장되지 않습니다.",
     },
     birthPlaceId,
     partner,
@@ -266,5 +267,7 @@ export function createReading(raw, options = {}) {
   };
   packed.customFortune = buildCustomFortunePack(packed);
   packed.report = buildReport(packed);
+  const concern = sanitizeConcern(raw.concern);
+  packed.concernAdvice = concern ? buildConcernAdvice(packed, concern, packed.customFortune) : null;
   return packed;
 }

@@ -141,10 +141,12 @@ export async function handleAdminReport(req, res) {
       calendar: body.calendar,
       status: body.status,
       role: body.role,
+      concern: body.concern,
       product: body.product || "full",
       topicId: body.topicId,
       selected: body.selected,
       analysisYear: body.analysisYear,
+      partner: body.partner,
     });
 
     // 고객 원문·보고서를 서버 디스크에 쓰지 않음
@@ -205,6 +207,18 @@ export async function handleAdminReport(req, res) {
       mode: report.mode,
       analysisYear: report.analysisYear,
       html: report.html,
+      dualReports: report.dualReports
+        ? report.dualReports.map((r) => ({
+            key: r.key,
+            label: r.label,
+            displayName: r.displayName,
+            pages: r.pages,
+            pillars: r.pillars,
+            html: r.html,
+            compatScore: r.compatScore,
+            compatLevel: r.compatLevel,
+          }))
+        : null,
     });
   } catch (cause) {
     const status = cause?.status || (cause?.message?.includes("올바르지") ? 400 : 500);

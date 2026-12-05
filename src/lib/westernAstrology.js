@@ -143,12 +143,16 @@ const TOPIC_FOCUS = {
   marriage: { planet: "venus", house: 7, lensEasy: "호감과 취향(금성), 배우자·파트너 관계(7하우스)" },
   compatibility: { planet: "venus", house: 7, lensEasy: "취향(금성), 속마음(달), 둘의 관계(7하우스)" },
   children: { planet: "moon", house: 5, lensEasy: "감정 안정(달), 아이와 기쁨의 자리(5하우스)" },
+  family: { planet: "moon", house: 4, lensEasy: "가정·뿌리(4하우스), 감정 안정(달), 관계(7하우스)" },
   wealth: { planet: "venus", house: 2, lensEasy: "돈의 편안함(금성), 내 재산(2하우스)과 같이 쓰는 돈(8하우스)" },
   career: { planet: "saturn", house: 10, lensEasy: "책임과 성취(토성·태양), 직장에서의 자리(10하우스)" },
   business: { planet: "jupiter", house: 10, lensEasy: "확장과 실행(목성·화성), 바깥 간판과 성취(10하우스)" },
   moving: { planet: "moon", house: 4, lensEasy: "편안함(달), 집과 뿌리(4하우스)" },
   health: { planet: "mars", house: 6, lensEasy: "과로와 추진(화성), 일상·건강 루틴(6하우스)" },
   travel: { planet: "jupiter", house: 9, lensEasy: "시야를 넓히는 운(목성), 여행과 배움(9하우스)" },
+  newyear: { planet: "jupiter", house: 1, lensEasy: "한 해의 확장·기회(목성), 나의 출발(1하우스)" },
+  retirement: { planet: "saturn", house: 4, lensEasy: "장기 책임(토성), 생활 기반·노후(4하우스)" },
+  nameology: { planet: "mercury", house: 3, lensEasy: "이름·말·문서(수성), 표현과 호칭(3하우스)" },
 };
 
 function houseLabel(houseNo) {

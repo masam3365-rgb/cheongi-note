@@ -89,10 +89,10 @@ export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
 
   lines.push(stemLine(chart));
 
-  if (topic === "marriage") {
+  if (topic === "marriage" || topic === "family") {
     if (married) {
       lines.push(
-        "가족관계의 강점: 입력하신 기준으로는 기혼이십니다. 새 인연보다 생활 리듬(잠·일정·돈 이야기)을 맞추는 힘이 관계를 지켜 줍니다. 다만 이 안내는 참고이며, 배우자나 가정의 앞날을 단정하지 않습니다.",
+        "가족관계의 강점: 입력하신 기준으로는 기혼·재혼 가정이십니다. 새 인연보다 생활 리듬(잠·일정·돈 이야기)을 맞추는 힘이 관계를 지켜 줍니다. 다만 이 안내는 참고이며, 배우자나 가정의 앞날을 단정하지 않습니다.",
       );
       lines.push(
         "주의할 점: 바쁠수록 중요한 이야기를 미루기 쉽습니다. 큰 갈등으로 단정하지 말고, ‘오늘 확인할 일정 하나’부터 나누면 충분합니다.",

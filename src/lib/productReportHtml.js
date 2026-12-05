@@ -1166,6 +1166,9 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
   const stitches = [36, 72, 108, 144, 180, 216, 252]
     .map((top) => `<div class="binding-stitch" style="top:${top}px"></div>`)
     .join("");
+  const sampleBanner = options.isSample
+    ? `<p class="sub" style="margin:0 0 10px;padding:6px 12px;border:1px solid #c45c4a;color:#8a2e22;background:rgba(196,92,74,0.08);letter-spacing:0.08em;">샘플 보고서 · 가상 인물 명식 · 판매·열람용 아님</p>`
+    : "";
   return `<div class="page cover-page">
     <div class="book-cover">
       <div class="binding">${stitches}</div>
@@ -1173,6 +1176,7 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
       <div class="cover-center">
         <div class="brand">天機筆記</div>
         <h1>천기노트</h1>
+        ${sampleBanner}
         <p class="sub cover-product">${esc(planLabel)}</p>
         <div class="guest-name"><em>貴人</em>${nameLine}</div>
         <p class="sub cover-meta-lines">
@@ -2422,7 +2426,21 @@ export function generateFullProductHtml(reading, options = {}) {
     }
   }
 
-  const order = ["wealth", "career", "business", "marriage", "compatibility", "children", "health", "moving", "travel"];
+  const order = [
+    "newyear",
+    "wealth",
+    "business",
+    "career",
+    "retirement",
+    "marriage",
+    "children",
+    "family",
+    "moving",
+    "nameology",
+    "health",
+    "travel",
+    "compatibility",
+  ];
   const partNos = ["제2부", "제3부", "제4부", "제5부", "제6부", "제7부", "제8부", "제8부", "제8부"];
   order.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);

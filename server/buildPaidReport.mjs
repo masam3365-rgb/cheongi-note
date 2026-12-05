@@ -5,6 +5,7 @@
 import { createReading } from "../src/lib/reading.js";
 import { generateProductReportHtml } from "../src/lib/productReportHtml.js";
 import { clampAnalysisYear, defaultAnalysisYear } from "../src/lib/analysisYear.js";
+import { buildDualPackReports } from "../src/lib/dualPackReport.js";
 import { buildFormFromInput, productMode } from "./reportInput.mjs";
 
 function pickSelected(input, fallback) {
@@ -22,9 +23,32 @@ function resolveAnalysisYear(input) {
 }
 
 export function buildPaidReport(input) {
-  const form = buildFormFromInput(input);
   const prod = productMode(input.product);
   const analysisYear = resolveAnalysisYear(input);
+
+  if (prod.mode === "dual") {
+    if (!input.partner) throw new Error("2인 상품은 두 번째 사람 정보가 필요합니다.");
+    const formA = buildFormFromInput(input);
+    const formB = buildFormFromInput(input.partner);
+    const dual = buildDualPackReports(formA, formB, { analysisYear });
+    const primary = dual.reports[0];
+    return {
+      html: primary.html,
+      pages: dual.reports.reduce((sum, r) => sum + r.pages, 0),
+      pillars: dual.reports.map((r) => r.pillars).join(" || "),
+      displayName: dual.reports.map((r) => r.displayName).join(" · "),
+      productLabel: dual.productLabel,
+      mode: "dual",
+      analysisYear: dual.analysisYear,
+      selected: null,
+      reading: null,
+      htmlOptions: { mode: "dual", analysisYear },
+      dualReports: dual.reports,
+      price: dual.price,
+    };
+  }
+
+  const form = buildFormFromInput(input);
   const reading = createReading(form, { analysisYear });
   const customSelected = pickSelected(input, prod.selected || ["wealth", "career", "marriage"]);
   const topicId = String(input.topicId || customSelected[0] || prod.topicId || "wealth");

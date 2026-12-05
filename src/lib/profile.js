@@ -1,4 +1,9 @@
-const ROLES = {
+/**
+ * 생활 환경(혼인·역할) — 해석 문장용.
+ * 사주 원국·대운·세운·월운·일진 점수 공식과는 분리된다.
+ */
+
+export const ROLES = {
   employee: {
     label: "직장인",
     wealth: "월급, 성과급, 승진에 묶인 돈이 중심입니다. 부업은 회사 규정을 확인한 뒤에만 여세요.",
@@ -12,6 +17,13 @@ const ROLES = {
     career: "사람을 더 쓰기 전에 이번 달 고정비와 역할을 적으세요. 대표의 시간이 곧 사업의 속도입니다.",
     chance: "단골과 기존 계약에서 추가 주문을 만드는 달이 이득입니다.",
     caution: "외상과 재고를 같은 달에 늘리지 마세요.",
+  },
+  student: {
+    label: "학생",
+    wealth: "용돈·학비·아르바이트 수입의 리듬이 중심입니다. 큰 소비보다 시험·과제 비용을 먼저 잡으세요.",
+    career: "성적·과제·동아리·인턴처럼 ‘지금 쌓는 기록’이 본체입니다. 한 가지를 포트폴리오로 남기세요.",
+    chance: "이번 주 과제·시험 일정 하나를 달력에 확정하면 흐름이 정리됩니다.",
+    caution: "밤늦은 충동 소비와 비교 쇼핑을 줄이세요.",
   },
   seeker: {
     label: "취업준비생",
@@ -29,6 +41,24 @@ const ROLES = {
   },
 };
 
+/** UI·관리자 공통 선택 목록 (값 유지: single/married 호환) */
+export const STATUS_OPTIONS = [
+  ["single", "미혼"],
+  ["dating", "연애 중"],
+  ["married", "기혼"],
+  ["divorced", "이혼"],
+  ["widowed", "사별"],
+  ["remarried", "재혼"],
+];
+
+export const ROLE_OPTIONS = [
+  ["employee", "직장인"],
+  ["owner", "사업가"],
+  ["student", "학생"],
+  ["seeker", "취업준비생"],
+  ["retiree", "은퇴자"],
+];
+
 const STATUSES = {
   single: {
     label: "미혼",
@@ -36,22 +66,105 @@ const STATUSES = {
     chance: "소개와 모임에서는 한 사람과 다음 약속을 정하세요.",
     caution: "여러 대화를 동시에 끌면 오해가 커집니다.",
   },
+  dating: {
+    label: "연애 중",
+    love: "지금 곁에 있는 사람과의 말투·일정이 운을 가릅니다. 다음 약속 하나를 구체적으로 정하세요.",
+    chance: "둘만의 짧은 일정(식사·산책)을 먼저 잡으세요.",
+    caution: "비교·추궁보다 사실 확인을 먼저 하세요.",
+  },
   married: {
     label: "기혼",
     love: "새 인연보다 배우자와 생활의 온도를 봅니다. 돈과 일정은 둘이 같이 적으세요.",
     chance: "배우자와 식사 한 끼, 일정 한 줄을 같이 잡으세요.",
     caution: "집안 돈을 혼자 결정하거나 비교하는 말을 피하세요.",
   },
+  divorced: {
+    label: "이혼",
+    love: "관계의 정리와 생활 리듬 회복을 봅니다. 새 만남은 서두르기보다 경계를 분명히 하세요.",
+    chance: "서류·일정·생활비를 한 장으로 정리하는 날이 도움이 됩니다.",
+    caution: "감정으로 큰 약속을 서두르지 마세요.",
+  },
+  widowed: {
+    label: "사별",
+    love: "마음의 온도와 일상의 리듬을 소중히 봅니다. 무리한 만남보다 편안한 사람을 우선하세요.",
+    chance: "가까운 이와 짧은 안부·산책을 잡는 편이 마음이 편해집니다.",
+    caution: "혼자 큰 결정을 밤중에 내리지 마세요.",
+  },
+  remarried: {
+    label: "재혼",
+    love: "새로 꾸린 가정과 생활의 조율을 봅니다. 일정·돈·호칭을 둘이 같이 맞춰 가세요.",
+    chance: "배우자와 이번 주 일정 한 줄을 함께 적으세요.",
+    caution: "이전과 비교하는 말, 혼자 결정하는 큰돈을 피하세요.",
+  },
 };
 
+/**
+ * 레거시 single/married 및 한글 표기 호환.
+ * 알 수 없는 값은 single로 두지 않고, married 계열만 기혼으로 인식.
+ */
+export function normalizeStatus(raw) {
+  const s = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  const map = {
+    single: "single",
+    미혼: "single",
+    dating: "dating",
+    "연애": "dating",
+    "연애중": "dating",
+    "연애 중": "dating",
+    married: "married",
+    기혼: "married",
+    divorced: "divorced",
+    이혼: "divorced",
+    widowed: "widowed",
+    사별: "widowed",
+    remarried: "remarried",
+    재혼: "remarried",
+  };
+  if (map[s]) return map[s];
+  if (STATUSES[raw]) return raw;
+  return "single";
+}
+
+export function normalizeRole(raw) {
+  const s = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  const map = {
+    employee: "employee",
+    직장인: "employee",
+    owner: "owner",
+    사업가: "owner",
+    사업: "owner",
+    student: "student",
+    학생: "student",
+    seeker: "seeker",
+    취업준비생: "seeker",
+    retiree: "retiree",
+    은퇴자: "retiree",
+  };
+  if (map[s]) return map[s];
+  if (ROLES[raw]) return raw;
+  return "employee";
+}
+
+/** 부부·가정 중심 해석 (기혼·재혼) */
+export function isPartneredStatus(status) {
+  const s = normalizeStatus(status);
+  return s === "married" || s === "remarried";
+}
+
 export function readProfile(raw) {
-  const role = ROLES[raw?.role];
-  const status = STATUSES[raw?.status];
-  if (!status) throw new Error("미혼인지 기혼인지 골라 주세요.");
-  if (!role) throw new Error("직장인, 사업가, 취업준비생, 은퇴자 중에서 골라 주세요.");
+  const statusKey = normalizeStatus(raw?.status);
+  const roleKey = normalizeRole(raw?.role);
+  const role = ROLES[roleKey];
+  const status = STATUSES[statusKey];
+  if (!status) throw new Error("혼인 상태를 골라 주세요.");
+  if (!role) throw new Error("역할(직장인·사업가·학생·취업준비생·은퇴자)을 골라 주세요.");
   return {
-    role: raw.role,
-    status: raw.status,
+    role: roleKey,
+    status: statusKey,
     roleLabel: role.label,
     statusLabel: status.label,
     wealth: role.wealth,
@@ -63,5 +176,6 @@ export function readProfile(raw) {
     careerCaution: role.caution,
     loveChance: status.chance,
     loveCaution: status.caution,
+    partnered: isPartneredStatus(statusKey),
   };
 }

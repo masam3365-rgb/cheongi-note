@@ -55,16 +55,22 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const [message, setMessage] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [meta, setMeta] = useState(null);
+  const [dualReports, setDualReports] = useState(null);
+  const [dualViewKey, setDualViewKey] = useState("personA");
   const [tallPreview, setTallPreview] = useState(true);
   const [draft, setDraft] = useState(emptyAdminDraft);
+  const [partnerDraft, setPartnerDraft] = useState(emptyAdminDraft);
 
   const yearQuick = useMemo(() => analysisYearQuickPicks(), []);
   const analysisYearOptions = useMemo(() => listAnalysisYears(), []);
 
   const seed = useMemo(() => resolveAdminForm(form, reading), [form, reading]);
   const draftReady = isAdminDraftReady(draft);
-  const canGenerate = Boolean(authed && draftReady && !busy);
-  const maxTopics = product === "single" ? 1 : product === "triple" ? 3 : CUSTOM_CATALOG.length;
+  const partnerReady = isAdminDraftReady(partnerDraft);
+  const dualReady = product !== "dual" || partnerReady;
+  const canGenerate = Boolean(authed && draftReady && dualReady && !busy);
+  const maxTopics =
+    product === "single" ? 1 : product === "triple" ? 3 : product === "dual" ? 0 : CUSTOM_CATALOG.length;
 
   useEffect(() => {
     if (!seed) return;
@@ -77,7 +83,10 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   }, [seed]);
 
   const selectionHint = useMemo(() => {
-    if (product === "full") return "풀 패키지는 9개 운세·평생 총운·10년 세운·12개월 월운이 모두 포함됩니다.";
+    if (product === "full") return "풀 패키지는 전 주제·평생 총운·10년 세운·12개월 월운이 모두 포함됩니다.";
+    if (product === "dual") {
+      return "2인 종합(55,000원): 1인 풀 + 2인 풀 + 정밀 궁합 PDF 3종. 기준연도는 두 사람에게 동일 적용.";
+    }
     if (product === "triple") return `3가지 맞춤: ${selected.length}/3 선택`;
     return `개별 운세: ${selected[0] ? CUSTOM_CATALOG.find((t) => t.id === selected[0])?.title || selected[0] : "미선택"}`;
   }, [product, selected]);
@@ -99,9 +108,14 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     setDraft((prev) => ({ ...prev, ...patch }));
   }
 
+  function patchPartnerDraft(patch) {
+    setPartnerDraft((prev) => ({ ...prev, ...patch }));
+  }
+
   function clearGeneratedReport(notice = "") {
     setReportHtml("");
     setMeta(null);
+    setDualReports(null);
     if (notice) setMessage(notice);
   }
 
@@ -119,6 +133,10 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     clearGeneratedReport();
     if (next === "full") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
+      return;
+    }
+    if (next === "dual") {
+      setSelected([]);
       return;
     }
     if (next === "triple") {
@@ -211,7 +229,11 @@ export default function AdminReportPanel({ form = null, reading = null }) {
       setMessage("보고서용 명식(한글 성·이름, 생년월일, 성별)을 입력해 주세요. 무료 요약은 필요하지 않습니다.");
       return;
     }
-    if (product !== "full" && selected.length === 0) {
+    if (product === "dual" && !partnerReady) {
+      setMessage("2인 상품은 두 번째 사람의 성·이름·생년월일·성별을 입력해 주세요.");
+      return;
+    }
+    if (product !== "full" && product !== "dual" && selected.length === 0) {
       setMessage("확인할 운세 항목을 하나 이상 선택해 주세요.");
       return;
     }
@@ -233,7 +255,13 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     setBusy(true);
     setMessage("");
     try {
-      const payload = normalizeAdminPayload(draft, product, selected, analysisYear);
+      const payload = normalizeAdminPayload(
+        draft,
+        product,
+        selected,
+        analysisYear,
+        product === "dual" ? partnerDraft : null,
+      );
       const data = await api("/api/admin/report", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -248,24 +276,31 @@ export default function AdminReportPanel({ form = null, reading = null }) {
         return;
       }
       // 유료 HTML만 사용 — 무료 readingToReportHtml 과 분리
-      setReportHtml(data.html);
+      const dualList = Array.isArray(data.dualReports) ? data.dualReports : null;
+      setDualReports(dualList);
+      setDualViewKey(dualList?.[0]?.key || "personA");
+      const viewHtml = dualList?.[0]?.html || data.html;
+      setReportHtml(viewHtml);
       setMeta({
         pages: data.pages,
         pillars: data.pillars,
         productLabel: data.productLabel,
         analysisYear: data.analysisYear ?? analysisYear,
+        mode: data.mode,
       });
       setMessage(
-        `유료 전체 보고서를 생성했습니다 (${data.pages}쪽 · 기준 ${data.analysisYear ?? analysisYear}년 · ${data.productLabel} · ${data.pillars}).`,
+        dualList
+          ? `2인 종합·궁합 PDF 3종을 생성했습니다 (합계 ${data.pages}쪽 · 기준 ${data.analysisYear ?? analysisYear}년). 아래에서 각각 저장하세요.`
+          : `유료 전체 보고서를 생성했습니다 (${data.pages}쪽 · 기준 ${data.analysisYear ?? analysisYear}년 · ${data.productLabel} · ${data.pillars}).`,
       );
       document.getElementById("admin-full-report")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
       if (asPdf) {
-        const opened = openPrintWindow(data.html);
+        const opened = openPrintWindow(viewHtml);
         setMessage(
           opened
-            ? `보고서 ${data.pages}쪽을 열었습니다. 인쇄 대화상자에서 「PDF로 저장」을 선택하세요.`
-            : `보고서 ${data.pages}쪽을 표시했습니다. 팝업이 막혀 「인쇄·PDF 저장」을 눌러 주세요.`,
+            ? `보고서 인쇄 창을 열었습니다. 인쇄 대화상자에서 「PDF로 저장」을 선택하세요.`
+            : `보고서를 표시했습니다. 팝업이 막혀 「인쇄·PDF 저장」을 눌러 주세요.`,
         );
       }
     } catch (cause) {
@@ -479,7 +514,11 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                   onChange={(e) => patchDraft({ status: e.target.value })}
                 >
                   <option value="single">미혼</option>
+                  <option value="dating">연애 중</option>
                   <option value="married">기혼</option>
+                  <option value="divorced">이혼</option>
+                  <option value="widowed">사별</option>
+                  <option value="remarried">재혼</option>
                 </select>
               </label>
               <label className="text-xs text-mist">
@@ -491,6 +530,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 >
                   <option value="employee">직장인</option>
                   <option value="owner">사업가</option>
+                  <option value="student">학생</option>
                   <option value="seeker">취업준비생</option>
                   <option value="retiree">은퇴자</option>
                 </select>
@@ -498,6 +538,17 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               </div>
             </div>
           </div>
+
+          <label className="block rounded-2xl border border-white/10 bg-night/40 p-4 text-xs text-mist">
+            가장 궁금한 한 가지 (선택 · 최대 500자 · 저장 안 함)
+            <textarea
+              className="mt-2 min-h-[5.5rem] w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+              maxLength={500}
+              value={draft.concern || ""}
+              onChange={(e) => patchDraft({ concern: e.target.value.slice(0, 500) })}
+              placeholder="고객이 가장 궁금한 한 가지 (선택)"
+            />
+          </label>
 
           <div className="rounded-2xl border border-white/10 bg-night/40 p-4">
             <p className="text-xs tracking-[0.18em] text-gold">운세 분석 기준연도</p>
@@ -551,6 +602,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               ["full", "풀 패키지"],
               ["triple", "3가지 맞춤"],
               ["single", "개별 운세"],
+              ["dual", "2인 종합·궁합"],
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -568,27 +620,146 @@ export default function AdminReportPanel({ form = null, reading = null }) {
 
           <p className="text-sm text-mist">{selectionHint}</p>
 
-          <div className="flex flex-wrap gap-2">
-            {CUSTOM_CATALOG.map((topic) => {
-              const on = product === "full" || selected.includes(topic.id);
-              const disabled = product === "full";
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  disabled={disabled}
-                  aria-pressed={on}
-                  onClick={() => toggleTopic(topic.id)}
-                  className={`rounded-full px-3 py-1.5 text-xs sm:text-sm ${
-                    on ? "bg-rose/80 text-cream" : "border border-white/15 text-mist"
-                  } ${disabled ? "opacity-70" : ""}`}
-                >
-                  {topic.title}
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-xs text-mist/80">최대 {maxTopics}개 · 기존 사주 엔진·유료 PDF 디자인을 그대로 사용합니다.</p>
+          {product === "dual" ? (
+            <div className="rounded-2xl border border-gold/25 bg-gold/5 p-4 space-y-3">
+              <p className="text-xs tracking-[0.18em] text-gold">두 번째 사람 명식</p>
+              <AdminHanjaNameFields
+                value={partnerDraft}
+                onChange={(next) => setPartnerDraft((prev) => ({ ...prev, ...next }))}
+              />
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="text-xs text-mist">
+                  성별
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.gender}
+                    onChange={(e) => patchPartnerDraft({ gender: e.target.value })}
+                  >
+                    <option value="">선택</option>
+                    <option value="female">여</option>
+                    <option value="male">남</option>
+                  </select>
+                </label>
+                <label className="text-xs text-mist">
+                  혼인
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.status}
+                    onChange={(e) => patchPartnerDraft({ status: e.target.value })}
+                  >
+                    <option value="single">미혼</option>
+                    <option value="dating">연애 중</option>
+                    <option value="married">기혼</option>
+                    <option value="divorced">이혼</option>
+                    <option value="widowed">사별</option>
+                    <option value="remarried">재혼</option>
+                  </select>
+                </label>
+                <label className="text-xs text-mist">
+                  역할
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.role}
+                    onChange={(e) => patchPartnerDraft({ role: e.target.value })}
+                  >
+                    <option value="employee">직장인</option>
+                    <option value="owner">사업가</option>
+                    <option value="student">학생</option>
+                    <option value="seeker">취업준비생</option>
+                    <option value="retiree">은퇴자</option>
+                  </select>
+                </label>
+                <label className="text-xs text-mist">
+                  년
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.year}
+                    onChange={(e) => patchPartnerDraft({ year: e.target.value })}
+                  />
+                </label>
+                <label className="text-xs text-mist">
+                  월
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.month}
+                    onChange={(e) => patchPartnerDraft({ month: e.target.value })}
+                  />
+                </label>
+                <label className="text-xs text-mist">
+                  일
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.day}
+                    onChange={(e) => patchPartnerDraft({ day: e.target.value })}
+                  />
+                </label>
+                <label className="text-xs text-mist">
+                  시
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.hour}
+                    onChange={(e) => patchPartnerDraft({ hour: e.target.value })}
+                    disabled={partnerDraft.unknownTime}
+                  />
+                </label>
+                <label className="text-xs text-mist">
+                  분
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.minute}
+                    onChange={(e) => patchPartnerDraft({ minute: e.target.value })}
+                    disabled={partnerDraft.unknownTime}
+                  />
+                </label>
+                <label className="flex items-end gap-2 text-xs text-mist pb-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(partnerDraft.unknownTime)}
+                    onChange={(e) => patchPartnerDraft({ unknownTime: e.target.checked })}
+                  />
+                  시 미상
+                </label>
+                <label className="flex items-end gap-2 text-xs text-mist pb-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(partnerDraft.yaja)}
+                    onChange={(e) => patchPartnerDraft({ yaja: e.target.checked })}
+                  />
+                  야자시
+                </label>
+              </div>
+              <p className="text-xs text-mist/80">
+                두 사람 정보는 섞이지 않도록 각각 계산합니다.{" "}
+                {partnerReady ? "두 번째 명식 준비됨." : "두 번째 성·이름·생년월일·성별이 필요합니다."}
+              </p>
+            </div>
+          ) : null}
+
+          {product !== "dual" ? (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {CUSTOM_CATALOG.map((topic) => {
+                  const on = product === "full" || selected.includes(topic.id);
+                  const disabled = product === "full";
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={on}
+                      onClick={() => toggleTopic(topic.id)}
+                      className={`rounded-full px-3 py-1.5 text-xs sm:text-sm ${
+                        on ? "bg-rose/80 text-cream" : "border border-white/15 text-mist"
+                      } ${disabled ? "opacity-70" : ""}`}
+                    >
+                      {topic.title}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-mist/80">최대 {maxTopics}개 · 기존 사주 엔진·유료 PDF 디자인을 그대로 사용합니다.</p>
+            </>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -656,6 +827,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 onClick={() => {
                   setReportHtml("");
                   setMeta(null);
+                  setDualReports(null);
                 }}
                 className="touch-target rounded-full border border-white/20 px-4 py-2 text-sm text-mist"
               >
@@ -663,6 +835,43 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               </button>
             </div>
           </div>
+          {dualReports?.length ? (
+            <div className="flex flex-wrap gap-2">
+              {dualReports.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setDualViewKey(item.key);
+                    setReportHtml(item.html);
+                  }}
+                  className={`touch-target rounded-full px-4 py-2 text-sm ${
+                    dualViewKey === item.key ? "bg-gold text-night" : "border border-white/20 text-mist"
+                  }`}
+                >
+                  {item.label} ({item.pages}쪽)
+                </button>
+              ))}
+              {dualReports.map((item) => (
+                <button
+                  key={`save-${item.key}`}
+                  type="button"
+                  onClick={() => {
+                    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+                    const year = meta?.analysisYear ?? analysisYear;
+                    downloadBlob(
+                      new Blob([item.html], { type: "text/html;charset=utf-8" }),
+                      `천기노트-${item.key}-${year}-${stamp}.html`,
+                    );
+                    setMessage(`${item.label} HTML을 저장했습니다 (${item.pages}쪽).`);
+                  }}
+                  className="touch-target rounded-full border border-gold/40 px-3 py-2 text-xs text-gold"
+                >
+                  {item.key === "compat" ? "궁합 HTML" : `${item.key} HTML`} 저장
+                </button>
+              ))}
+            </div>
+          ) : null}
           <iframe
             title="관리자 전체 보고서"
             srcDoc={reportHtml}

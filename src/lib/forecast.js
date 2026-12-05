@@ -212,12 +212,12 @@ function opening(category, chart, engines, compat, profile) {
     const base = chart.gender === "male"
       ? "남성에게는 생활과 책임을 나누는 인연이 배우자 운과 가깝게 읽힙니다."
       : "여성에게는 기준이 분명하고 약속이 있는 인연이 배우자 운과 가깝게 읽힙니다.";
-    const married = profile?.status === "married";
+    const married = profile?.partnered || profile?.status === "married" || profile?.status === "remarried";
     const match = compat
       ? ` 상대와의 궁합은 내부 해석 지수 ${compat.score}점(${compat.level})입니다. ${compat.lines[0]}`
       : " 상대의 생일을 넣으면 두 사람을 겹친 궁합이 여기에 붙습니다.";
     const relation = married
-      ? "기혼이라면 새 혼담보다 부부 소통과 가정 화목, 가족 행사·기념일·집안 대소사를 조율하기 좋은 때를 봅니다."
+      ? `${profile?.statusLabel || "기혼"}이라면 새 혼담보다 부부 소통과 가정 화목, 가족 행사·기념일·집안 대소사를 조율하기 좋은 때를 봅니다.`
       : base;
     return `${relation} 사람 운이 살아나기 쉬운 시기와 부부·관계 자리를 함께 보면 흐름이 또렷해집니다.${match}`;
   }
@@ -248,8 +248,13 @@ function audience(id, profile) {
   if (id === "wealth") return `${profile.roleLabel}으로 보면 ${profile.wealth}`;
   if (id === "love") return `${profile.statusLabel}으로 보면 ${profile.love}`;
   if (id === "career" || id === "study") return `${profile.roleLabel}에게 ${profile.career}`;
-  if (id === "family" && profile.status === "married") return "기혼이라면 배우자와 자녀의 일정을 한 달력에 두세요.";
-  if (id === "family") return "미혼이라면 가족운은 부모, 형제와의 거리와 독립 시점을 봅니다.";
+  if (id === "family" && (profile.partnered || profile.status === "married" || profile.status === "remarried")) {
+    return `${profile.statusLabel}이라면 배우자와 자녀의 일정을 한 달력에 두세요.`;
+  }
+  if (id === "family" && profile.status === "dating") {
+    return "연애 중이라면 가족운은 양가 일정과 서로의 독립·거리를 같이 봅니다.";
+  }
+  if (id === "family") return `${profile.statusLabel}이라면 가족운은 부모, 형제와의 거리와 독립 시점을 봅니다.`;
   return "";
 }
 
@@ -295,7 +300,7 @@ export function buildForecast(chart, engines, compat, profile, options = {}) {
         };
       });
     });
-    const married = profile?.status === "married";
+    const married = profile?.partnered || profile?.status === "married" || profile?.status === "remarried";
     let title = TITLES[id];
     if (id === "love") title = married ? "부부 · 가정 화목" : "연애 · 궁합과 관계";
     if (id === "family") title = married ? "가족 · 자녀 돌봄" : "자녀 인연 · 가족";

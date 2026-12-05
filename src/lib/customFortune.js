@@ -9,6 +9,7 @@ import { buildDaYunLifeFlow } from "./flowCopy.js";
 import { buildHealthLifePlain } from "./healthCopy.js";
 import { buildWealthEastern, buildWealthLifePlain, buildWealthVesselLines } from "./wealthCopy.js";
 import { buildPlanLifePlain } from "./planCopy.js";
+import { isPartneredStatus } from "./profile.js";
 
 /** 주제별 동양 심층 — 공통 일간·오행 장문 반복을 피하고 역할만 짧게 */
 function buildTopicEastern(topicId, chart, title, detailSections) {
@@ -79,10 +80,76 @@ const TOPIC_ACTIONS = {
 
 export const CUSTOM_CATALOG = [
   {
+    id: "newyear",
+    title: "심층 신년운세",
+    blurb: "기준연도 세운·월운 심층",
+    preview: "선택한 기준연도의 한 해 총운과 월별 흐름, 힘이 실리는 달·주의 달을 깊게 풀어 드립니다.",
+  },
+  {
+    id: "wealth",
+    title: "재물운과 돈의 흐름",
+    blurb: "재물 그릇·손재수",
+    preview: "돈이 모이는 그릇과 새기 쉬운 구멍, 대운에서 재물이 움직이는 시기를 봅니다.",
+  },
+  {
+    id: "business",
+    title: "사업·창업·개업운",
+    blurb: "창업·동업 유불리",
+    preview: "창업·확장 적기와 동업·단독 중 어디에 힘이 실리는지 알려 드립니다.",
+  },
+  {
+    id: "career",
+    title: "직장·이직·승진운",
+    blurb: "적성·이직·승진 타이밍",
+    preview: "맞는 일의 방향과 이직·승진·시험이 수월한 시기를 풀어 드립니다.",
+  },
+  {
+    id: "retirement",
+    title: "노후 10년 인생운세",
+    blurb: "향후 10년 큰 흐름",
+    preview: "앞으로 10년 세운의 온도를 보고, 노후·인생 설계에 참고할 시기를 짚어 드립니다.",
+  },
+  {
     id: "marriage",
-    title: "결혼운",
+    title: "결혼·인연운",
     blurb: "결혼 적기와 배우자운",
-    preview: "혼담이 열리기 쉬운 해와, 배우자와의 생활 리듬을 쉬운 말로 풀어 드립니다.",
+    preview: "혼담이 열리기 쉬운 해와, 배우자·인연과의 생활 리듬을 쉬운 말로 풀어 드립니다.",
+  },
+  {
+    id: "children",
+    title: "자녀 적성·진로",
+    blurb: "자녀 인연·적성 성향",
+    preview: "아이와의 인연 시기와 적성·진로·양육에서 힘이 되는 태도를 짚어 드립니다.",
+  },
+  {
+    id: "family",
+    title: "부부·가족운",
+    blurb: "가정 화목·가족 일정",
+    preview: "부부·부모·형제와의 거리와 가정 일정을 조율하기 좋은 때를 읽습니다.",
+  },
+  {
+    id: "moving",
+    title: "이사·부동산운",
+    blurb: "문서운·길한 방위",
+    preview: "계약·등기 문서가 열리는 때와 이사·매매에 편한 방향을 안내합니다.",
+  },
+  {
+    id: "nameology",
+    title: "성명학 이름 풀이",
+    blurb: "한글·한자 획수 풀이",
+    preview: "입력하신 이름·한자(있을 때)의 획수·오행 결을 성명학으로 풀어 드립니다. 임의 한자는 만들지 않습니다.",
+  },
+  {
+    id: "health",
+    title: "건강운",
+    blurb: "월별 생활 리듬 점검",
+    preview: "오행으로 약한 기운을 보고, 몇 월에 생활 리듬을 어떻게 챙길지 월별로 표시합니다.",
+  },
+  {
+    id: "travel",
+    title: "여행운",
+    blurb: "길한 방향·추천 시기",
+    preview: "기운을 북돋우는 방향과, 떠나기 좋은 달을 고르는 법을 알려 드립니다.",
   },
   {
     id: "compatibility",
@@ -90,48 +157,6 @@ export const CUSTOM_CATALOG = [
     blurb: "2인 이름·생시 궁합",
     preview: "상대의 생년월일시를 넣으면 두 사람의 합·충·생활 리듬을 함께 읽습니다.",
     needsPartner: true,
-  },
-  {
-    id: "children",
-    title: "자녀운",
-    blurb: "자녀 인연·양육 성향",
-    preview: "아이와의 인연 시기와 양육에서 힘이 되는 태도를 짚어 드립니다.",
-  },
-  {
-    id: "wealth",
-    title: "재물운",
-    blurb: "재물 그릇·손재수",
-    preview: "돈이 모이는 그릇과 새기 쉬운 구멍, 대운에서 재물이 움직이는 시기를 봅니다.",
-  },
-  {
-    id: "career",
-    title: "직업·승진운",
-    blurb: "적성·학과·합격 타이밍",
-    preview: "맞는 일의 방향과 맞춤 학과·전공, 진학·시험·이직이 수월한 시기를 풀어 드립니다.",
-  },
-  {
-    id: "business",
-    title: "사업운",
-    blurb: "창업·동업 유불리",
-    preview: "창업·확장 적기와 동업·단독 중 어디에 힘이 실리는지 알려 드립니다.",
-  },
-  {
-    id: "moving",
-    title: "이사·부동산 매매운",
-    blurb: "문서운·길한 방위",
-    preview: "계약·등기 문서가 열리는 때와 이사·매매에 편한 방향을 안내합니다.",
-  },
-  {
-    id: "health",
-    title: "건강운",
-    blurb: "월별 신체 주의 포인트",
-    preview: "오행으로 약한 기운을 보고, 몇 월에 어느 부위를 조심할지 월별로 표시합니다.",
-  },
-  {
-    id: "travel",
-    title: "여행운",
-    blurb: "길한 방향·추천 시기",
-    preview: "기운을 북돋우는 방향과, 떠나기 좋은 달을 고르는 법을 알려 드립니다.",
   },
 ];
 
@@ -142,8 +167,15 @@ export const PLANS = {
     id: "full",
     label: "전체운·평생운 풀 패키지",
     price: 29000,
-    max: 9,
-    desc: "9종 전체 + 평생 총운 + 10년 세운 + PDF 리포트",
+    max: CUSTOM_CATALOG.length,
+    desc: "전 주제 + 평생 총운 + 10년 세운 + PDF 리포트",
+  },
+  dual: {
+    id: "dual",
+    label: "2인 종합운세 및 정밀 궁합",
+    price: 55000,
+    max: 0,
+    desc: "두 사람 풀 패키지 각 1부 + 정밀 궁합 1부",
   },
 };
 
@@ -180,16 +212,30 @@ export const PLAN_DETAILS = {
   full: {
     badge: "풀 패키지 · 심층 분량",
     headline: "전체운·평생운 풀 패키지 — 한 권으로 끝내는 심층 리포트",
-    lead: "9대 개별운 전체와 평생 총운, 10년 세운, 12개월 월운, 개운법까지 담은 소장용 패키지입니다. 선택 시 9개 항목이 모두 자동 선택됩니다.",
-    pages: "심층 PDF(명식·구성에 따라 분량 상이 · 표지·목차에 실제 쪽수 표기, 통상 약 100페이지 전후)",
+    lead: "주제별 심층 운세와 평생 총운, 10년 세운, 12개월 월운, 개운법까지 담은 소장용 패키지입니다. 선택 시 메뉴 전체가 자동 선택됩니다.",
+    pages: "통상 100페이지 이상, 명식에 따라 상이(표지·목차에 실제 쪽수 표기)",
     includes: [
-      "9대 개별운 전체 (결혼·정밀궁합·자녀·재물·직업승진·사업·이사매매·건강·여행운)",
+      "심층 신년·재물·사업·직장·노후10년·결혼·자녀·가족·이사·성명·건강·여행·정밀궁합",
       "동양 역학 + 서양 점성술 3단 교차 정밀 분석",
       "평생 총운 + 향후 10년 대운·세운 + 12개월 월별 운세",
-      "심층 소장용 PDF(마켓 주문 후 판매자 전달 · 분량은 명식에 따라 다름)",
+      "심층 소장용 PDF(마켓 주문 후 판매자 전달 · 통상 100페이지 이상, 명식에 따라 상이)",
       "맞춤 개운법(음식·색·습관) 안내",
     ],
     tip: "풀 패키지는 사이트에서 결제·즉시 다운로드되지 않습니다. 크몽·당근 주문 후 판매자가 PDF를 전달합니다.",
+  },
+  dual: {
+    badge: "2인 · 55,000원",
+    headline: "2인 종합운세 및 정밀 궁합 — 두 사람 풀 + 궁합",
+    lead: "첫 번째·두 번째 사람 각각의 풀 패키지 전체 보고서와, 두 사람의 정밀 궁합 보고서를 함께 구성합니다. 기준연도는 두 사람에게 동일하게 적용됩니다.",
+    pages: "검증 기준 예시: 개인 종합 약 100쪽 이상×2 + 궁합 약 10쪽대(명식·구성에 따라 상이)",
+    includes: [
+      "1인 풀 패키지 전체 보고서",
+      "2인 풀 패키지 전체 보고서",
+      "별도 정밀 궁합 보고서(성격·오행·재물·생활·가족·갈등·관계 개선·기준연도 흐름)",
+      "관리자 화면에서 두 사람 출생정보·성별·이름·한자·혼인·역할을 각각 입력",
+      "PDF 3종을 각각 저장(통합 PDF는 안정성 위해 미포함)",
+    ],
+    tip: "사이트에서 결제·즉시 다운로드되지 않습니다. 크몽·당근 주문 후 판매자가 PDF를 전달합니다.",
   },
 };
 
@@ -213,7 +259,7 @@ function loveYearRows(forecast, limit = 4) {
 }
 
 function isMarried(reading) {
-  return reading.profile?.status === "married";
+  return isPartneredStatus(reading.profile?.status);
 }
 
 function marriageSeasonHint(chart, married) {
@@ -377,7 +423,7 @@ function buildMarriage(reading) {
       {
         title: "배우자운(어떤 사람과 어떻게 살면 편한가)",
         lines: [
-          reading.profile.status === "married"
+          isPartneredStatus(reading.profile.status)
             ? "이미 배우자가 있다면, 새 인연보다 생활 달력·돈 이야기·잠자리 리듬을 같이 맞추는 능력이 배우자운을 살립니다."
             : "배우자는 화려한 말보다 세 번째 약속의 시간을 지키는 사람 쪽에서 인연이 깊어집니다. ‘재미있는 사람’과 ‘같이 살 사람’을 메모로 나눠 보세요.",
           `사회 태도(월주·십신)는 ${reading.chart.monthGod}에 가깝습니다. 바깥일·집안일·돈 정산의 역할 분담도 이 태도를 닮기 쉽습니다.`,
@@ -881,16 +927,169 @@ function buildLifetime(reading) {
   };
 }
 
+function buildNewyear(reading) {
+  const year = reading.yearFortune?.defaultYear || new Date().getFullYear();
+  const pack = reading.yearFortune?.byYear?.[year];
+  const best = pack?.bestMonths || [];
+  const hard = pack?.hardMonths || [];
+  return {
+    summary: pack?.summary || `${year}년 세운은 명식과 그해 간지를 겹쳐 읽습니다. 기준연도는 관리자·세션 정책에 따릅니다.`,
+    sections: [
+      {
+        title: `${year}년 한 해 총운`,
+        lines: [
+          pack?.summary,
+          pack?.basisNote,
+          ...(pack?.highlights || []).slice(0, 3),
+        ].filter(Boolean),
+      },
+      {
+        title: "힘이 실리는 달 · 주의 달",
+        lines: [
+          ...best.slice(0, 4).map((m) => `${m.month}월(${m.level}): ${m.summary}`),
+          ...hard.slice(0, 3).map((m) => `주의 ${m.month}월(${m.level}): ${m.summary}`),
+          best.length || hard.length
+            ? ""
+            : "월별 점수가 아직 비어 있으면 연도·월별 탭에서 기준연도를 확인하세요.",
+        ].filter(Boolean),
+      },
+    ],
+    lifePlain: {
+      title: "생활 속 신년 풀이",
+      lines: [
+        pack?.summary || `${year}년 흐름을 달력에 옮길 때는 청구·서명·큰 결정을 주의 달에서 하루 미뤄 보세요.`,
+        best[0] ? `우선 ${best[0].month}월 일정부터 구체적으로 잡으세요.` : "월별 탭에서 힘이 실리는 달을 확인하세요.",
+        "이 안내는 세운 참고용이며, 한 해의 길흉을 단정하지 않습니다.",
+      ],
+    },
+  };
+}
+
+function buildRetirement(reading) {
+  const ten = reading.tenYear;
+  const decades = (reading.guide?.decades || []).slice(0, 4);
+  return {
+    summary:
+      ten?.summary ||
+      "노후·향후 10년은 한 해의 점수보다 대운·세운의 큰 온도로 읽습니다. 무리한 확장보다 생활 리듬과 고정비를 먼저 잠그세요.",
+    sections: [
+      {
+        title: "향후 10년 세운 요약",
+        lines: [
+          ten?.summary,
+          ...(ten?.years || [])
+            .slice(0, 5)
+            .map((y) => `${y.year}년 ${y.gzLabel || ""} ${y.level} — ${(y.text || "").slice(0, 100)}`),
+        ].filter(Boolean),
+      },
+      {
+        title: "대운으로 보는 인생 구간",
+        lines: decades.length
+          ? decades.map((c) => `${c.gzKo} ${c.startYear}–${c.endYear} · ${c.level} — ${c.text}`)
+          : ["대운 표는 풀 패키지·평생 총운에서 더 길게 이어집니다."],
+      },
+    ],
+    lifePlain: {
+      title: "생활 속 노후·10년 풀이",
+      lines: [
+        ten?.summary || "향후 10년은 확장보다 고정비·건강·관계 리듬을 먼저 잠그는 편이 편합니다.",
+        "큰 계약·이직·이사는 세운이 무난한 해에 서류부터 정리하세요.",
+        "이 안내는 장기 흐름 참고용이며, 노후·재산의 결과를 예언하지 않습니다.",
+      ],
+    },
+  };
+}
+
+function buildFamily(reading) {
+  const family = byId(reading.forecast, "family");
+  const love = byId(reading.forecast, "love");
+  const married = isMarried(reading);
+  return {
+    summary:
+      family?.summary ||
+      love?.summary ||
+      (married
+        ? "부부·가족운은 새 인연보다 일정·돈·말투의 온도로 읽습니다."
+        : "가족운은 부모·형제와의 거리와 독립 시점, 가까운 이들과의 약속으로 읽습니다."),
+    sections: [
+      {
+        title: married ? "부부·가정 화목" : "가족·가까운 관계",
+        lines: [
+          family?.summary,
+          love?.summary,
+          reading.profile?.love,
+          married
+            ? "배우자와 자녀·집안 일정은 한 달력에 두고, 돈 이야기는 둘이 같이 적으세요."
+            : "가족 약속은 날짜·역할을 한 줄로 남기면 오해가 줄어듭니다.",
+        ].filter(Boolean),
+      },
+      {
+        title: "시기가 무난한 때",
+        lines: [
+          love?.timingNote,
+          ...(love?.timing || []).slice(0, 3).map((t) => `${t.year}년 ${t.level} — ${t.text}`),
+        ].filter(Boolean),
+      },
+    ],
+    lifePlain: buildFamilyLifePlain(married ? "marriage" : "family", reading.chart, reading.guide, { married }),
+  };
+}
+
+function buildNameologyTopic(reading) {
+  const nameEng = (reading.engines || []).find((e) => /성명|姓名|name/i.test(String(e.name || e.id || "")));
+  const name = reading.name || nameEng;
+  const grids = name?.main?.grids || name?.hangul?.grids || [];
+  return {
+    summary:
+      nameEng?.summary ||
+      name?.summary ||
+      (reading.hanja
+        ? "입력하신 한자 성명을 획수·오행 결로 읽습니다. 임의 한자는 만들지 않았습니다."
+        : "한자 미입력 시 한글 자획만으로 참고 풀이합니다. 임의의 한자·획수를 추정하지 않습니다."),
+    sections: [
+      {
+        title: "성명 수리 요약",
+        lines: [
+          nameEng?.summary || name?.summary,
+          reading.hanja ? `적용 한자: ${reading.hanja}` : "한자 미입력 — 한글 자획 참고",
+          reading.notices?.hanjaSuggested
+            ? "추천 한자가 반영된 항목은 참고용입니다."
+            : "",
+        ].filter(Boolean),
+      },
+      {
+        title: "격국·획수 참고",
+        lines: grids.length
+          ? grids.slice(0, 6).map((g) => `${g.name} ${g.number}수 ${g.luck} — ${g.meaning}`)
+          : (nameEng?.points || []).slice(0, 5),
+      },
+    ],
+    lifePlain: {
+      title: "생활 속 성명학 풀이",
+      lines: [
+        reading.hanja
+          ? "호칭·문서에 쓰는 이름을 한 가지로 통일하면 관계·업무 모두 덜 헷갈립니다."
+          : "한자를 확인하신 뒤 다시 넣으면 성명학 풀이가 더 또렷해집니다. 임의 한자는 만들지 않습니다.",
+        "개명·작명은 법적·행정 절차와 함께 보세요. 이 안내는 참고용입니다.",
+      ],
+    },
+  };
+}
+
 const BUILDERS = {
-  marriage: buildMarriage,
-  compatibility: buildCompatibility,
-  children: buildChildren,
+  newyear: buildNewyear,
   wealth: buildWealth,
-  career: buildCareer,
   business: buildBusiness,
+  career: buildCareer,
+  retirement: buildRetirement,
+  marriage: buildMarriage,
+  children: buildChildren,
+  family: buildFamily,
   moving: buildMoving,
+  nameology: buildNameologyTopic,
   health: buildHealth,
   travel: buildTravel,
+  compatibility: buildCompatibility,
 };
 
 function topicActions(id, married) {

@@ -50,7 +50,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
 
   function toggleItem(id) {
     if (planId === "full") {
-      setNotice("풀 패키지에서는 9개가 모두 포함됩니다. 구성만 살펴 보려면 1·3가지 모드로 바꿔 주세요.");
+      setNotice("풀 패키지에서는 메뉴 전체가 포함됩니다. 구성만 살펴 보려면 1·3가지 모드로 바꿔 주세요.");
       return;
     }
     const result = toggleCustomSelection(selected, id, planId);
@@ -81,7 +81,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
         <h3 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">구성만 미리 살펴보세요</h3>
         <p className="mt-3 text-sm leading-7 text-mist">
           {reading.displayName} 님 명식 기준으로 어떤 주제가 담기는지 안내합니다.{" "}
-          <strong className="text-cream">심층 PDF(통상 약 100페이지 전후·분량 미보장)는 이 사이트에서 결제·다운로드되지 않습니다.</strong> 크몽·당근에서
+          <strong className="text-cream">심층 PDF(통상 100페이지 이상, 명식에 따라 상이·분량 미보장)는 이 사이트에서 결제·다운로드되지 않습니다.</strong> 크몽·당근에서
           주문·결제하시면 판매자가 확인 후 PDF로 전달합니다.
         </p>
         <div className="mt-4">
@@ -90,23 +90,37 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
       </article>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        {Object.values(PLANS).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => choosePlan(item.id)}
-            aria-pressed={planId === item.id}
-            className={`rounded-2xl border p-4 text-left transition ${
-              planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5 hover:border-gold/35"
-            }`}
-          >
-            <p className="font-serif text-lg text-cream">{item.label}</p>
-            <p className="mt-1 text-sm text-gold">참고가 {formatWon(item.price)}</p>
-            <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
-            {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
-          </button>
-        ))}
+        {Object.values(PLANS)
+          .filter((item) => item.id !== "dual")
+          .map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => choosePlan(item.id)}
+              aria-pressed={planId === item.id}
+              className={`rounded-2xl border p-4 text-left transition ${
+                planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5 hover:border-gold/35"
+              }`}
+            >
+              <p className="font-serif text-lg text-cream">{item.label}</p>
+              <p className="mt-1 text-sm text-gold">참고가 {formatWon(item.price)}</p>
+              <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
+              {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
+            </button>
+          ))}
       </div>
+
+      <article className="rounded-2xl border border-gold/25 bg-gold/5 p-4 sm:p-5">
+        <p className="text-xs tracking-[0.18em] text-gold">추가 상품 · 55,000원</p>
+        <h4 className="mt-2 font-serif text-xl text-cream">{PLANS.dual.label}</h4>
+        <p className="mt-1 text-sm text-gold">{formatWon(PLANS.dual.price)}</p>
+        <p className="mt-2 text-sm leading-7 text-mist">{PLAN_DETAILS.dual.lead}</p>
+        <p className="mt-2 text-xs leading-5 text-mist">{PLAN_DETAILS.dual.pages}</p>
+        <p className="mt-3 text-sm leading-7 text-mist">
+          구매 경로: <strong className="text-cream">당근 채팅 문의</strong> 또는{" "}
+          <strong className="text-cream">크몽</strong>에서 주문·결제 후 판매자가 PDF 3종을 전달합니다.
+        </p>
+      </article>
 
       <PlanDetailBox plan={plan} detail={planDetail} />
 

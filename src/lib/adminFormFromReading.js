@@ -3,6 +3,9 @@
  * 무료 요약 실행 없이도 관리자 패널 자체 입력으로 생성 가능해야 한다.
  */
 
+import { sanitizeConcern } from "./concernAdvice.js";
+import { normalizeRole, normalizeStatus } from "./profile.js";
+
 function hanjaOnly(value) {
   return [...String(value || "")].filter((ch) => /\p{Script=Han}/u.test(ch)).join("");
 }
@@ -38,6 +41,7 @@ export function emptyAdminDraft() {
     calendar: "solar",
     status: "single",
     role: "employee",
+    concern: "",
   };
 }
 
@@ -79,8 +83,8 @@ export function adminFormFromReading(reading) {
     yaja: Boolean(reading.chart.yaja),
     gender: reading.chart.gender === "female" ? "female" : "male",
     calendar: "solar",
-    status: reading.profile.status === "married" ? "married" : "single",
-    role: reading.profile.role === "owner" ? "owner" : reading.profile.role === "seeker" ? "seeker" : "employee",
+    status: normalizeStatus(reading.profile.status),
+    role: normalizeRole(reading.profile.role),
   };
 }
 
@@ -102,8 +106,8 @@ export function resolveAdminForm(lastForm, reading) {
       givenHanja: hanjaOnly(lastForm.givenHanja),
       gender: lastForm.gender,
       calendar: lastForm.calendar === "lunar" ? "lunar" : "solar",
-      status: lastForm.status === "married" ? "married" : "single",
-      role: lastForm.role === "owner" ? "owner" : lastForm.role === "seeker" ? "seeker" : "employee",
+      status: normalizeStatus(lastForm.status),
+      role: normalizeRole(lastForm.role),
       yaja: Boolean(lastForm.yaja),
     };
   }
@@ -130,10 +134,8 @@ export function isAdminDraftReady(draft) {
   return true;
 }
 
-/** /api/admin/report 용 페이로드 정규화 */
-export function normalizeAdminPayload(draft, product, selected, analysisYear) {
+function draftToPersonPayload(draft) {
   const unknownTime = Boolean(draft.unknownTime || draft.hour === "" || draft.hour == null);
-  const topics = Array.isArray(selected) && selected.length ? selected : ["wealth"];
   const { surnameHanja, givenHanja } = resolvedAdminHanja(draft);
   return {
     surname: String(draft.surname || "").trim(),
@@ -151,12 +153,25 @@ export function normalizeAdminPayload(draft, product, selected, analysisYear) {
     yaja: Boolean(draft.yaja),
     gender: draft.gender === "female" ? "female" : "male",
     calendar: draft.calendar === "lunar" ? "lunar" : "solar",
-    status: draft.status === "married" ? "married" : "single",
-    role: draft.role === "owner" ? "owner" : draft.role === "seeker" ? "seeker" : "employee",
+    status: normalizeStatus(draft.status),
+    role: normalizeRole(draft.role),
+  };
+}
+
+/** /api/admin/report 용 페이로드 정규화 */
+export function normalizeAdminPayload(draft, product, selected, analysisYear, partnerDraft = null) {
+  const topics = Array.isArray(selected) && selected.length ? selected : ["wealth"];
+  const base = {
+    ...draftToPersonPayload(draft),
+    concern: sanitizeConcern(draft.concern),
     product: product || "full",
     topicId: topics[0],
     selected: topics,
     analysisYear: Number(analysisYear),
     format: "html",
   };
+  if (product === "dual" && partnerDraft) {
+    base.partner = draftToPersonPayload(partnerDraft);
+  }
+  return base;
 }

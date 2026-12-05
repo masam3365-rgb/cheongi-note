@@ -278,7 +278,7 @@ export default function App() {
             ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
             ["2027 신년", "무료 요약으로 먼저 살펴보기", "#year-fortune", openYear],
             ["재물운", "하는 일에 맞춘 돈의 흐름", "#reading", null],
-            ["애정운", "미혼·기혼에 맞춘 관계", "#reading", null],
+            ["애정운", "혼인 상태에 맞춘 관계", "#reading", null],
             ["종합운", "초년, 중년, 말년", "#reading", null],
             ["적성·직업", "지금 일의 성향 · 무료 요약", "#reading", openAptitudeCareer],
             ["심층 리포트", "스무 쪽을 잇는 한 권", "#reading", null],
@@ -404,8 +404,10 @@ export default function App() {
             <p className="mt-2 break-keep">
               입력하신 정보는 기본적으로 브라우저 화면에만 사용되며 서버에 자동 저장하지 않습니다. 고객이 ‘이 기기에 내
               출생 정보 기억하기’에 동의한 경우에만, 이름·한자를 제외한 최소 출생정보(생년월일·생시·성별·생활환경 등)를
-              이 기기 브라우저(localStorage)에 저장합니다. 카카오톡·당근 등 인앱 브라우저에서는 저장이 유지되지 않거나
-              삭제될 수 있습니다. 화면의 삭제·모두 지우기로 언제든 지울 수 있습니다.
+              이 기기 브라우저(localStorage)에 저장합니다. ‘가장 궁금한 한 가지’ 고민 문구와 무료 사주 PDF 내용은 자동
+              저장하지 않습니다. 카카오톡·당근 등 인앱 브라우저에서는 저장이 유지되지 않거나 삭제될 수 있습니다. 화면의
+              삭제·모두 지우기로 언제든 지울 수 있습니다. 유료 심층 PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료
+              요약·무료 PDF와 내용·분량이 다릅니다.
             </p>
           </section>
           <section id="refund" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">

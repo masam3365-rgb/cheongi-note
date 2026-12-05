@@ -1,0 +1,996 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>천기노트 유료 보고서 샘플(가상 인물)</title><style>
+/* 상·하 안전 여백 — 제목 잘림·고정 바닥글 겹침 방지 */
+/* 하단 여백은 고정 안내문구만 확보 — 과도한 28mm는 본문 한도를 줄여 빈 꼬리 쪽을 만듦 */
+@page { size: A4 portrait; margin: 14mm 14mm 20mm 14mm; }
+* {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+  color-adjust: exact !important;
+  box-sizing: border-box;
+}
+html, body {
+  font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Batang', serif;
+  margin: 0;
+  color: #2a2420;
+  background: #f7f1e6;
+  font-size: 12.5pt;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+p {
+  orphans: 2;
+  widows: 2;
+  margin: 0 0 0.5em;
+  break-inside: auto;
+  page-break-inside: auto;
+}
+.page {
+  width: 100%;
+  min-height: 0;
+  padding: 0 0 4mm;
+  position: relative;
+  background: #f7f1e6;
+  /* 화면 구분만 — 인쇄 강제 break는 @media print의 .page+.page before만 사용(이중 break→빈 쪽) */
+  page-break-after: auto;
+  break-after: auto;
+}
+.sheet-root > .page:last-child,
+.page.last-page {
+  page-break-after: auto;
+  break-after: auto;
+}
+.page.cover-page {
+  padding: 0;
+  min-height: 0;
+}
+.page.flow { page-break-inside: auto; }
+/* 제목+첫 블록만 묶음 — 과대 keep은 Chromium이 무시하며 고립 제목을 만듦 */
+.keep-block {
+  /* 전체 avoid는 과대 블록에서 빈 꼬리 쪽을 만듦 — 제목 결합만 CSS로 유지 */
+  break-inside: auto;
+  page-break-inside: auto;
+  break-after: auto;
+}
+.keep-block > .section-head {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.keep-block > .section-head + * {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+.card-keep {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+h1, h2, h3, h4 {
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+h2 {
+  color: #14233a;
+  border-bottom: 1.5px solid #c9a227;
+  padding-bottom: 6px;
+  font-size: 15.5pt;
+  line-height: 1.4;
+  margin: 0 0 9px;
+}
+h3 {
+  color: #14233a; font-size: 13.5pt; line-height: 1.4; margin: 0 0 6px;
+}
+.card {
+  background: #fffdf8;
+  border: 1px solid #d9cbb0;
+  border-left: 3px solid #c9a227;
+  padding: 10px 12px;
+  border-radius: 2px;
+  margin-bottom: 8px;
+  break-inside: auto;
+  page-break-inside: auto;
+}
+.card > h3,
+.card-keep > h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.card-body { min-height: 0; }
+.card-body > p:first-child,
+.card-keep + .card-body > p:first-child,
+.card-keep .card-body > p:first-child {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+.card.counsel {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+.card p { font-size: 12.5pt; line-height: 1.6; color: #3a342e; margin: 0 0 0.5em; }
+.card p:last-child { margin-bottom: 0; }
+/* 맺음·시작 안내 — 줄간격 확보·겹침 방지, 여백은 내용으로 채움 */
+.closing-card h3,
+.intro-card h3 { margin: 0 0 8px; line-height: 1.4; }
+.closing-card .card-body,
+.intro-card .card-body { display: block; }
+.closing-card p,
+.intro-card p {
+  font-size: 12.5pt;
+  line-height: 1.65;
+  margin: 0 0 0.7em;
+  padding: 0;
+  position: relative;
+  z-index: 1;
+}
+.closing-card p:last-child,
+.intro-card p:last-child { margin-bottom: 0; }
+.month-pack .card { margin-bottom: 6px; padding: 7px 9px; }
+.month-pack .card p { margin: 0 0 0.35em; font-size: 12.5pt; line-height: 1.55; }
+.month-pack .card > h3 { margin: 0 0 5px; font-size: 12.5pt; }
+.evidence {
+  background: linear-gradient(180deg, #f3ebe0 0%, #fffdf8 100%);
+  border: 1px solid #c4a574;
+  border-left: 4px solid #14233a;
+  padding: 10px 12px;
+  margin-bottom: 9px;
+  break-inside: auto;
+  page-break-inside: auto;
+}
+.evidence > h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+  color: #14233a; font-size: 14pt; margin: 0 0 6px; letter-spacing: .04em;
+}
+.evidence p { font-size: 12.5pt; line-height: 1.6; }
+.rule {
+  height: 0; border: none; border-top: 1px solid #d4c4a8; margin: 10px 0 12px;
+}
+.evidence .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.chip {
+  display: inline-block;
+  border: 1px solid #c4a574;
+  background: #fff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10pt;
+  color: #4a3f32;
+}
+.dense { columns: 1; }
+.dense .card { margin-bottom: 8px; }
+.report-header {
+  margin: 0 0 6px;
+  font-size: 9.5pt;
+  letter-spacing: .04em;
+  color: #8b1e1e;
+  border-bottom: 1px solid #e2dac9;
+  padding-bottom: 3px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.footer {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 9pt;
+  color: #8c857b;
+  border-top: 1px solid #e2dac9;
+  padding-top: 4px;
+  clear: both;
+}
+.quiet { color: #7a8b80; font-size: 10.5pt; line-height: 1.45; }
+.section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 0 0 8px; border-bottom: 2px solid #14233a; padding-bottom: 4px;
+  break-after: avoid; page-break-after: avoid;
+  break-inside: avoid; page-break-inside: avoid;
+}
+.section-head h2 { border: none; margin: 0; padding: 0; font-size: 15.5pt; color: #14233a; line-height: 1.4; break-after: avoid; }
+.section-head .num { color: #c9a227; font-size: 11pt; letter-spacing: .12em; font-weight: 700; }
+.table-block {
+  margin: 0 0 10px;
+  break-inside: auto;
+  page-break-inside: auto;
+}
+.table-caption {
+  font-size: 12pt;
+  font-weight: 700;
+  color: #14233a;
+  margin: 0 0 6px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* —— 선장본 표지(표준) — 붉은 전통 책표지. 금색 연꽃(chapter-cover)와 구분 —— */
+.book-cover {
+  position: relative;
+  min-height: calc(297mm - 32mm);
+  background:
+    linear-gradient(165deg, #f6eee0 0%, #ebe0c8 42%, #dfd0b0 100%);
+  border: 12px double #5c1a1a;
+  box-shadow:
+    inset 0 0 0 4px #8b1e1e,
+    inset 0 0 0 10px rgba(246,238,224,.95);
+  overflow: hidden;
+}
+.binding {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 42px;
+  background: linear-gradient(90deg, #3d0f0f 0%, #6b1818 40%, #8b1e1e 70%, #5c1a1a 100%);
+  box-shadow: inset -4px 0 8px rgba(0,0,0,.25);
+}
+.binding-stitch {
+  position: absolute; left: 14px; width: 14px; height: 14px;
+  border: 2px solid #f0d78c; border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(139,30,30,.35);
+}
+.binding-stitch::after {
+  content: ""; position: absolute; left: 5px; top: -18px; width: 2px; height: 18px; background: #f0d78c;
+}
+.vert-title {
+  position: absolute; right: 28px; top: 36px;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  border: 2px solid #5c1a1a;
+  background: rgba(255,253,248,.92);
+  padding: 18px 10px;
+  letter-spacing: .35em;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1a2e22;
+  box-shadow: 3px 3px 0 rgba(92,26,26,.15);
+}
+.vert-title small {
+  display: block; margin-top: 14px; font-size: 12px; font-weight: 500;
+  letter-spacing: .2em; color: #8b1e1e;
+}
+.cover-center {
+  position: absolute; left: 64px; right: 96px; top: 26%;
+  text-align: center;
+}
+.cover-center .brand {
+  font-size: 13px; letter-spacing: .42em; color: #8b1e1e; margin-bottom: 14px;
+}
+.cover-center h1 {
+  font-size: 30px; margin: 0; color: #1a120c; line-height: 1.4;
+  border: none; font-weight: 700; letter-spacing: .04em;
+}
+.cover-center .guest-name {
+  display: inline-block; margin-top: 22px; padding: 12px 28px;
+  min-width: 52%;
+  font-size: 26px; font-weight: 700; color: #1a120c; letter-spacing: .16em;
+  border-top: 1px solid rgba(139,30,30,.45);
+  border-bottom: 1px solid rgba(139,30,30,.45);
+  background: rgba(255,253,248,.55);
+}
+.cover-center .guest-name em {
+  font-style: normal; font-size: 14px; letter-spacing: .28em;
+  color: #8b1e1e; display: block; margin-bottom: 4px; font-weight: 600;
+}
+.cover-center .sub {
+  margin-top: 16px; font-size: 12.5px; color: #5a4a3a; letter-spacing: .08em; line-height: 1.55;
+}
+.cover-center .cover-product {
+  margin-top: 10px; font-size: 14px; letter-spacing: .14em; color: #8b1e1e; font-weight: 700; line-height: 1.5;
+}
+.cover-center .cover-meta-lines {
+  margin-top: 14px; font-size: 12px; color: #5a4a3a; letter-spacing: .06em; line-height: 1.65;
+}
+.cover-foot {
+  position: absolute; left: 64px; right: 32px; bottom: 32px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+}
+.cover-meta { text-align: left; max-width: 78%; }
+.cover-meta .gz {
+  font-size: 17px; letter-spacing: .16em; color: #3a2a1a;
+  font-family: 'Batang', 'Malgun Gothic', serif;
+}
+.cover-meta .note { margin-top: 6px; font-size: 11px; color: #6a5a4a; line-height: 1.5; }
+.seal {
+  width: 64px; height: 64px; border: 2px solid #b71c1c; border-radius: 6px;
+  color: #b71c1c; display: grid; place-items: center;
+  font-size: 28px; font-weight: 700; letter-spacing: .05em;
+  transform: rotate(-8deg);
+  background: rgba(183,28,28,.06);
+  box-shadow: inset 0 0 0 3px rgba(183,28,28,.25);
+  flex-shrink: 0;
+}
+
+/* —— 사주 도표 —— */
+.overview-grid { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+.pillar-board {
+  display: grid;
+  grid-template-columns: 54px repeat(4, 1fr);
+  gap: 4px;
+  border: 1px solid #c4a574;
+  background: #fffdf8;
+  padding: 6px;
+}
+.pillar-board .lab {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10.5px; color: #6a5a4a; background: #f0e6d4; font-weight: 600;
+}
+.pillar-col { display: grid; gap: 3px; text-align: center; }
+.pillar-col .ptime { font-size: 10px; color: #8b1e1e; font-weight: 700; letter-spacing: .08em; }
+.cell {
+  border: 1px solid #d0c0a4; border-radius: 3px; padding: 4px 2px; min-height: 28px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 11px; line-height: 1.25;
+}
+.cell.han {
+  font-size: 22px; font-weight: 700; font-family: 'Batang', 'Malgun Gothic', serif;
+  min-height: 40px;
+}
+.cell .sub { font-size: 9.5px; opacity: .85; margin-top: 1px; }
+.meta-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px;
+}
+.meta-box {
+  border: 1px solid #d0c0a4; background: #fff; padding: 6px 7px; border-radius: 3px;
+}
+.meta-box .k { font-size: 10px; color: #8b1e1e; font-weight: 700; margin-bottom: 2px; }
+.meta-box .v { font-size: 11.5px; color: #2a2420; }
+.summary-panel {
+  border: 1px solid #8b1e1e; background: #fffdf8; padding: 10px 12px;
+  min-height: 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.summary-panel h3 {
+  margin: 0 0 6px; color: #8b1e1e; font-size: 13px;
+  border-bottom: 1px solid #e2dac9; padding-bottom: 4px;
+}
+
+/* —— 목차 (한 장 압축) —— */
+.toc { border: 1px solid #c4a574; background: #fffdf8; padding: 2px 0; }
+.toc-row {
+  display: grid; grid-template-columns: 64px 1fr; gap: 6px;
+  padding: 5px 12px; border-bottom: 1px dashed #e2dac9;
+  align-items: start;
+}
+.toc-row:last-child { border-bottom: none; }
+.toc-row .part { color: #8b1e1e; font-weight: 700; font-size: 11.5pt; line-height: 1.35; }
+.toc-row .topic { font-size: 11.5pt; color: #2a2420; line-height: 1.4; }
+.toc-row .topic small { display: block; color: #6a5a4a; font-size: 9.5pt; margin-top: 1px; line-height: 1.35; }
+.toc-page .section-head { margin: 0 0 4px; }
+.toc-page .quiet { margin: 0 0 4px !important; font-size: 10pt; line-height: 1.4; }
+
+/* —— 표·그래프 (글자·줄간격·여백 통일, 본문 12pt 계열) —— */
+.data-table {
+  width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; background: #fff;
+}
+.data-table th, .data-table td {
+  border: 1px solid #d0c0a4; padding: 6px 7px; text-align: center; vertical-align: middle; line-height: 1.5;
+}
+.data-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; }
+.data-table td.left { text-align: left; }
+.data-table tr:nth-child(even) td { background: #fcf8f0; }
+.data-table.month-flow th, .data-table.month-flow td {
+  padding: 6px 7px; font-size: 12pt; line-height: 1.5; vertical-align: top;
+}
+.data-table.month-flow td.left {
+  text-align: left; word-break: keep-all; overflow-wrap: break-word; hyphens: auto;
+}
+.data-table.month-flow .col-month { width: 7%; }
+.data-table.month-flow .col-gz { width: 14%; }
+.data-table.month-flow .col-score { width: 12%; }
+.data-table.month-flow .col-key { width: 32%; }
+.data-table.month-flow .col-watch { width: 35%; }
+.score-good { color: #1b5e20; font-weight: 700; }
+.score-mid { color: #7a4f01; font-weight: 700; }
+.score-bad { color: #8b0000; font-weight: 700; }
+.chart-wrap {
+  border: 1px solid #c4a574; background: #fffdf8; padding: 8px 10px 4px; margin-bottom: 8px;
+}
+.visual-slot {
+  margin: 4px 0 6px;
+  padding: 4px 6px 2px;
+  border: 1px solid #d9cbb0;
+  background: #fffdf8;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  overflow: visible;
+}
+.visual-slot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 150px;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.visual-caption {
+  margin: 4px 0 0;
+  font-size: 9pt;
+  color: #6a5a4a;
+  text-align: center;
+  line-height: 1.35;
+}
+.ornament {
+  margin: 4px auto 8px;
+  text-align: center;
+  max-width: 420px;
+  max-height: 52px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.ornament svg {
+  display: inline-block;
+  width: auto;
+  max-width: 100%;
+  height: 48px;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.ornament.is-lotus { margin-top: 10px; margin-bottom: 4px; }
+/* 전통 삽화 — 본문 아래 빈 공간용, 과대 채움·추가 빈 쪽 방지 */
+.report-art {
+  margin: 12px auto 6px;
+  max-width: 460px;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.report-art img {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  max-height: 168px;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  border: 1px solid #d0c0a4;
+  background: #f7f1e6;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.report-art-caption {
+  margin: 5px 8px 0;
+  font-size: 9.5pt;
+  line-height: 1.45;
+  color: #6a5a4a;
+  letter-spacing: .02em;
+}
+/* 잔여 공백 장: 본문 아래 남는 공간의 세로 중앙(padding — 빈 div 붕괴 방지) */
+.dense.has-roomy-art {
+  box-sizing: border-box;
+}
+.sparse-art-rest {
+  width: 100%;
+  text-align: center;
+  margin: 0;
+  /* 상·하 동일 padding으로 중앙 배치 — 합이 한 장을 넘지 않게 조절 */
+  padding: 48mm 0;
+  box-sizing: border-box;
+}
+.report-art.is-roomy {
+  margin: 0 auto;
+  max-width: 360px;
+}
+.report-art.is-roomy img {
+  max-width: 360px;
+  max-height: 200px;
+}
+.year-points { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+.year-points li { font-size: 12pt; line-height: 1.55; color: #3a342e; margin: 0 0 6px; list-style: none; }
+.year-points li strong { color: #8b1e1e; }
+.gloss-table { width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; background: #fff; margin-bottom: 8px; }
+.gloss-table th, .gloss-table td { border: 1px solid #d0c0a4; padding: 6px 7px; vertical-align: top; text-align: left; line-height: 1.5; }
+.gloss-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; white-space: nowrap; }
+.gloss-table td.term { font-weight: 700; color: #8b1e1e; white-space: nowrap; width: 72px; }
+.gloss-note { font-size: 12pt; color: #6a5a4a; margin: 0 0 8px; line-height: 1.5; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.5; margin: 6px 0 8px; }
+.compare-table th, .compare-table td { border: 1px solid #d9cbb0; padding: 6px 7px; vertical-align: top; line-height: 1.5; }
+.compare-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; }
+.compare-table td.lbl { width: 72px; font-weight: 700; color: #8b1e1e; background: #faf6ee; white-space: nowrap; }
+.compare-table td.good { background: #f3f8f1; }
+.compare-table td.bad { background: #fbf4f2; }
+.job-block {
+  margin: 0 0 8px; padding: 6px 8px; border: 1px solid #e4d7c0; background: #fffdf8;
+  break-inside: auto; page-break-inside: auto;
+}
+.job-block h4 { margin: 0 0 4px; font-size: 12pt; color: #8b1e1e; break-after: avoid; }
+.job-block .jobs { margin: 0; font-size: 11pt; line-height: 1.5; color: #3a342e; }
+.table-wrap {
+  break-inside: auto;
+  page-break-inside: auto;
+  overflow: visible;
+}
+table.data-table, table.gloss-table, table.compare-table {
+  break-inside: auto;
+  page-break-inside: auto;
+  width: 100%;
+}
+thead { display: table-header-group; }
+tfoot { display: table-footer-group; }
+/* 행·셀 avoid는 큰 표에서 빈 인쇄 쪽을 만듦 — 자동 분할 허용 */
+tr { break-inside: auto; page-break-inside: auto; }
+td, th {
+  break-inside: auto;
+  page-break-inside: auto;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+@media print {
+  html, body {
+    background: #f7f1e6 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 12.5pt !important;
+    line-height: 1.55 !important;
+  }
+  p { orphans: 2; widows: 2; }
+  /* 논리 .page 단위로 쪽 나눔 — after+before 이중 강제 시 빈 쪽이 생기므로 before만 사용 */
+  .page {
+    width: auto !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 0 2mm !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+  .page.cover-page {
+    min-height: auto !important;
+    padding: 0 !important;
+  }
+  /* 논리 페이지마다 새 시트 (첫 장 제외) */
+  .sheet-root > .page + .page {
+    page-break-before: always !important;
+    break-before: page !important;
+  }
+  .page {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+  /* 전통 표지 — A4 본문 영역에 맞춰 1장으로 (빈 표지 꼬리 쪽 방지) */
+  .page.cover-page .book-cover {
+    min-height: 255mm !important;
+    height: 255mm !important;
+    max-height: 255mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+  /* 인쇄 시 상단 report-header는 숨김.
+     Chromium이 header+본문을 한 덩어리로 밀어 첫 장을 통째로 비우는 버그 방지.
+     화면 미리보기에는 유지. 인쇄 브랜딩은 print-running-footer 사용. */
+  .page .report-header,
+  .page .footer {
+    display: none !important;
+  }
+  .card {
+    padding: 8px 10px !important;
+    margin-bottom: 7px !important;
+  }
+  .card p {
+    font-size: 12.5pt !important;
+    line-height: 1.6 !important;
+    margin: 0 0 0.5em !important;
+  }
+  .evidence {
+    padding: 9px 11px !important;
+    margin-bottom: 7px !important;
+  }
+  .evidence p {
+    font-size: 12.5pt !important;
+    line-height: 1.6 !important;
+  }
+  h2 {
+    margin: 0 0 7px !important;
+    font-size: 15.5pt !important;
+    line-height: 1.4 !important;
+  }
+  h3 { font-size: 13.5pt !important; line-height: 1.4 !important; }
+  .section-head { margin: 0 0 7px !important; }
+  .section-head h2 { font-size: 15.5pt !important; }
+  .page .footer { display: none !important; }
+  .print-running-footer {
+    display: block !important;
+    position: fixed;
+    left: 0; right: 0;
+    /* @page bottom 20mm 안쪽 */
+    bottom: 5mm;
+    height: 4.5mm;
+    z-index: 10;
+    text-align: center;
+    font-size: 7.5pt;
+    line-height: 5mm;
+    color: #8c857b;
+    border-top: none;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .no-print { display: none !important; }
+  .compare-table,
+  .gloss-table,
+  .data-table {
+    font-size: 12pt !important;
+    line-height: 1.5 !important;
+  }
+  .compare-table th, .compare-table td,
+  .gloss-table th, .gloss-table td,
+  .data-table th, .data-table td {
+    padding: 6px 7px !important;
+    line-height: 1.5 !important;
+  }
+  .compare-table td.lbl { white-space: normal; }
+  /* card-keep/solid-card를 avoid로 두면 살짝 넘치는 장이 빈 꼬리 쪽을 많이 만듦 → auto */
+  .visual-slot, .ornament {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .card-keep, .job-block, .solid-card {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .solid-card.closing-card,
+  .solid-card.intro-card {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .solid-card > h3 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  .month-pack .section-head {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  /* keep-block 전체 avoid는 과대 시 Chromium이 무시·공백을 만듦 — 제목만 본문과 묶음 */
+  .keep-block {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .keep-block > .section-head {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  .keep-block > .section-head + * {
+    break-before: avoid !important;
+    page-break-before: avoid !important;
+  }
+  .ornament {
+    max-height: 48px;
+    margin: 8px auto 4px;
+    text-align: center;
+  }
+  .visual-slot svg { max-height: 140px !important; }
+  .report-art {
+    margin: 10px auto 4px !important;
+    max-width: 440px !important;
+  }
+  .report-art img {
+    max-height: 155px !important;
+  }
+  .report-art-caption {
+    font-size: 9pt !important;
+    margin: 4px 6px 0 !important;
+  }
+  .sparse-art-rest {
+    width: 100% !important;
+    text-align: center !important;
+    padding: 48mm 0 !important;
+    box-sizing: border-box !important;
+  }
+  .report-art.is-roomy {
+    margin: 0 auto !important;
+    max-width: 340px !important;
+  }
+  .report-art.is-roomy img {
+    max-height: 190px !important;
+  }
+  .evidence { break-inside: auto !important; page-break-inside: auto !important; }
+  .evidence > h3,
+  .card > h3,
+  .card-keep > h3,
+  .section-head,
+  .table-caption,
+  h2, h3, h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  /* 절 제목 다음에 오는 첫 카드/근거는 가능한 한 같은 쪽 */
+  .section-head + .card,
+  .section-head + .evidence,
+  .section-head + .table-block,
+  .section-head + .visual-slot {
+    break-before: avoid !important;
+    page-break-before: avoid !important;
+  }
+  thead { display: table-header-group !important; }
+  tr, td, th {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  p { orphans: 4; widows: 4; }
+}
+.print-running-footer { display: none; }
+@media screen {
+  body { background: #d9d0c0; padding: 12px 0 56px; }
+  .page {
+    width: 210mm; max-width: 100%; margin: 0 auto 10px;
+    padding: 16mm 15mm; box-shadow: 0 8px 24px rgba(0,0,0,.1);
+    min-height: 0;
+  }
+  /* 화면에서도 PDF와 같은 붉은 선장본 표지(금색 연꽃 표지와 혼동 방지) */
+  .page.cover-page { padding: 0; min-height: min(265mm, 92svh); }
+  .page.cover-page .book-cover {
+    min-height: calc(297mm - 32mm);
+    border-color: #5c1a1a !important;
+  }
+  .print-hint {
+    position: sticky; top: 0; z-index: 20;
+    background: #1a2e22; color: #f7f4ed;
+    text-align: center; padding: 10px 12px; font-size: 13px;
+    line-height: 1.55;
+  }
+  .print-hint button {
+    display: inline-block; margin: 6px 4px 0; border: 1px solid #d4af37; background: #d4af37; color: #1a2e22;
+    border-radius: 999px; padding: 8px 14px; cursor: pointer; font-size: 13px; min-height: 40px;
+  }
+  .print-hint .mobile-tip { display: none; margin-top: 6px; font-size: 12px; color: #d8c7a0; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .compare-table { min-width: 520px; }
+}
+@media screen and (max-width: 720px) {
+  body { padding: 0 0 48px; }
+  .page {
+    width: 100%; margin: 0 0 10px; padding: 18px 14px 22px;
+    border-radius: 0; box-shadow: none; border-bottom: 8px solid #cfc3ae;
+  }
+  .page.cover-page { min-height: auto; padding: 0; }
+  .page.cover-page .book-cover { min-height: min(420px, 78svh); }
+  h2 { font-size: 16px; }
+  .card, .evidence { padding: 10px; }
+  .card p { font-size: 13px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+  .print-hint { padding: 12px 14px 14px; text-align: left; }
+  .print-hint .mobile-tip { display: block; }
+  .compare-table { font-size: 12px; }
+  .compare-table td.lbl { white-space: normal; width: auto; }
+}
+</style></head><body><div class="print-hint no-print"><strong>천기노트 · 맞춤 명리 리포트</strong>
+  <div><button type="button" onclick="window.print()">PDF로 저장 / 인쇄</button></div>
+  <p class="mobile-tip">스마트폰: 버튼을 누른 뒤 ‘PDF로 저장’ 또는 공유 시트에서 파일을 저장하세요. 화면이 잘리면 가로 보기·확대 없이 인쇄 미리보기를 사용하세요.</p>
+  </div><main class="sheet-root"><div class="page cover-page">
+    <div class="book-cover">
+      <div class="binding"><div class="binding-stitch" style="top:36px"></div><div class="binding-stitch" style="top:72px"></div><div class="binding-stitch" style="top:108px"></div><div class="binding-stitch" style="top:144px"></div><div class="binding-stitch" style="top:180px"></div><div class="binding-stitch" style="top:216px"></div><div class="binding-stitch" style="top:252px"></div></div>
+      <div class="vert-title">맞춤 명리 리포트<small>天機筆記</small></div>
+      <div class="cover-center">
+        <div class="brand">天機筆記</div>
+        <h1>천기노트</h1>
+        <p class="sub" style="margin:0 0 10px;padding:6px 12px;border:1px solid #c45c4a;color:#8a2e22;background:rgba(196,92,74,0.08);letter-spacing:0.08em;">샘플 보고서 · 가상 인물 명식 · 판매·열람용 아님</p>
+        <p class="sub cover-product">단품(8,000원) · 재물운</p>
+        <div class="guest-name"><em>貴人</em>김서연(샘플) 님</div>
+        <p class="sub cover-meta-lines">
+          작성일 2026.12.05<br/>
+          생년월일 양력 · 1990-05-18 · 여 · 10:30<br/>
+          운세 분석 기준연도 2027년 · 10년 2027~2036년<br/>
+          총 12페이지
+        </p>
+      </div>
+      <div class="cover-foot">
+        <div class="cover-meta">
+          <div class="gz">庚午 辛巳 癸未 丁巳</div>
+          <div class="note">이슬·빗물처럼 스며드는 본성(일간 계수) · 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약)</div>
+        </div>
+        <div class="seal" title="낙관">福</div>
+      </div>
+    </div>
+  </div>
+<div class="page "><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>리포트 시작 안내</h2><span class="num">안내</span></div><div class="card solid-card intro-card"><h3>이 보고서를 읽는 방법</h3><div class="card-body"><p>이 보고서는 타고난 기질과 시기별 흐름을 이해하는 데 도움을 드리며, 일상과 중요한 결정을 스스로 점검할 때 참고하시면 됩니다.</p><p>운세 분석 기준연도는 2027년입니다. 세운·월운·향후 10년(2027~2036년)·주제별 시기 풀이는 이 연도를 기준으로 다시 계산했으며, 사주 원국과 평생 대운 표의 고정 정보는 그대로입니다.</p><p>전체 분량은 총 12페이지입니다. 명식과 선택 구성에 따라 달라지며, 아래 목차와 바닥글 쪽수가 실제 구성과 같습니다.</p><p>풀이 내용은 참고용입니다. 건강·재무·법률처럼 중요한 결정은 해당 분야 전문가의 판단과 함께 살펴 주세요. 건강 장은 생활 리듬 참고이며 질병을 진단하지 않습니다.</p><p>한자 성명이 입력되지 않아 성명학은 한글 자획만으로 풀이했습니다. 임의의 한자나 획수를 추정하지 않았습니다.</p><p>서양 점성술의 상승궁·하우스는 출생지를 따로 넣지 않아 서울(기본·미선택) 기준의 참고 계산입니다. 자세한 한계는 본원·서양 장에 적어 두었습니다.</p></div></div><div class="card solid-card intro-card"><h3>읽기 순서 안내</h3><div class="card-body"><p>① 한눈 보기·핵심 용어로 내 기둥과 말을 익힌 뒤, ② 관심 주제(재물·직업·인연 등) 장을 먼저 읽고, ③ 대운·세운·월운으로 시기를 맞춰 보세요.</p><p>④ 개운·비교표는 ‘이번 주 규칙 3개’만 고르는 용도로 쓰고, ⑤ 맺음의 점검 목록을 달력·메모에 옮기면 한 권이 일상 점검표가 됩니다.</p><p>같은 말이 여러 장에 나와도 관점이 다를 수 있습니다. 단정 예언이 아니라, 준비·휴식·추진의 기준점으로 활용하세요.</p></div></div></div><div class="card solid-card intro-card"><h3>활용 팁</h3><div class="card-body"><p>한 번에 다 읽기보다, 이번 주 결정과 맞닿은 장만 펼쳐도 충분합니다. 점수·주의일은 달력에, 한 줄 실천은 메모에 옮기세요.</p><p>바닥글 쪽수와 목차 제목이 실제 구성을 가리킵니다. 표·그래프는 계산 결과를 그대로 보여 주며, 해석 문장과 함께 보시면 흐름이 또렷해집니다.</p></div></div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 2</div></div>
+<div class="page "><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="card"><div class="card-keep"><h3>핵심 기질과 인생 흐름 총평</h3></div><div class="card-body"><p>당신의 본원 기운은 물(수)입니다. 타고난 본성은 강물처럼 깊이 읽는 쪽입니다. 정보는 많이 모으고, 겉으로 드러내기보다 흐름을 보고 결정합니다.</p><p>채움이 필요한 편입니다. 속 기질은 따뜻한 도움과 환경이 있을 때 빛나는 쪽에 가깝습니다. 혼자 버티기보다 믿을 사람 한 명을 두면 성격이 훨씬 편해집니다. 속마음은 ‘내가 먼저 알면 안전하다’입니다. 혼자 결론을 너무 오래 쥐면, 주변은 당신이 닫혀 있다고 느낄 수 있습니다. 사회생활의 결은 직관과 특수 통찰의 힘(편인)이라, 혼자만의 세계가 깊습니다. 특수한 관심사를 존중받거나, 한 사람에게만 속마음을 열면 편합니다.</p><p>이슬·빗물처럼 스며드는 본성(일간 계수) · 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약). 사회에서 자주 드러나는 태도(월주)는 직관과 특수 통찰의 힘(편인) 결에 가깝습니다.</p><p>오행 균형 성장과 시작의 힘(목)0 열정과 표현의 힘(화)4 안정과 신뢰의 힘(토)1 결단과 정산으로 결과를 맺는 힘(금)2 지혜와 유연함의 힘(수)1. 도움이 되는 기운은 결단과 정산으로 결과를 맺는 힘(금)·지혜와 유연함의 힘(수), 과하면 부담인 기운은 성장과 시작의 힘(목)·열정과 표현의 힘(화).</p><p>사주의 네 기둥(년·월·일·시)은 경오 신사 계미 정사입니다. 집과 책상 동선으로 보면, 살림·회복은 동북 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 서북이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.</p><p>생각한 것의 절반만 짧게 말해 보세요. 따뜻한 물과 규칙적인 잠이 당신의 흐름을 맑게 합니다.</p></div></div>
+<div class="ornament" data-ornament="cloud" aria-hidden="true">
+    <svg viewBox="0 0 360 44" width="100%" height="40" xmlns="http://www.w3.org/2000/svg">
+      <path d="M40 30 C50 18 70 14 88 20 C96 10 118 8 132 18 C148 8 172 12 180 24 C198 14 230 16 244 28 C260 20 290 22 310 30 C280 34 200 36 40 30 Z" fill="#efe6d4" stroke="#c9a227" stroke-width="0.7"/>
+      <path d="M60 28 C72 20 92 18 108 24" fill="none" stroke="#14233a" stroke-width="0.6" opacity="0.4"/>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 3</div></div>
+<div class="page "><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="section-head"><h2>내 사주 핵심 용어 한눈에 보기</h2><span class="num">用語 1</span></div>
+    <p class="gloss-note">김서연(샘플) 님 명식에 <strong>실제로 들어 있는</strong> 역할(십신)·기운의 호흡(12운성)·특별 신호와, 공통 오행(목·화·토·금·수)을 골라 <strong>쉬운 말을 앞에</strong> 두고 정리한 가이드입니다. 목은 나무처럼 자라는 힘, 화는 불처럼 드러내는 힘, 토는 땅처럼 담는 힘, 금은 쇠처럼 다듬는 힘, 수는 물처럼 흐르는 힘입니다.</p>
+    <h3 style="margin:8px 0 4px;color:#8b1e1e;font-size:12px">오행(목·화·토·금·수) 한눈에 보기</h3>
+    <table class="gloss-table">
+      <thead><tr><th>오행</th><th>자연 비유 · 삶의 의미</th><th>강점</th><th>주의점</th></tr></thead>
+      <tbody><tr>
+        <td><strong style="color:#1b5e20">목(木)</strong></td>
+        <td>나무·새싹처럼 자라고 뻗는 힘. 시작·배움·확장을 상징합니다.</td>
+        <td>새로운 일을 열고, 사람과 기회를 키워 냄</td>
+        <td>벌리기만 하고 마무리가 약해질 수 있음</td>
+      </tr><tr>
+        <td><strong style="color:#8b0000">화(火)</strong></td>
+        <td>불·빛처럼 드러내고 연결하는 힘. 열정·표현·인기를 상징합니다.</td>
+        <td>분위기·말·발표로 사람을 움직임</td>
+        <td>과열·감정 소모·말의 속도를 조심</td>
+      </tr><tr>
+        <td><strong style="color:#7a4f01">토(土)</strong></td>
+        <td>땅·그릇처럼 담고 버티는 힘. 신뢰·안정·중재를 상징합니다.</td>
+        <td>약속을 지키고 기반을 단단히 함</td>
+        <td>변화가 늦거나 고집스러워질 수 있음</td>
+      </tr><tr>
+        <td><strong style="color:#424242">금(金)</strong></td>
+        <td>쇠·칼처럼 다듬고 마감하는 힘. 결단·원칙·정산을 상징합니다.</td>
+        <td>결과를 맺고 기준을 세움</td>
+        <td>너무 날카롭거나 계산적으로 보일 수 있음</td>
+      </tr><tr>
+        <td><strong style="color:#0d47a1">수(水)</strong></td>
+        <td>물처럼 흐르고 스며드는 힘. 지혜·유연·타이밍을 상징합니다.</td>
+        <td>관찰·전략·상황 적응</td>
+        <td>우유부단하거나 흐름에만 맡기기 쉬움</td>
+      </tr></tbody>
+    </table>
+<div class="visual-slot" data-visual="shishen">
+    <svg viewBox="0 0 560 132" width="100%" height="132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="십성 분포">
+      <rect width="560" height="132" fill="#fffdf8"/>
+      <text x="8" y="27" font-size="12" fill="#14233a" font-family="Batang, Malgun Gothic, serif">정인</text>
+        <rect x="72" y="14" width="452" height="14" rx="2" fill="#f0e6d4"/>
+        <rect x="72" y="14" width="452.0" height="14" rx="2" fill="#14233a"/>
+        <text x="530" y="26" font-size="11" fill="#14233a">1</text><text x="8" y="53" font-size="12" fill="#14233a" font-family="Batang, Malgun Gothic, serif">편인</text>
+        <rect x="72" y="40" width="452" height="14" rx="2" fill="#f0e6d4"/>
+        <rect x="72" y="40" width="452.0" height="14" rx="2" fill="#c9a227"/>
+        <text x="530" y="52" font-size="11" fill="#14233a">1</text><text x="8" y="79" font-size="12" fill="#14233a" font-family="Batang, Malgun Gothic, serif">일원</text>
+        <rect x="72" y="66" width="452" height="14" rx="2" fill="#f0e6d4"/>
+        <rect x="72" y="66" width="452.0" height="14" rx="2" fill="#14233a"/>
+        <text x="530" y="78" font-size="11" fill="#14233a">1</text><text x="8" y="105" font-size="12" fill="#14233a" font-family="Batang, Malgun Gothic, serif">편재</text>
+        <rect x="72" y="92" width="452" height="14" rx="2" fill="#f0e6d4"/>
+        <rect x="72" y="92" width="452.0" height="14" rx="2" fill="#c9a227"/>
+        <text x="530" y="104" font-size="11" fill="#14233a">1</text>
+    </svg>
+    <p class="visual-caption">십성(십신) 분포 · 네 기둥에서 집계(임의 수치 아님)</p>
+  </div>
+<div class="ornament" data-ornament="landscape" aria-hidden="true">
+    <svg viewBox="0 0 420 56" width="100%" height="48" xmlns="http://www.w3.org/2000/svg">
+      <rect width="420" height="56" fill="transparent"/>
+      <path d="M0 48 C40 44 70 30 110 34 C140 20 170 10 210 18 C250 8 290 16 330 28 C360 22 390 30 420 36 L420 56 L0 56 Z" fill="#e8dcc4" stroke="#c9a227" stroke-width="0.6"/>
+      <path d="M20 48 C50 40 80 36 120 40 C150 28 180 24 220 30" fill="none" stroke="#14233a" stroke-width="0.9" opacity="0.55"/>
+      <circle cx="360" cy="14" r="5" fill="none" stroke="#c9a227" stroke-width="1"/>
+      <path d="M60 48 L68 28 L76 48 Z" fill="#14233a" opacity="0.35"/>
+      <path d="M300 48 L308 32 L316 48 Z" fill="#14233a" opacity="0.25"/>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 4</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>심층 · 재물운</h2><span class="num">핵심</span></div><div class="evidence"><h3>명리학적 근거 요약</h3><p>이 명식에서 재물과 맞닿는 기운은 사람과 기회로 돈이 도는 힘(화)입니다.</p><p>지금 우선 도움이 되는 쪽은 결단과 정산으로 결과를 맺는 힘(금)이고, 과하면 부담이 되기 쉬운 쪽은 새 수입원·판로를 키우는 힘(목)입니다.</p><p>아래에서는 수입·지출·계약·저축·리스크만 기준으로 읽습니다. 자세한 풀이는 이어지는 심층 장에서 이어집니다.</p>
+    <div class="chips"><span class="chip">사업·유통·큰 판의 기운(편재)</span></div>
+  </div>
+<hr class="rule" />
+<div class="card counsel"><div class="card-keep"><h3>주제 핵심</h3><p>직장인으로 보면 월급, 성과급, 승진에 묶인 돈이 중심입니다. 부업은 회사 규정을 확인한 뒤에만 여세요. 당신은 이슬·빗물처럼 스며드는 본성(일간 계수)이고, 지금은 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약)입니다. 살림에 힘이 되는 기운은 결단과 정산으로 결과를 맺는 힘(금)·흐름·타이밍으로 돈을 읽는 힘(수)입니다. 집에서는 밝은·정리된 쪽을 정돈할 때 돈이 덜 새기 쉽습니다. 목은 새 일과 판로를 넓히는 힘, 화는 사람과 기회를 끌어당겨 흐름을 살리는 힘, 토는 모은 돈을 든든하게 지켜 주는 그릇(땅)의 힘입니다. 한 번에 키우기보다, 그 기운이 들어오는 해에 정산과 계약을 먼저 하세요.</p></div></div>
+<hr class="rule" />
+</div><div class="visual-slot" data-visual="theme-wealthScore-2027" data-year="2027">
+    <svg viewBox="0 0 640 118" width="100%" height="118" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="2027년 월별 재물 지수">
+      <rect width="640" height="118" fill="#fffdf8"/>
+      <line x1="28" y1="94" x2="628" y2="94" stroke="#d0c0a4"/>
+      <rect x="28.0" y="60.0" width="45.3" height="34.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="51.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">1</text>
+        <text x="51.2" y="57.0" text-anchor="middle" font-size="8" fill="#14233a">57</text><rect x="78.3" y="58.0" width="45.3" height="36.0" fill="#c9a227" rx="1.5"/>
+        <text x="101.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">2</text>
+        <text x="101.5" y="55.0" text-anchor="middle" font-size="8" fill="#14233a">58</text><rect x="128.7" y="44.0" width="45.3" height="50.0" fill="#c9a227" rx="1.5"/>
+        <text x="151.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">3</text>
+        <text x="151.8" y="41.0" text-anchor="middle" font-size="8" fill="#14233a">65</text><rect x="179.0" y="54.0" width="45.3" height="40.0" fill="#c9a227" rx="1.5"/>
+        <text x="202.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">4</text>
+        <text x="202.2" y="51.0" text-anchor="middle" font-size="8" fill="#14233a">60</text><rect x="229.3" y="42.0" width="45.3" height="52.0" fill="#c9a227" rx="1.5"/>
+        <text x="252.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">5</text>
+        <text x="252.5" y="39.0" text-anchor="middle" font-size="8" fill="#14233a">66</text><rect x="279.7" y="26.0" width="45.3" height="68.0" fill="#1b5e20" rx="1.5"/>
+        <text x="302.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">6</text>
+        <text x="302.8" y="23.0" text-anchor="middle" font-size="8" fill="#14233a">74</text><rect x="330.0" y="58.0" width="45.3" height="36.0" fill="#c9a227" rx="1.5"/>
+        <text x="353.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">7</text>
+        <text x="353.2" y="55.0" text-anchor="middle" font-size="8" fill="#14233a">58</text><rect x="380.3" y="46.0" width="45.3" height="48.0" fill="#c9a227" rx="1.5"/>
+        <text x="403.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">8</text>
+        <text x="403.5" y="43.0" text-anchor="middle" font-size="8" fill="#14233a">64</text><rect x="430.7" y="66.0" width="45.3" height="28.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="453.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">9</text>
+        <text x="453.8" y="63.0" text-anchor="middle" font-size="8" fill="#14233a">54</text><rect x="481.0" y="38.0" width="45.3" height="56.0" fill="#c9a227" rx="1.5"/>
+        <text x="504.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">10</text>
+        <text x="504.2" y="35.0" text-anchor="middle" font-size="8" fill="#14233a">68</text><rect x="531.3" y="52.0" width="45.3" height="42.0" fill="#c9a227" rx="1.5"/>
+        <text x="554.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">11</text>
+        <text x="554.5" y="49.0" text-anchor="middle" font-size="8" fill="#14233a">61</text><rect x="581.7" y="72.0" width="45.3" height="22.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="604.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">12</text>
+        <text x="604.8" y="69.0" text-anchor="middle" font-size="8" fill="#14233a">51</text>
+    </svg>
+    <p class="visual-caption">2027년 월별 재물 지수 · 계산된 월별 지수</p>
+  </div>
+<div class="ornament" data-ornament="pattern" aria-hidden="true">
+    <svg viewBox="0 0 400 36" width="100%" height="32" xmlns="http://www.w3.org/2000/svg">
+      <rect x="8" y="14" width="384" height="8" fill="none" stroke="#c9a227" stroke-width="1"/>
+      <path d="M20 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M52 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M84 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M116 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M148 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M180 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M212 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M244 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M276 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M308 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M340 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/><path d="M372 18 h10 v-6 h10 v12 h-10 v-6 h-10 z" fill="none" stroke="#8b1e1e" stroke-width="0.8" opacity="0.75"/>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 5</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>재물운 · 타고난 성향·보완</h2><span class="num">보완</span></div><div class="card counsel"><div class="card-keep"><h3>원인 분석</h3><p>오행을 모두 나열하기보다, 이번 분기에 도움이 되는 기운 하나에 초점을 두면 실천이 쉽습니다.</p><p>명식 뼈대: 년주경오 · 자격·문서가 나중에 돈이 되는 힘(정인) · 호흡 비움·전환의 호흡(절) / 월주신사 · 남이 안 보는 자료에서 답을 찾는 힘(편인) · 호흡 씨앗·구상의 호흡(태) / 일주계미 · 나의 중심 기운(일원) · 호흡 저장·잠복의 호흡(묘) / 시주정사 · 소개·거래로 돈이 도는 힘(편재) · 호흡 씨앗·구상의 호흡(태).</p></div><div class="card-body"><p>오행 비중은 새 수입원·판로를 키우는 힘(목) 0, 사람과 기회로 돈이 도는 힘(화) 4, 모은 돈을 지켜 주는 그릇(토) 1, 결단과 정산으로 결과를 맺는 힘(금) 2, 흐름·타이밍으로 돈을 읽는 힘(수) 1입니다.</p><p>재물과 맞닿는 기운은 사람과 기회로 돈이 도는 힘(화)입니다. 우선 도움이 되는 쪽은 결단과 정산으로 결과를 맺는 힘(금), 과하면 부담인 쪽은 새 수입원·판로를 키우는 힘(목)·사람과 기회로 돈이 도는 힘(화)·모은 돈을 지켜 주는 그릇(토)입니다.</p><p>표현·결과물(식상) 기운 새 수입원·판로를 키우는 힘(목)이 재물을 만드는 통로가 되는지, 자리·책임(관) 기운 모은 돈을 지켜 주는 그릇(토)이 수입의 규칙을 만드는지 함께 봅니다.</p><p>이슬처럼 스며드는 재물 감각이 있습니다. 작은 절약·자동이체·예비비가 모여 큰 결정을 받칩니다.</p><p>도움을 받을수(현금 흐름·타이밍을 읽는 힘)록 선택이 가벼워지는 체질입니다. 재물 상담은 한 사람과만, 장부 잠금은 본인이 하세요.</p><p>기회·유통성 수입이 잘 붙는 편입니다. 들어오면 바로 쓰기보다 수수료·세금·예비를 먼저 떼세요.</p><p>이번 분기 재물 초점은 계약·정산·마감입니다. 구두 약속보다 문서화된 금액·날짜가 자산을 지킵니다.</p></div></div></div>
+<div class="ornament" data-ornament="seal" aria-hidden="true">
+    <svg viewBox="0 0 80 80" width="56" height="56" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="40" cy="40" r="28" fill="none" stroke="#b71c1c" stroke-width="2"/>
+      <circle cx="40" cy="40" r="22" fill="none" stroke="#b71c1c" stroke-width="1"/>
+      <text x="40" y="46" text-anchor="middle" font-size="18" fill="#b71c1c" font-family="Batang, serif">吉</text>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 6</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>재물운 · 타고난 성향·보완</h2><span class="num">보완</span></div><div class="card counsel"><div class="card-keep"><h3>타고난 성향</h3></div><div class="card-body"><p>재물운을 볼 때 기본 본성은 이슬·빗물처럼 스며드는 본성(일간 계수)이고, 지금은 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약)입니다.</p><p>네 기둥 년주경오 · 월주신사 · 일주계미 · 시주정사에서 사회 태도(월주)는 남이 안 보는 자료에서 답을 찾는 힘(편인) 결에 가깝습니다.</p><p>납음·지장간이 겹치면 한 달에 역할이 여러 겹으로 보이므로, 재물운에서도 ‘한 가지 페이스’를 정해 두는 편이 안전합니다.</p><p>재물 그릇과 맞닿는 역할 기운은 사람과 기회로 돈이 도는 힘(화)입니다. 도움 기운 결단과 정산으로 결과를 맺는 힘(금)·흐름·타이밍으로 돈을 읽는 힘(수)을 저축·정산 규칙에 먼저 들이면 체감이 빨라집니다.</p><p>당신의 본원 기운은 물(수)입니다. 타고난 본성은 강물처럼 깊이 읽는 쪽입니다. 정보는 많이 모으고, 겉으로 드러내기보다 흐름을 보고 결정합니다.</p><p>채움이 필요한 편입니다. 속 기질은 따뜻한 도움과 환경이 있을 때 빛나는 쪽에 가깝습니다. 혼자 버티기보다 믿을 사람 한 명을 두면 성격이 훨씬 편해집니다. 속마음은 ‘내가 먼저 알면 안전하다’입니다. 혼자 결론을 너무 오래 쥐면, 주변은 당신이 닫혀 있다고 느낄 수 있습니다. 사회생활의 결은 남이 안 보는 자료에서 답을 찾는 힘(편인)이라, 혼자만의 세계가 깊습니다. 특수한 관심사를 존중받거나, 한 사람에게만 속마음을 열면 편합니다.</p><p>오행 개수는 새 수입원·판로를 키우는 힘(목) 0, 사람과 기회로 돈이 도는 힘(화) 4, 모은 돈을 지켜 주는 그릇(토) 1, 결단과 정산으로 결과를 맺는 힘(금) 2, 흐름·타이밍으로 돈을 읽는 힘(수) 1입니다. 가장 많은 기운은 사람과 기회로 돈이 도는 힘(화), 개수로 가장 적은 기운은 목입니다. 우선 도움 기운은 결단과 정산으로 결과를 맺는 힘(금)·수이고, 생활(음식·색)에서 먼저 채울 기운은 그중 가장 모자란 수입니다. 새 수입원·판로를 키우는 힘(목) 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.</p></div></div>
+
+<div class="card counsel"><div class="card-body"><p>직장인으로 보면 월급, 성과급, 승진에 묶인 돈이 중심입니다. 부업은 회사 규정을 확인한 뒤에만 여세요. 당신은 이슬·빗물처럼 스며드는 본성(일간 계수)이고, 지금은 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약)입니다. 살림에 힘이 되는 기운은 결단과 정산으로 결과를 맺는 힘(금)·흐름·타이밍으로 돈을 읽는 힘(수)입니다. 집에서는 밝은·정리된 쪽을 정돈할 때 돈이 덜 새기 쉽습니다. 목은 새 일과 판로를 넓히는 힘, 화는 사람과 기회를 끌어당겨 흐름을 살리는 힘, 토는 모은 돈을 든든하게 지켜 주는 그릇(땅)의 힘입니다. 한 번에 키우기보다, 그 기운이 들어오는 해에 정산과 계약을 먼저 하세요.</p></div></div></div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 7</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>재물운 · 개인별 해석</h2><span class="num">해석</span></div><div class="card counsel"><div class="card-keep"><h3>현재 상황</h3></div><div class="card-body"><p>[재물 그릇(돈이 모이는 방식)] 돈이 모이는 방식은 ‘작은 자동이체·절약이 모여 큰 결정을 받치는 것’에 가깝습니다.</p><p>[재물 그릇(돈이 모이는 방식)] 모이기 쉬운 쪽은 결단과 정산으로 결과를 맺는 힘(금)이고, 새기 쉬운 쪽은 새 수입원·판로를 키우는 힘(목)입니다. 수입·지출·계약·저축을 네 칸으로만 나눠 보세요.</p><p>[재물 그릇(돈이 모이는 방식)] 실전: 미수금·청구 목록을 금요일에만 확인하고, 그 외에는 열지 마세요.</p><p>[재물 그릇(돈이 모이는 방식)] 주의: 보증·당일 큰 송금·비교 소비는 ‘하지 않을 일’로 메모에 적어두면 손재수가 눈에 띄게 줍니다.</p><p>[대운(10년 흐름) 재물 시기 · 손재수] 재물이 움직이기 쉬운 대략 10년 단위 구간(대운): 1994–2003년 경진(길). 이 구간에는 ‘투자 여부’보다 ‘장부와 계약이 깨끗한지’를 먼저 보세요.</p><p>[대운(10년 흐름) 재물 시기 · 손재수] 손재수는 대개 보증·당일 큰 송금·비교 소비에서 옵니다. 좋은 소식일수록 하루를 자고 금액·날짜·역할을 문장으로 남기세요.</p><p>[대운(10년 흐름) 재물 시기 · 손재수] 큰돈은 하루 자고 결정하세요. 통장과 도장은 동북 쪽에 두고, 사문 서남에는 지갑과 중요 서류를 두지 마세요.</p><p>내 중심 기운이 가는 물줄기에 가깝습니다. 작은 자동이체·알림 끄기 같은 습관이 큰 결정을 받쳐 줍니다.</p><p>지금은 계약·정산을 정리하면 구멍이 잘 보입니다. 미수금과 청구 목록을 주 1회만 보아도 충분합니다.</p><p>사주에 ‘기회·큰 판’ 쪽 재물 기운이 보입니다. 들어온 돈에서 세금·수수료·여유비를 먼저 떼고 쓰는 습관이 도움이 됩니다.</p><p>만들어 내는 기운(결과물·표현) 글자가 뚜렷하지 않으면, 무리해 해석하지 말고 이번 주 할 일 하나만 금액과 함께 적어두세요.</p></div></div></div>
+<div class="ornament" data-ornament="wave" aria-hidden="true">
+    <svg viewBox="0 0 400 40" width="100%" height="36" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0 22 C40 8 80 36 120 22 C160 8 200 36 240 22 C280 8 320 36 360 22 L400 22 L400 40 L0 40 Z" fill="#e8dcc4" stroke="#c9a227" stroke-width="0.6"/>
+      <path d="M0 18 C50 30 90 6 140 18 C190 30 230 6 280 18" fill="none" stroke="#14233a" stroke-width="0.7" opacity="0.45"/>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 8</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="card counsel"><div class="card-body"><p>큰 흐름(대략 10년)으로 1994–2003년 경진(길) 구간이 자료에 있습니다. 이 시기에도 ‘얼마나 벌까’보다 장부와 약속이 깨끗한지를 먼저 보시면 됩니다.</p><p>2027년 세운(정미 · 신중 57점): 소개와 바깥 기회에서 돈이 움직입니다. 작은 거래도 계약서로 남기세요.</p><p>2028년 세운(무신 · 평 66점): 세금·보험·공식 서류가 돈을 지켜 줍니다. 기한을 먼저 보세요.</p><p>현재 역할 설정은 직장인 기준으로 읽어, 실행 단위를 그에 맞게 잡습니다.</p></div></div>
+<hr class="rule" />
+<div class="keep-block"><div class="section-head"><h2>재물운 · 생활 속 실천</h2><span class="num">실천</span></div><div class="card counsel"><div class="card-keep"><h3>향후 흐름</h3><p>대운 대운 전 1990–1993: 큰 운의 줄기가 시작되기 전입니다. 집안의 온도와 생활 리듬이 이 시기의 바탕이 됩니다. 무리한 독립과 큰돈 결정보다 체력과 공부 습관을 남기세요.</p><p>대운 경진 1994–2003: 1994년부터 2003년까지, 5세에서 14세의 흐름입니다. 배움과 체력이 쌓이는 10년입니다. 관심 있는 일을 하나씩 끝까지 해 보세요. 자격, 문서, 공부를 쌓는 10년입니다. 당장의 현금보다 간판과 실력이 나중에 돈이 됩니다.</p></div><div class="card-body"><p>대운 기묘 2004–2013: 2004년부터 2013년까지, 15세에서 24세의 흐름입니다. 서두르기보다 몸과 생활 리듬을 지키는 10년입니다. 비교와 과한 스케줄은 내려놓으세요. 압박과 책임, 갑작스러운 보직 이야기가 나올 수 있습니다. 권한의 범위를 글로 남기면 소모가 줄어듭니다. 달리던 속도를 낮추고 정리로 돌아서는 전환입니다.</p><p>대운 무인 2014–2023: 2014년부터 2023년까지, 25세에서 34세의 흐름입니다. 벌리는 10년보다 지키는 10년입니다. 빚, 보증, 과로는 이 구간에 남기지 마세요. 승진, 채용, 자격처럼 이름이 붙는 기회가 열립니다. 기한과 평판을 지키면 자리가 남습니다.</p><p>세운 2027: 2027년(정미년)은 세는나이 38세, 지키는 해입니다. 벌리기보다 정리와 확인이 이득입니다.</p><p>세운 2028: 2028년(무신년)은 세는나이 39세, 차근히 쌓는 해입니다. 한 가지만 끝까지 하세요.</p><p>세운 2029: 2029년(기유년)은 세는나이 40세, 지키는 해입니다. 벌리기보다 정리와 확인이 이득입니다.</p><p>재물운의 ‘좋은 때’는 점수가 높은 해만이 아니라, 서류·수면·관계가 준비된 날입니다. 단정적 예언이 아니라 점검 기준으로 쓰세요.</p></div></div></div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 9</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>재물운 · 실천·리듬</h2><span class="num">실천</span></div><div class="card counsel"><div class="card-keep"><h3>주의할 점</h3><p>과하면 부담이 되기 쉬운 기운 새 수입원·판로를 키우는 힘(목)·사람과 기회로 돈이 도는 힘(화)·모은 돈을 지켜 주는 그릇(토)이 센 날에는 큰 결정을 하루 미루는 편이 안전합니다.</p><p>약속이 느슨해지기 쉬운 자리(공망)이 뜨는 구간에서는 약속·계약 문구를 한 번 더 확인하세요.</p></div><div class="card-body"><p>보증·당일 큰 송금·비교 소비는 ‘하지 않을 일’로 메모해 두세요.</p><p>흥분이 큰 날과 장부를 맞추는 날을 하루 이상 나누면 실수가 줄어듭니다.</p><p>사고와 몸 부상: 이동이 잦거나 일정이 부딪히면 발, 허리, 교통 사고가 따라오기 쉽습니다. 피곤한 날의 운전과 야근이 겹치면 신호가 커집니다.</p><p>막는 법 · 급한 날에는 대중교통과 충분한 수면을 먼저 고르세요. 침대는 문 바로 앞과 날카로운 모서리를 피하고, 밤길은 밝은 신발을 신으세요.</p><p>금전 손실: 보증, 빌려 준 돈, 한 번에 넣는 투자가 빠져나가기 쉽습니다. 좋은 소식일수록 당일 송금을 조심하세요.</p><p>막는 법 · 큰돈은 하루 자고 결정하세요. 통장과 도장은 동북 쪽에 두고, 사문 서남에는 지갑과 중요 서류를 두지 마세요.</p><p>역학 포인트 · 이 주제와 맞닿은 자미 궁: 주요 14성이 비어 있어 유연한 궁</p><p>역학 포인트 · 재물·배치 참고: 재물 배치: 생문 동북 벽에 통장과 계약서. 책상은 그 방향을 등지지 않게.</p></div></div></div>
+
+<div class="visual-slot" data-visual="theme-wealthScore-2027" data-year="2027">
+    <svg viewBox="0 0 640 118" width="100%" height="118" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="2027년 월별 재물 지수">
+      <rect width="640" height="118" fill="#fffdf8"/>
+      <line x1="28" y1="94" x2="628" y2="94" stroke="#d0c0a4"/>
+      <rect x="28.0" y="60.0" width="45.3" height="34.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="51.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">1</text>
+        <text x="51.2" y="57.0" text-anchor="middle" font-size="8" fill="#14233a">57</text><rect x="78.3" y="58.0" width="45.3" height="36.0" fill="#c9a227" rx="1.5"/>
+        <text x="101.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">2</text>
+        <text x="101.5" y="55.0" text-anchor="middle" font-size="8" fill="#14233a">58</text><rect x="128.7" y="44.0" width="45.3" height="50.0" fill="#c9a227" rx="1.5"/>
+        <text x="151.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">3</text>
+        <text x="151.8" y="41.0" text-anchor="middle" font-size="8" fill="#14233a">65</text><rect x="179.0" y="54.0" width="45.3" height="40.0" fill="#c9a227" rx="1.5"/>
+        <text x="202.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">4</text>
+        <text x="202.2" y="51.0" text-anchor="middle" font-size="8" fill="#14233a">60</text><rect x="229.3" y="42.0" width="45.3" height="52.0" fill="#c9a227" rx="1.5"/>
+        <text x="252.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">5</text>
+        <text x="252.5" y="39.0" text-anchor="middle" font-size="8" fill="#14233a">66</text><rect x="279.7" y="26.0" width="45.3" height="68.0" fill="#1b5e20" rx="1.5"/>
+        <text x="302.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">6</text>
+        <text x="302.8" y="23.0" text-anchor="middle" font-size="8" fill="#14233a">74</text><rect x="330.0" y="58.0" width="45.3" height="36.0" fill="#c9a227" rx="1.5"/>
+        <text x="353.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">7</text>
+        <text x="353.2" y="55.0" text-anchor="middle" font-size="8" fill="#14233a">58</text><rect x="380.3" y="46.0" width="45.3" height="48.0" fill="#c9a227" rx="1.5"/>
+        <text x="403.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">8</text>
+        <text x="403.5" y="43.0" text-anchor="middle" font-size="8" fill="#14233a">64</text><rect x="430.7" y="66.0" width="45.3" height="28.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="453.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">9</text>
+        <text x="453.8" y="63.0" text-anchor="middle" font-size="8" fill="#14233a">54</text><rect x="481.0" y="38.0" width="45.3" height="56.0" fill="#c9a227" rx="1.5"/>
+        <text x="504.2" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">10</text>
+        <text x="504.2" y="35.0" text-anchor="middle" font-size="8" fill="#14233a">68</text><rect x="531.3" y="52.0" width="45.3" height="42.0" fill="#c9a227" rx="1.5"/>
+        <text x="554.5" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">11</text>
+        <text x="554.5" y="49.0" text-anchor="middle" font-size="8" fill="#14233a">61</text><rect x="581.7" y="72.0" width="45.3" height="22.0" fill="#8b1e1e" rx="1.5"/>
+        <text x="604.8" y="108" text-anchor="middle" font-size="9" fill="#4a3f32">12</text>
+        <text x="604.8" y="69.0" text-anchor="middle" font-size="8" fill="#14233a">51</text>
+    </svg>
+    <p class="visual-caption">2027년 월별 재물 지수 · 계산된 월별 지수</p>
+  </div>
+<div class="ornament is-lotus" data-ornament="lotus" aria-hidden="true">
+    <svg viewBox="0 0 120 52" width="120" height="44" xmlns="http://www.w3.org/2000/svg">
+      <g transform="translate(60,30)">
+        <ellipse cx="0" cy="8" rx="28" ry="6" fill="#e8dcc4" opacity="0.7"/>
+        <path d="M0 6 C-8 -2 -14 -10 -6 -16 C-2 -10 0 -4 0 6 Z" fill="#c9a227" stroke="#8b1e1e" stroke-width="0.5"/>
+        <path d="M0 6 C8 -2 14 -10 6 -16 C2 -10 0 -4 0 6 Z" fill="#d4af37" stroke="#8b1e1e" stroke-width="0.5"/>
+        <path d="M0 6 C-12 0 -16 -8 -10 -14 C-4 -8 0 -2 0 6 Z" fill="#b8860b" opacity="0.9"/>
+        <path d="M0 6 C12 0 16 -8 10 -14 C4 -8 0 -2 0 6 Z" fill="#daa520" opacity="0.9"/>
+        <circle cx="0" cy="-2" r="3" fill="#fff8e1" stroke="#c9a227" stroke-width="0.6"/>
+      </g>
+    </svg>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 10</div></div>
+<div class="page flow"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="keep-block"><div class="section-head"><h2>재물운 · 실천·리듬</h2><span class="num">실천</span></div><div class="card counsel"><div class="card-keep"><h3>생활 속 실천 조언</h3></div><div class="card-body"><p>서양 교차 · 이 주제의 렌즈: 돈의 편안함(금성), 내 재산(2하우스)과 같이 쓰는 돈(8하우스)</p><p>서양 교차 · 서양 점성술로 이 주제를 볼 때는 돈의 편안함(금성), 내 재산(2하우스)과 같이 쓰는 돈(8하우스)를 중심으로 읽습니다.</p><p>서양 교차 · 금성(호감과 취향, 돈의 편안함)이 황소자리(익숙한 리듬과 실질적인 안정을 좋아하는 기질)의 영향을 받으며, 특히 10하우스(직장에서의 내 자리, 사회적 평가와 성취)에서 자주 드러납니다. 이 주제와 맞닿은 영역은 2하우스(내가 버는 돈, 소유, ‘이게 나한테 값어치 있다’고 느끼는 기준)이고, 그 문 앞 분위기가 사자자리(드러나고 칭찬받을 때 힘이 나는 기질)에 가깝다면 태도도 드러나고 칭찬받을 때 힘이 나는 기질 쪽으로 흐르기 쉽습니다.</p><p>서양 교차 · 돈은 2하우스(내 재산)·8하우스(같이 쓰는 돈)·금성(돈의 편안함)으로 읽습니다. 금성이 황소자리(익숙한 리듬과 실질적인 안정을 좋아하는 기질)에 있으면 숫자뿐 아니라 ‘마음이 편한 감각’이 재물 감각이 됩니다.</p><p>서양 교차 · 충동 소비는 화성(추진)·달(불안)이 겹칠 때 커지기 쉽고, 공유 재산 갈등은 8하우스에서 숫자가 흐릴 때 커집니다.</p><p>고정비 목록을 한 장으로 만들고, 입금·청구를 같은 요일에 확인하세요.</p><p>보증·당일 큰 송금·비교 소비는 ‘하지 않을 일’로 메모에 적어 두세요.</p><p>이 안내는 생활 습관을 돕는 참고이며, 특정 투자·수익·손실을 단정하지 않습니다.</p><p>이슬·빗물처럼 스며드는 본성(일간 계수) · 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약)는 결정의 체질이고, 태양 황소자리(익숙한 리듬과 실질적인 안정을 좋아하는 기질)는 세상에 보여주고 싶은 목표입니다.</p><p>중심 기운은 수인데 태양은 황소자리라, 겉 매력과 속 결정 방식이 다르게 느껴질 수 있습니다. 소개할 때 그 차이를 한 줄만 말하면 오해가 줄어듭니다.</p></div></div>
+
+<div class="card counsel"><div class="card-body"><p>이번 주 재물운 점검: 할 일 하나 · 하지 않을 일 하나 · 도움 기운(결단과 정산으로 결과를 맺는 힘(금)·흐름·타이밍으로 돈을 읽는 힘(수))을 들이는 작은 규칙 하나를 달력에 적으세요.</p><p>생활 습관 참고(공통): 찬 음료와 잠들기 전 커피를 줄이세요. 저녁에는 국물 한 그릇으로 몸을 식히지 말고 데우세요.</p><p>색·분위기 참고(공통·도움이 되는 기운): 매일 입는 색 네이비·블랙, 재물운 포인트 네이비·블랙, 인기운 포인트 네이비·블랙</p></div></div></div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 11</div></div>
+<div class="page  last-page"><div class="report-header">천기노트 | 김서연(샘플)님 맞춤 리포트</div><div class="dense"><div class="section-head"><h2>맺음</h2><span class="num">맺음</span></div>
+    <div class="card solid-card closing-card"><h3>한 권의 정리</h3><div class="card-body"><p>김서연(샘플) 님의 천기노트 맞춤 리포트를 마칩니다. 네 기둥 경오 · 신사 · 계미 · 정사. 이슬·빗물처럼 스며드는 본성(일간 계수). 주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질(신약).</p><p>본 자료는 참고용 안내이며 의료·투자·법률 판단을 대신하지 않습니다. 단정적 예언이 아니라 점검 기준으로 쓰세요.</p></div></div>
+    <div class="card solid-card closing-card"><h3>가져갈 점검 목록</h3><div class="card-body"><p>이슬·빗물처럼 스며드는 본성(계수) 기운이고, 옆에서 채워 줘야 편한 편입니다. 우선 도움 기운은 결단과 정산으로 결과를 맺는 힘(금)·수이며, 식탁과 옷으로 먼저 채울 기운은 그중 가장 모자란 수입니다. 지금 밟고 있는 10년은 2024–2033년 정축입니다. 삶의 결이 바뀌는 구간은 2004년, 2024년, 2064년입니다.</p><p>사주의 네 기둥(년·월·일·시)은 경오 신사 계미 정사입니다. 집과 책상 동선으로 보면, 살림·회복은 동북 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 서북이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.</p><p>도움 기운 결단과 정산으로 결과를 맺는 힘(금)·지혜와 유연함의 힘(수)을 들이는 작은 규칙 하나</p><p>과하면 부담인 기운 성장과 시작의 힘(목)·열정과 표현의 힘(화)이 센 날의 ‘하지 않을 일’ 하나</p><p>방위·동선: 입하 양둔 7국 하원입니다. 천임이 동남 손궁에 직부로 앉고, 직사 자리는 서북 건궁의 개문입니다. 생문은 동북, 개문은 서북, 휴문은 북입니다.</p></div></div>
+    <div class="card solid-card closing-card"><h3>다음 한 달</h3><div class="card-body"><p>월운 표의 주의일·점검일을 달력에 옮기고, 세운 점수와 대운 구간을 한 줄로 메모하세요.</p><p>도움 기운을 들이는 규칙 하나와, 부담이 센 날의 ‘하지 않을 일’ 하나를 이번 주 메모에 함께 적으세요.</p><p>흐름을 점검할 기준을 메모에 남기면 일상의 선택이 한결 또렷해집니다.</p></div></div>
+    
+
+<div class="visual-slot" data-visual="wuxing">
+    <svg viewBox="0 0 560 172" width="100%" height="172" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="오행 균형도">
+      <rect width="560" height="172" fill="#fffdf8"/>
+      <text x="8" y="30" font-size="13" fill="#14233a" font-family="Batang, Malgun Gothic, serif">木 목</text>
+        <rect x="56" y="16" width="468" height="16" rx="2" fill="#f0e6d4"/>
+        <rect x="56" y="16" width="4.0" height="16" rx="2" fill="#66bb6a" stroke="#1b5e20" stroke-width="0.8"/>
+        <text x="66" y="29" font-size="12" fill="#14233a">0</text><text x="8" y="58" font-size="13" fill="#14233a" font-family="Batang, Malgun Gothic, serif">火 화</text>
+        <rect x="56" y="44" width="468" height="16" rx="2" fill="#f0e6d4"/>
+        <rect x="56" y="44" width="468.0" height="16" rx="2" fill="#e57373" stroke="#8b0000" stroke-width="0.8"/>
+        <text x="530" y="57" font-size="12" fill="#14233a">4</text><text x="8" y="86" font-size="13" fill="#14233a" font-family="Batang, Malgun Gothic, serif">土 토</text>
+        <rect x="56" y="72" width="468" height="16" rx="2" fill="#f0e6d4"/>
+        <rect x="56" y="72" width="117.0" height="16" rx="2" fill="#ffb74d" stroke="#7a4f01" stroke-width="0.8"/>
+        <text x="179" y="85" font-size="12" fill="#14233a">1</text><text x="8" y="114" font-size="13" fill="#14233a" font-family="Batang, Malgun Gothic, serif">金 금</text>
+        <rect x="56" y="100" width="468" height="16" rx="2" fill="#f0e6d4"/>
+        <rect x="56" y="100" width="234.0" height="16" rx="2" fill="#c9a227" stroke="#5c4a12" stroke-width="0.8"/>
+        <text x="296" y="113" font-size="12" fill="#14233a">2</text><text x="8" y="142" font-size="13" fill="#14233a" font-family="Batang, Malgun Gothic, serif">水 수</text>
+        <rect x="56" y="128" width="468" height="16" rx="2" fill="#f0e6d4"/>
+        <rect x="56" y="128" width="117.0" height="16" rx="2" fill="#64b5f6" stroke="#0d47a1" stroke-width="0.8"/>
+        <text x="179" y="141" font-size="12" fill="#14233a">1</text>
+    </svg>
+    <p class="visual-caption">오행 균형도 · 명식에서 집계된 개수(임의 수치가 아닙니다)</p>
+  </div></div><div class="footer">천기노트 — 참고용 안내 자료 &nbsp;|&nbsp; 12</div></div></main><div class="print-running-footer">천기노트 — 참고용 안내 자료</div></body></html>

@@ -6,6 +6,7 @@ import {
   loadBirthMemory,
   storageCautionMessage,
 } from "../lib/birthMemory.js";
+import { ROLE_OPTIONS, STATUS_OPTIONS } from "../lib/profile.js";
 import PersonFields from "./PersonFields";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
@@ -30,18 +31,6 @@ export function emptyPerson() {
   };
 }
 
-const STATUSES = [
-  ["single", "미혼"],
-  ["married", "기혼"],
-];
-
-const ROLES = [
-  ["employee", "직장인"],
-  ["owner", "사업가"],
-  ["seeker", "취업준비생"],
-  ["retiree", "은퇴자"],
-];
-
 export default function ReadingForm({
   onSubmit,
   onClear,
@@ -53,6 +42,7 @@ export default function ReadingForm({
   const [self, setSelf] = useState(() => ({ ...emptyPerson(), ...(initialSelf || {}) }));
   const [withPartner, setWithPartner] = useState(false);
   const [partner, setPartner] = useState(emptyPerson);
+  const [concern, setConcern] = useState("");
   const [remember, setRemember] = useState(Boolean(initialRemember));
   const [error, setError] = useState("");
   const [localNotice, setLocalNotice] = useState("");
@@ -76,6 +66,7 @@ export default function ReadingForm({
       const payload = {
         ...self,
         minute: self.minute === "" ? "0" : self.minute,
+        concern: concern.trim().slice(0, 500),
         partner: withPartner
           ? { ...partner, minute: partner.minute === "" ? "0" : partner.minute }
           : null,
@@ -91,6 +82,7 @@ export default function ReadingForm({
     setSelf(emptyPerson());
     setPartner(emptyPerson());
     setWithPartner(false);
+    setConcern("");
     setRemember(false);
     setError("");
     setLocalNotice("");
@@ -145,7 +137,7 @@ export default function ReadingForm({
       <fieldset className="mt-6 space-y-3">
         <legend className="text-sm text-gold">운세 보기 전, 지금의 자리</legend>
         <div className="flex flex-wrap gap-2">
-          {STATUSES.map(([id, label]) => (
+          {STATUS_OPTIONS.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -158,7 +150,7 @@ export default function ReadingForm({
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          {ROLES.map(([id, label]) => (
+          {ROLE_OPTIONS.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -171,6 +163,21 @@ export default function ReadingForm({
           ))}
         </div>
       </fieldset>
+
+      <label className="mt-6 block space-y-2 text-sm text-mist">
+        <span className="text-gold">가장 궁금한 한 가지 <span className="text-mist/80">(선택 · 최대 500자)</span></span>
+        <textarea
+          className="min-h-[6.5rem] w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-base text-cream sm:text-sm"
+          maxLength={500}
+          value={concern}
+          onChange={(event) => setConcern(event.target.value.slice(0, 500))}
+          placeholder="예: 올해 이직이 맞을지, 재물 흐름이 궁금합니다."
+        />
+        <span className="block text-xs leading-5 text-mist/80 break-keep">
+          저장하지 않습니다. 기존 계산·주제와 맞으면 맞춤 조언만 보여 드리며, 맞지 않으면 임의 예언을 만들지 않습니다.
+          {concern ? ` · ${concern.length}/500` : ""}
+        </span>
+      </label>
 
       <div className="mt-6 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-4">
         <label className="flex items-start gap-3 text-sm leading-6 text-cream">
