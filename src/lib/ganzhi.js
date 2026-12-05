@@ -131,7 +131,8 @@ const COMBINE = [
   ["午", "未"],
 ];
 
-const HARM = [
+/** 원진(怨嗔) — 전통 조견: 자미·축오·인유·묘신·진해·사술 */
+const WONJIN = [
   ["子", "未"],
   ["丑", "午"],
   ["寅", "酉"],
@@ -139,6 +140,19 @@ const HARM = [
   ["辰", "亥"],
   ["巳", "戌"],
 ];
+
+/** 육해(六害·상천) — 전통 조견: 자미·축오·인사·묘진·신해·유술 (원진과 별도) */
+const YUKHAE = [
+  ["子", "未"],
+  ["丑", "午"],
+  ["寅", "巳"],
+  ["卯", "辰"],
+  ["申", "亥"],
+  ["酉", "戌"],
+];
+
+/** 자형 — 진진·오오·유유·해해만 (동일 지지 전부를 자형으로 보지 않음) */
+const SELF_PUNISH = new Set(["辰", "午", "酉", "亥"]);
 
 const STEM_COMBINE = [
   ["甲", "己"],
@@ -260,13 +274,33 @@ function paired(table, a, b) {
   return table.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 }
 
+/**
+ * 일대일 지지 관계(우선순위: 자형 → 충 → 합 → 원진 → 해).
+ * 자미·축오는 원진∩육해이므로 점수·표기 호환을 위해 주라벨은「원진」.
+ * 육해 단독(인사·묘진·신해·유술)은「해」로 반환하되, 일진 점수 가중치는 붙이지 않는다.
+ */
 export function branchRelation(a, b) {
   if (!a || !b) return "";
-  if (a === b) return "자형";
+  if (a === b) return SELF_PUNISH.has(a) ? "자형" : "";
   if (paired(CLASH, a, b)) return "충";
   if (paired(COMBINE, a, b)) return "합";
-  if (paired(HARM, a, b)) return "원진";
+  if (paired(WONJIN, a, b)) return "원진";
+  if (paired(YUKHAE, a, b)) return "해";
   return "";
+}
+
+/** 원진·육해 동시 성립 여부 등 해석용 플래그(점수 공식과 분리) */
+export function branchRelationFlags(a, b) {
+  if (!a || !b) {
+    return { 자형: false, 충: false, 합: false, 원진: false, 해: false };
+  }
+  return {
+    자형: a === b && SELF_PUNISH.has(a),
+    충: paired(CLASH, a, b),
+    합: paired(COMBINE, a, b),
+    원진: paired(WONJIN, a, b),
+    해: paired(YUKHAE, a, b),
+  };
 }
 
 export function stemRelation(a, b) {

@@ -1,6 +1,8 @@
 import { Solar } from "lunar-javascript";
-import { STEM_ELEMENT, branchRelation, clamp, koGz, levelFromScore, tenGod } from "./ganzhi.js";
+import { koGz } from "./ganzhi.js";
+import { koreaCivilCalendarDate } from "./koreaCivilTime.js";
 import { easeSentence } from "./plainTerms.js";
+import { scoreDay } from "./today.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -29,27 +31,17 @@ const DAY_TIP = {
   겁재: "보증·충동 구매·비교는 오늘의 금기입니다.",
 };
 
-function scoreDay(chart, gan, zhi) {
-  const tg = tenGod(chart.dayStem, gan);
-  const element = STEM_ELEMENT[gan];
-  const weights = { 정재: 10, 편재: 8, 식신: 8, 정관: 6, 정인: 4, 상관: 2, 편관: -4, 편인: 0, 비견: -2, 겁재: -10 };
-  let score = 62 + (weights[tg] || 0);
-  if (chart.strength.favorable.includes(element)) score += 8;
-  if (chart.strength.unfavorable.includes(element)) score -= 6;
-  const relDay = branchRelation(chart.dayBranch, zhi);
-  if (relDay === "충") score -= 8;
-  if (relDay === "합") score += 6;
-  if (relDay === "원진") score -= 4;
-  score = clamp(score, 18, 96);
-  return { score, level: levelFromScore(score), tg, relDay };
+function addCivilDays(civil, amount) {
+  const utc = Date.UTC(civil.year, civil.month - 1, civil.day) + amount * 86400000;
+  const d = new Date(utc);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
 
 function buildHundredDays(chart, profile, startDate = new Date(), days = 100) {
-  const start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 12);
+  const start = koreaCivilCalendarDate(startDate);
   return Array.from({ length: days }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const solar = Solar.fromYmd(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    const civil = addCivilDays(start, index);
+    const solar = Solar.fromYmd(civil.year, civil.month, civil.day);
     const lunar = solar.getLunar();
     const eight = lunar.getEightChar();
     const gan = eight.getDayGan();
@@ -70,11 +62,15 @@ function buildHundredDays(chart, profile, startDate = new Date(), days = 100) {
           ? "사람과 약속이 잘 붙습니다. 안부를 먼저 건네세요."
           : meta.relDay === "원진"
             ? "중요한 말은 짧게, 만나서 하세요."
-            : "크게 부딪히는 기운은 약합니다. 호흡만 맞추면 됩니다.";
+            : meta.relDay === "해"
+              ? "약속·협의는 확인을 한 번 더 하세요."
+              : meta.relDay === "자형"
+                ? "스스로를 몰아붙이지 말고 여유를 두세요."
+                : "크게 부딪히는 기운은 약합니다. 호흡만 맞추면 됩니다.";
     return {
       dayNo: index + 1,
       solarText: `${solar.getYear()}년 ${solar.getMonth()}월 ${solar.getDay()}일`,
-      weekday: WEEK[date.getDay()],
+      weekday: WEEK[new Date(Date.UTC(civil.year, civil.month - 1, civil.day, 3, 0, 0)).getUTCDay()],
       lunarText: `음력 ${lunar.getYear()}년 ${lunar.getMonth() < 0 ? "윤" : ""}${Math.abs(lunar.getMonth())}월 ${lunar.getDay()}일`,
       gzKo: koGz(`${gan}${zhi}`),
       level: meta.level,

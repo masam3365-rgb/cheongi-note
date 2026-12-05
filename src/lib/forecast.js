@@ -176,6 +176,8 @@ function prose(category, chart, meta, label) {
   if (meta.relDay === "충") lines.push("내 자리와 부딪히는 때라 몸, 계약, 일정이 흔들립니다. 날짜를 서두르지 마세요.");
   else if (meta.relDay === "합") lines.push("사람과 약속이 자연스럽게 붙는 때입니다.");
   else if (meta.relDay === "원진") lines.push("감정은 남는데 말이 어긋나기 쉽습니다.");
+  else if (meta.relDay === "해") lines.push("합을 가로막는 기운이 있어 확인·재합의가 필요합니다.");
+  else if (meta.relDay === "자형") lines.push("스스로를 몰아붙이기 쉬우니 일정에 여유를 두세요.");
   if (meta.stemRel === "합") lines.push("협력과 계약에 온기가 있습니다.");
   if (meta.stemRel === "충") lines.push("기준을 세울수록 마찰이 나니, 양보할 항목을 하나 정해 두세요.");
   if (category === "study" && meta.zhi === chart.specials.munchang) {

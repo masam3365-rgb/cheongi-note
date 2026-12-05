@@ -257,6 +257,7 @@ function formatPick(day) {
   if (meta.rel === "합") flags.push("일지 합");
   if (meta.rel === "충") flags.push("일지 충(주의)");
   if (meta.rel === "원진") flags.push("원진(주의)");
+  if (meta.rel === "해") flags.push("육해(참고)");
   if (meta.rel === "자형") flags.push("자형(주의)");
   return `${day.year || ""}.${day.month}.${day.day}(${day.weekday}) ${day.gzKo} · ${meta.level || ""} ${meta.score || ""}점${flags.length ? ` · ${flags.join("·")}` : ""}`;
 }

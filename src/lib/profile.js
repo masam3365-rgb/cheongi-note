@@ -20,6 +20,13 @@ const ROLES = {
     chance: "서류와 면접 일정을 이번 주에 확정하면 기회가 붙습니다.",
     caution: "결과 대기 중의 충동 소비와 야식 약속을 줄이세요.",
   },
+  retiree: {
+    label: "은퇴자",
+    wealth: "생활비·연금·고정 지출의 리듬이 중심입니다. 큰 투자보다 나가는 돈을 먼저 잠그세요.",
+    career: "새 직함보다 하루 루틴과 건강·관계의 균형이 올해의 본체입니다. 무리한 일정은 줄이세요.",
+    chance: "가벼운 모임과 산책처럼, 몸과 마음이 편해지는 약속을 먼저 잡으세요.",
+    caution: "충동적인 큰 계약과 밤늦은 걱정 전화를 피하세요.",
+  },
 };
 
 const STATUSES = {
@@ -41,7 +48,7 @@ export function readProfile(raw) {
   const role = ROLES[raw?.role];
   const status = STATUSES[raw?.status];
   if (!status) throw new Error("미혼인지 기혼인지 골라 주세요.");
-  if (!role) throw new Error("직장인, 사업가, 취업준비생 중에서 골라 주세요.");
+  if (!role) throw new Error("직장인, 사업가, 취업준비생, 은퇴자 중에서 골라 주세요.");
   return {
     role: raw.role,
     status: raw.status,

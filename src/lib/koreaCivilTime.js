@@ -8,6 +8,37 @@
 
 export const KOREA_TIME_ZONE = "Asia/Seoul";
 
+/**
+ * 절대시각 → 한국(Asia/Seoul) 민정 연·월·일.
+ * Temporal 없이 Intl만으로 동작하므로 브라우저·Node 공통으로 쓸 수 있다.
+ * @param {number|string|Date} [utc]
+ * @returns {{ year: number, month: number, day: number, timeZone: string }}
+ */
+export function koreaCivilCalendarDate(utc = new Date()) {
+  const date = utc instanceof Date ? utc : new Date(utc);
+  if (Number.isNaN(date.getTime())) {
+    const err = new Error("koreaCivilTime: UTC 입력을 해석할 수 없습니다.");
+    err.code = "INVALID_UTC";
+    throw err;
+  }
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: KOREA_TIME_ZONE,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(date);
+  const num = (type) => Number(parts.find((p) => p.type === type)?.value);
+  const year = num("year");
+  const month = num("month");
+  const day = num("day");
+  if (![year, month, day].every((n) => Number.isInteger(n) && n > 0)) {
+    const err = new Error("koreaCivilTime: Asia/Seoul 날짜를 읽지 못했습니다.");
+    err.code = "CIVIL_DATE_FAILED";
+    throw err;
+  }
+  return { year, month, day, timeZone: KOREA_TIME_ZONE };
+}
+
 export const DISAMBIGUATION = Object.freeze({
   /** 모호·공백 시각은 확정하지 않고 오류 (기본·권장) */
   REJECT: "reject",

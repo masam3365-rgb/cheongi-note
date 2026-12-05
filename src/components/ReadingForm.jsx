@@ -1,5 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BIRTH_PLACES } from "../lib/birthPlaces";
+import {
+  clearBirthMemory,
+  isStorageReliable,
+  loadBirthMemory,
+  storageCautionMessage,
+} from "../lib/birthMemory.js";
 import PersonFields from "./PersonFields";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
@@ -33,17 +39,39 @@ const ROLES = [
   ["employee", "직장인"],
   ["owner", "사업가"],
   ["seeker", "취업준비생"],
+  ["retiree", "은퇴자"],
 ];
 
-export default function ReadingForm({ onSubmit, onClear }) {
-  const [self, setSelf] = useState(emptyPerson);
+export default function ReadingForm({
+  onSubmit,
+  onClear,
+  initialSelf = null,
+  initialRemember = false,
+  onForgetMemory,
+  memoryNotice = "",
+}) {
+  const [self, setSelf] = useState(() => ({ ...emptyPerson(), ...(initialSelf || {}) }));
   const [withPartner, setWithPartner] = useState(false);
   const [partner, setPartner] = useState(emptyPerson);
+  const [remember, setRemember] = useState(Boolean(initialRemember));
   const [error, setError] = useState("");
+  const [localNotice, setLocalNotice] = useState("");
+  const caution = storageCautionMessage();
+  const hasMemory = Boolean(loadBirthMemory());
+
+  useEffect(() => {
+    if (!initialSelf) return;
+    setSelf((prev) => ({ ...emptyPerson(), ...prev, ...initialSelf }));
+  }, [initialSelf]);
+
+  useEffect(() => {
+    setRemember(Boolean(initialRemember));
+  }, [initialRemember]);
 
   function submit(event) {
     event.preventDefault();
     setError("");
+    setLocalNotice("");
     try {
       const payload = {
         ...self,
@@ -51,6 +79,7 @@ export default function ReadingForm({ onSubmit, onClear }) {
         partner: withPartner
           ? { ...partner, minute: partner.minute === "" ? "0" : partner.minute }
           : null,
+        rememberBirth: remember,
       };
       onSubmit(payload);
     } catch (cause) {
@@ -62,8 +91,17 @@ export default function ReadingForm({ onSubmit, onClear }) {
     setSelf(emptyPerson());
     setPartner(emptyPerson());
     setWithPartner(false);
+    setRemember(false);
     setError("");
+    setLocalNotice("");
     onClear?.();
+  }
+
+  function forgetSaved() {
+    const result = clearBirthMemory();
+    setRemember(false);
+    setLocalNotice(result.ok ? "이 기기에 저장된 출생정보를 삭제했습니다." : result.message || "삭제에 실패했습니다.");
+    onForgetMemory?.();
   }
 
   return (
@@ -76,15 +114,15 @@ export default function ReadingForm({ onSubmit, onClear }) {
             <YeonhwaGuideVideo videoId="input" />
           </div>
         </div>
-        <p className="max-w-sm text-sm leading-6 text-mist">
-          생시와 이름이 바뀌면 사주, 자미 명궁, 기문 시반, 주역 동효가 함께 다시 깔립니다. 입력 내용은 브라우저에 저장하지
-          않습니다.
+        <p className="max-w-sm text-sm leading-6 text-mist break-keep">
+          생시와 이름이 바뀌면 사주, 자미 명궁, 기문 시반, 주역 동효가 함께 다시 깔립니다. 이름·한자는 서버에 보내지 않으며,
+          아래에서 동의한 경우에만 이 기기 브라우저에 최소 출생정보를 남깁니다.
         </p>
       </div>
       <PersonFields title="본인" value={self} onChange={setSelf} />
       <details className="mt-5 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
         <summary className="cursor-pointer select-none text-sm text-gold">서양 점성술 옵션 · 출생지(선택)</summary>
-        <p className="mt-3 text-xs leading-6 text-mist">
+        <p className="mt-3 text-xs leading-6 text-mist break-keep">
           상승궁·하우스 근사에만 쓰입니다. 비우면 <span className="text-cream">서울</span> 기준으로 참고 계산하며, 기본
           명식 입력은 그대로입니다.
         </p>
@@ -133,6 +171,43 @@ export default function ReadingForm({ onSubmit, onClear }) {
           ))}
         </div>
       </fieldset>
+
+      <div className="mt-6 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-4">
+        <label className="flex items-start gap-3 text-sm leading-6 text-cream">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />
+          <span className="break-keep">
+            이 기기에 내 출생 정보 기억하기
+            <span className="mt-1 block text-xs text-mist">
+              기본은 미선택입니다. 동의하면 생년월일·생시·성별·생활환경만 이 기기 브라우저에 저장하며, 이름·한자는
+              저장하지 않습니다. 서버로는 전송되지 않습니다.
+            </span>
+          </span>
+        </label>
+        {caution ? <p className="mt-3 text-xs leading-5 text-gold/90 break-keep">{caution}</p> : null}
+        {!isStorageReliable() && remember ? (
+          <p className="mt-2 text-xs leading-5 text-mist break-keep">
+            지금 환경에서는 저장이 불안정할 수 있습니다. 체크해도 다음에 불러오지 못할 수 있습니다.
+          </p>
+        ) : null}
+        {hasMemory ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={forgetSaved}
+              className="touch-target rounded-full border border-white/20 px-4 py-2 text-xs text-mist hover:border-gold/40 hover:text-gold"
+            >
+              저장된 출생정보 삭제
+            </button>
+            <p className="self-center text-[11px] text-mist/80 break-keep">수정하려면 아래 칸을 고친 뒤 다시 풀이하면서 기억하기를 켜 주세요.</p>
+          </div>
+        ) : null}
+      </div>
+
       <div className="mt-8 border-t border-white/10 pt-6">
         <label className="flex items-center gap-3 text-sm text-cream">
           <input type="checkbox" checked={withPartner} onChange={(event) => setWithPartner(event.target.checked)} />
@@ -144,7 +219,12 @@ export default function ReadingForm({ onSubmit, onClear }) {
           </div>
         ) : null}
       </div>
-      {error ? <p className="mt-5 rounded-2xl border border-rose/40 bg-rose/10 px-4 py-3 text-sm text-rose">{error}</p> : null}
+      {error ? <p className="mt-5 rounded-2xl border border-rose/40 bg-rose/10 px-4 py-3 text-sm text-rose break-keep">{error}</p> : null}
+      {memoryNotice || localNotice ? (
+        <p className="mt-5 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold break-keep">
+          {localNotice || memoryNotice}
+        </p>
+      ) : null}
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="submit" className="w-full rounded-full bg-gold px-6 py-3 font-medium text-night transition hover:bg-gold-deep sm:w-auto">
           내 흐름 무료 요약 보기
@@ -157,7 +237,10 @@ export default function ReadingForm({ onSubmit, onClear }) {
           입력·결과 모두 지우기
         </button>
       </div>
-      <p className="mt-3 text-xs leading-5 text-mist">개인정보 보호를 위해 이름·생년월일은 로컬 스토리지에 남기지 않습니다.</p>
+      <p className="mt-3 text-xs leading-5 text-mist break-keep">
+        이름·한자는 저장하지 않습니다. 출생정보는 고객이 동의한 경우에만 이 기기 브라우저(localStorage)에 남기며, 서버에
+        자동 저장하지 않습니다.
+      </p>
     </form>
   );
 }

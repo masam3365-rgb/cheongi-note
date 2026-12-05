@@ -161,6 +161,8 @@ function watchDays(year, month, chart, meta) {
       caution.push({ day, tip: "일정·몸이 부딪히기 쉬운 날입니다. 계약·운전·큰 결정은 하루 여유를 두세요." });
     } else if (rel === "원진") {
       caution.push({ day, tip: "말이 엇갈리기 쉬운 날입니다. 중요한 이야기는 짧게, 만나서 하세요." });
+    } else if (rel === "해") {
+      caution.push({ day, tip: "합을 가로막는 기운이 있어 약속·협의는 확인을 한 번 더 하세요." });
     } else if (meta.empty && [7, 15, 23].includes(day)) {
       caution.push({ day, tip: "약속이 느슨해지기 쉬운 날입니다. 시간과 장소를 다시 확인하세요." });
     }

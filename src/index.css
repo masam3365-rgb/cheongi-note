@@ -131,6 +131,11 @@ button {
   }
 }
 
+.break-keep {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 @media print {
   body {
     background: #fff !important;

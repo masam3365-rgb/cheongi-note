@@ -73,20 +73,26 @@ export default function TodayFortune({ reading, onNote }) {
           {mode === "tomorrow" ? <p className="text-sm text-gold">내일 운세 미리보기입니다. 오늘 밤에 가볍게 읽어 두세요.</p> : null}
           <article className="rounded-2xl border border-white/10 p-5">
             <p className="text-xs text-gold">한 줄 핵심</p>
-            <p className="mt-2 font-serif text-2xl leading-snug text-cream">{focus.headline}</p>
+            <p className="mt-2 break-keep font-serif text-2xl leading-snug text-cream">{focus.headline}</p>
             <Gauge score={focus.score} level={focus.level} />
+            <p className="mt-4 text-[11px] leading-5 text-mist/75 break-keep">
+              운세 점수는 명리학적 참고 지표이며, 실제 미래나 특정 결과를 보장하지 않습니다. 좋은 점과 주의할 점을 함께
+              읽고, 생활 지침은 참고로만 활용해 주세요.
+            </p>
           </article>
           {focus.sections.map((section) => (
             <article key={section.id} className="rounded-2xl border border-white/10 p-5">
-              <h3 className="font-serif text-xl text-cream">{section.title}</h3>
+              <h3 className="break-keep font-serif text-xl text-cream">{section.title}</h3>
               <div className="mt-3 space-y-2 text-sm leading-7 text-mist">
                 {section.lines.map((line) => (
-                  <p key={line}>{line}</p>
+                  <p key={line} className="break-keep">
+                    {line}
+                  </p>
                 ))}
               </div>
               <div className="mt-4 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3">
                 <p className="text-xs text-gold">오늘의 지침 · {section.tipTitle}</p>
-                <p className="mt-1 text-sm leading-6 text-cream">{section.tip}</p>
+                <p className="mt-1 text-sm leading-6 text-cream break-keep">{section.tip}</p>
               </div>
             </article>
           ))}

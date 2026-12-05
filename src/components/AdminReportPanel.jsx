@@ -454,6 +454,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                   <option value="employee">직장인</option>
                   <option value="owner">사업가</option>
                   <option value="seeker">취업준비생</option>
+                  <option value="retiree">은퇴자</option>
                 </select>
               </label>
               </div>

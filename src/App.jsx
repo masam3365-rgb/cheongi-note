@@ -1,8 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
+import {
+  clearBirthMemory,
+  formFromBirthMemory,
+  hasBirthMemory,
+  loadBirthMemory,
+  personFieldsFromBirthMemory,
+  saveBirthMemory,
+  storageCautionMessage,
+} from "./lib/birthMemory.js";
 import { createReading } from "./lib/reading";
 
 const SCHOOLS = [
@@ -17,7 +26,7 @@ const SCHOOLS = [
   ["토정비결", "음력 세수·월·일의 괘"],
 ];
 
-const STORAGE_KEY = "dalbit-sajugwan-form";
+const LEGACY_STORAGE_KEY = "dalbit-sajugwan-form";
 
 /** 공개 고객 화면에는 관리자 UI를 두지 않음. 판매자만 #admin 으로 진입 */
 function isAdminGateOpen() {
@@ -26,15 +35,15 @@ function isAdminGateOpen() {
   return hash === "#admin" || hash.startsWith("#admin-");
 }
 
-function purgeStoredForm() {
+function purgeLegacyStoredForm() {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     /* ignore quota / private mode */
   }
 }
 
-purgeStoredForm();
+purgeLegacyStoredForm();
 
 export default function App() {
   const [reading, setReading] = useState(null);
@@ -43,7 +52,12 @@ export default function App() {
   const [requestId, setRequestId] = useState(0);
   const [formKey, setFormKey] = useState(0);
   const [hint, setHint] = useState("");
+  const [memoryNotice, setMemoryNotice] = useState("");
+  const [memoryTick, setMemoryTick] = useState(0);
   const [adminGate, setAdminGate] = useState(isAdminGateOpen);
+
+  const rememberedSelf = useMemo(() => personFieldsFromBirthMemory(loadBirthMemory()), [memoryTick, formKey]);
+  const canQuickToday = Boolean(rememberedSelf) || hasBirthMemory();
 
   useEffect(() => {
     const sync = () => setAdminGate(isAdminGateOpen());
@@ -62,12 +76,22 @@ export default function App() {
   }, [reading, adminGate]);
 
   function submit(form) {
-    purgeStoredForm();
+    purgeLegacyStoredForm();
+    const { rememberBirth, ...readingForm } = form;
     setHint("");
-    setLastForm(form);
+    if (rememberBirth) {
+      const saved = saveBirthMemory(readingForm);
+      setMemoryNotice(saved.message || "");
+      setMemoryTick((value) => value + 1);
+    } else {
+      clearBirthMemory();
+      setMemoryNotice("");
+      setMemoryTick((value) => value + 1);
+    }
+    setLastForm(readingForm);
     setRequestedTab("shop");
     setRequestId((value) => value + 1);
-    setReading(createReading(form));
+    setReading(createReading(readingForm));
   }
 
   function updatePartner(partner) {
@@ -80,13 +104,21 @@ export default function App() {
   }
 
   function clearPrivacy() {
-    purgeStoredForm();
+    purgeLegacyStoredForm();
+    clearBirthMemory();
     setReading(null);
     setLastForm(null);
     setRequestedTab("home");
     setFormKey((value) => value + 1);
-    setHint("입력하신 사주 정보와 풀이 결과를 화면에서 모두 지웠습니다. 브라우저에도 남겨 두지 않습니다.");
+    setMemoryTick((value) => value + 1);
+    setMemoryNotice("");
+    setHint("입력하신 사주 정보와 풀이 결과, 이 기기에 기억해 둔 출생정보를 모두 지웠습니다. 서버에는 저장되지 않습니다.");
     document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function handleForgetMemory() {
+    setMemoryTick((value) => value + 1);
+    setMemoryNotice("이 기기에 저장된 출생정보를 삭제했습니다.");
   }
 
   function openTab(event, tab, emptyHint) {
@@ -102,7 +134,37 @@ export default function App() {
   }
 
   function openToday(event) {
-    openTab(event, "today", "생년월일을 입력해 풀면 오늘의 운세가 열립니다. 입력 내용은 저장되지 않습니다.");
+    openTab(
+      event,
+      "today",
+      "생년월일을 입력해 풀면 오늘의 운세가 열립니다. 동의한 경우에만 이 기기에 최소 출생정보를 기억합니다.",
+    );
+  }
+
+  function openQuickToday(event) {
+    event.preventDefault();
+    const memory = loadBirthMemory();
+    const form = formFromBirthMemory(memory, lastForm || {});
+    if (!form) {
+      setHint("저장된 출생정보가 없습니다. 명식을 입력한 뒤 ‘이 기기에 내 출생 정보 기억하기’에 동의해 주세요.");
+      const caution = storageCautionMessage();
+      if (caution) setMemoryNotice(caution);
+      document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    try {
+      // 날짜별 운세는 캐시하지 않고 createReading → buildToday로 매번 새로 계산
+      const nextReading = createReading({ ...form, partner: null });
+      setLastForm({ ...form, partner: null });
+      setReading(nextReading);
+      setRequestedTab("today");
+      setRequestId((value) => value + 1);
+      setHint("");
+      setMemoryNotice("저장해 둔 출생정보로 오늘의 운세를 새로 계산했습니다. 이름·한자는 저장되어 있지 않습니다.");
+    } catch (cause) {
+      setHint(cause instanceof Error ? cause.message : "저장된 정보로 오늘의 운세를 열지 못했습니다. 명식을 다시 확인해 주세요.");
+      document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   function openYear(event) {
@@ -186,8 +248,21 @@ export default function App() {
               >
                 내 흐름 무료 요약 보기
               </a>
+              <button
+                type="button"
+                onClick={openQuickToday}
+                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15"
+              >
+                오늘의 무료 운세 바로 보기
+              </button>
               <YeonhwaGuideVideo videoId="welcome" />
             </div>
+            {canQuickToday ? (
+              <p className="mt-3 max-w-xl text-xs leading-5 text-mist/80 break-keep">
+                이 기기에 기억해 둔 출생정보가 있으면 재입력 없이 당일 운세를 새로 계산합니다. 이름·한자는 저장되지
+                않습니다.
+              </p>
+            ) : null}
           </div>
           <div className="moon-drift relative mx-auto grid h-48 w-48 place-items-center sm:h-64 sm:w-64">
             <span className="absolute inset-6 rounded-full bg-gold/20 blur-2xl" />
@@ -262,8 +337,16 @@ export default function App() {
           ))}
         </section>
 
-        {hint ? <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold">{hint}</p> : null}
-        <ReadingForm key={formKey} onSubmit={submit} onClear={clearPrivacy} />
+        {hint ? <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold break-keep">{hint}</p> : null}
+        <ReadingForm
+          key={formKey}
+          onSubmit={submit}
+          onClear={clearPrivacy}
+          initialSelf={rememberedSelf}
+          initialRemember={Boolean(rememberedSelf)}
+          onForgetMemory={handleForgetMemory}
+          memoryNotice={memoryNotice}
+        />
         {adminGate ? <AdminReportPanel form={lastForm} reading={reading} /> : null}
         {reading ? (
           <ReadingBoard
@@ -318,7 +401,12 @@ export default function App() {
           </section>
           <section id="privacy" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">개인정보처리방침</h2>
-            <p className="mt-2">입력하신 이름·생년월일 등은 브라우저 화면에만 사용되며, 서버에 자동 저장하지 않습니다.</p>
+            <p className="mt-2 break-keep">
+              입력하신 정보는 기본적으로 브라우저 화면에만 사용되며 서버에 자동 저장하지 않습니다. 고객이 ‘이 기기에 내
+              출생 정보 기억하기’에 동의한 경우에만, 이름·한자를 제외한 최소 출생정보(생년월일·생시·성별·생활환경 등)를
+              이 기기 브라우저(localStorage)에 저장합니다. 카카오톡·당근 등 인앱 브라우저에서는 저장이 유지되지 않거나
+              삭제될 수 있습니다. 화면의 삭제·모두 지우기로 언제든 지울 수 있습니다.
+            </p>
           </section>
           <section id="refund" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">환불/취소 정책</h2>

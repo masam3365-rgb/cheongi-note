@@ -1942,7 +1942,13 @@ function buildDaYunPages(reading) {
         card("실천 포인트", [
           pt(
             `이 구간에서 직업·재물·관계 중 우선순위 하나를 정하세요. (역할 참고: ${
-              reading.profile?.role === "owner" ? "사업" : reading.profile?.role === "seeker" ? "취업·진학" : "직장"
+              reading.profile?.role === "owner"
+                ? "사업"
+                : reading.profile?.role === "seeker"
+                  ? "취업·진학"
+                  : reading.profile?.role === "retiree"
+                    ? "은퇴 후 생활"
+                    : "직장"
             })`,
           ),
           ci === 0 ? pt("10년 안에서도 세운 점수가 낮은 해에는 확장보다 정리·자격·휴식을 우선하세요.") : "",

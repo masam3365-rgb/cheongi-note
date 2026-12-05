@@ -104,6 +104,11 @@ function compatibility(a, b) {
   } else if (branch === "원진") {
     score -= 6;
     lines.push("일지가 원진이라 정은 있는데 서운함이 쌓입니다.");
+  } else if (branch === "해") {
+    // 육해는 표기·해석만 — 궁합 점수 가중치 추가 없음
+    lines.push("일지가 육해라 합을 가로막는 기운이 있어, 약속은 문장으로 한 번 더 확인하세요.");
+  } else if (branch === "자형") {
+    lines.push("일지가 자형이라 서로를 몰아붙이기 쉽습니다. 일정에 여유를 두세요.");
   } else {
     lines.push("일지는 강한 합충이 없어, 일상은 대화량으로 조절됩니다.");
   }
