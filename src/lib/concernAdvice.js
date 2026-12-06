@@ -12,11 +12,11 @@ const TOPIC_KEYWORDS = [
   },
   {
     id: "career",
-    keys: ["직장", "이직", "승진", "취업", "면접", "커리어", "직업", "회사", "업무", "평가", "퇴사", "연봉"],
+    keys: ["직장", "이직", "승진", "취업", "면접", "커리어", "직업", "회사", "업무", "평가", "퇴사", "연봉", "안정"],
   },
   {
     id: "business",
-    keys: ["사업", "창업", "개업", "동업", "가게", "자영업", "스타트업", "법인"],
+    keys: ["사업", "창업", "개업", "동업", "가게", "자영업", "스타트업", "법인", "풀리"],
   },
   {
     id: "marriage",
@@ -77,29 +77,42 @@ export function sanitizeConcern(raw) {
   return text;
 }
 
+function scoreTopicRow(text, row) {
+  let score = 0;
+  for (const key of row.keys) {
+    if (text.includes(key)) score += key.length >= 2 ? 2 : 1;
+  }
+  return score;
+}
+
+/**
+ * 질문에 매칭되는 주제를 점수 순으로 반환(복수 주제 지원).
+ * @returns {Array<{ topicId: string, title: string, score: number }>}
+ */
+export function matchConcernTopics(concernText, { limit = 3 } = {}) {
+  const text = sanitizeConcern(concernText);
+  if (!text) return [];
+  const scored = [];
+  for (const row of TOPIC_KEYWORDS) {
+    const score = scoreTopicRow(text, row);
+    if (score <= 0) continue;
+    const meta = CUSTOM_CATALOG.find((item) => item.id === row.id);
+    scored.push({
+      topicId: row.id,
+      title: meta?.title || row.id,
+      score,
+    });
+  }
+  scored.sort((a, b) => b.score - a.score || a.topicId.localeCompare(b.topicId));
+  return scored.slice(0, Math.max(1, limit));
+}
+
 /**
  * @returns {{ topicId: string, title: string, score: number } | null}
  */
 export function matchConcernTopic(concernText) {
-  const text = sanitizeConcern(concernText);
-  if (!text) return null;
-  let best = null;
-  for (const row of TOPIC_KEYWORDS) {
-    let score = 0;
-    for (const key of row.keys) {
-      if (text.includes(key)) score += key.length >= 2 ? 2 : 1;
-    }
-    if (score > 0 && (!best || score > best.score)) {
-      best = { topicId: row.id, score };
-    }
-  }
-  if (!best) return null;
-  const meta = CUSTOM_CATALOG.find((item) => item.id === best.topicId);
-  return {
-    topicId: best.topicId,
-    title: meta?.title || best.topicId,
-    score: best.score,
-  };
+  const list = matchConcernTopics(concernText, { limit: 1 });
+  return list[0] || null;
 }
 
 /**

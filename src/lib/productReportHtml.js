@@ -46,6 +46,8 @@ import {
   svgWuxingBalance,
 } from "./reportVisuals.js";
 import { reportArtBlock } from "./reportArt.js";
+import { buildConcernDeepContent, hasConcernDeepSection } from "./concernDeepReport.js";
+import { escapeConcernHtml } from "./concernAdvice.js";
 
 function fortunePack(reading) {
   return buildCustomFortunePack(reading);
@@ -446,6 +448,11 @@ h3 {
   clear: both;
 }
 .quiet { color: #7a8b80; font-size: 10.5pt; line-height: 1.45; }
+.concern-quote {
+  font-size: 13pt; line-height: 1.65; color: #2a2420; margin: 0 0 0.55em;
+  padding: 8px 10px; background: #f7f1e6; border-left: 3px solid #8b1e1e;
+  break-inside: avoid; page-break-inside: avoid;
+}
 .section-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   margin: 0 0 8px; border-bottom: 2px solid #14233a; padding-bottom: 4px;
@@ -1419,8 +1426,8 @@ function glossaryGuidePages(reading, startNo) {
   return [p1, p2, p3];
 }
 
-/** 3. 10부 차례 — 반드시 한 장 */
-function tocPage(pageNo, analysisYear) {
+/** 3. 10부 차례 — 반드시 한 장 (+ 맞춤 질문 심층이 있으면 맺음 직전 항목) */
+function tocPage(pageNo, analysisYear, options = {}) {
   const year = Number.isFinite(Number(analysisYear)) ? Number(analysisYear) : null;
   const tenBlurb = year
     ? `${year}~${year + 9}년 세운·해당 대운 곡선`
@@ -1432,18 +1439,102 @@ function tocPage(pageNo, analysisYear) {
     if (row.part === "제10부") blurb = monthBlurb;
     return `<div class="toc-row"><div class="part">${esc(row.part)}</div><div class="topic">${esc(row.title)}<small>${esc(blurb)}</small></div></div>`;
   }).join("");
+  const concernRow = options.hasConcern
+    ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">가장 궁금한 한 가지 – 개인 맞춤 심층 분석<small>${
+        year ? `${year}년 기준 · 질문 원문과 원국·대운·세운 맞춤 풀이` : "질문 원문과 원국·대운·세운 맞춤 풀이"
+      }</small></div></div>`
+    : "";
   const yearNote = year
     ? ` · 운세 분석 기준연도 ${year}년(세운·월운·10년 세운 실계산)`
     : "";
+  const tocTitle = options.hasConcern ? "目次 · 차례" : "目次 · 열 부의 차례";
   return page(
     `<div class="toc-page">
-    <div class="section-head"><h2>目次 · 열 부의 차례</h2><span class="num">CONTENTS</span></div>
+    <div class="section-head"><h2>${esc(tocTitle)}</h2><span class="num">CONTENTS</span></div>
     <p class="quiet">전체 __TOTAL_PAGES__페이지(생성된 PDF 기준)${esc(yearNote)} · 각 운세는 원인→성향→현황→흐름→주의→실천 순입니다. 브라우저에서 HTML을 직접 인쇄하면 쪽수가 달라질 수 있으니 전달·확인은 PDF 파일을 사용해 주세요.</p>
-    <div class="toc">${rows}</div>
+    <div class="toc">${rows}${concernRow}</div>
     </div>`,
     pageNo,
     "keep-apart",
   );
+}
+
+/** 풀패키지 · 고객 질문 심층(2~3p) — 질문 있을 때만 */
+function buildConcernDeepBodies(reading, analysisYear) {
+  const data = buildConcernDeepContent(reading, analysisYear);
+  if (!data) return [];
+
+  const topicNote = data.topics.length
+    ? `연결 주제: ${data.topics.map((t) => t.title).join(" · ")}`
+    : "주제 키워드가 분명하지 않아, 원국·세운·월운 계산 결과만으로 신중히 정리했습니다.";
+
+  const questionCard = card(
+    "고객이 남긴 질문 원문",
+    `<p class="concern-quote">「${escapeConcernHtml(data.concern)}」</p>
+    ${p(`${topicNote} · 운세 분석 기준연도 ${data.analysisYear}년. 질문은 보고서 생성에만 쓰이며 별도 저장하지 않습니다.`)}`,
+  );
+
+  const coreCard = card(
+    "질문에 대한 핵심 답변",
+    data.coreAnswer.map((line) => p(line)).join("") || p("계산된 요약이 부족해 임의 답변은 만들지 않았습니다."),
+  );
+
+  const originCard = card(
+    "사주 원국과 대운·세운 종합 해석",
+    data.originSynthesis.map((line) => p(line)).join(""),
+  );
+
+  const monthLines = [
+    p(data.monthly.intro),
+    ...data.monthly.lines.map((line) => p(line)),
+  ].join("");
+  const monthCard = card(`${data.analysisYear}년 월별 흐름`, monthLines);
+
+  const outlookCard = card(
+    `향후 ${data.outlook.rangeLabel} 변화와 기회가 예상되는 시기`,
+    [
+      data.outlook.summary ? p(data.outlook.summary) : "",
+      p("아래는 기준연도부터의 세운 점수(질문 주제 축)를 높은 순·낮은 순으로 옮긴 참고입니다. 특정 사건의 발생을 단정하지 않습니다."),
+      ...(data.outlook.opportunities.length
+        ? data.outlook.opportunities.map((line) => p(`기회 후보 · ${line}`))
+        : [p("해당 구간에서 뚜렷한 피크 해가 없어, 준비·정리를 우선하는 편이 실속을 남깁니다.")]),
+    ]
+      .filter(Boolean)
+      .join(""),
+  );
+
+  const cautionCard = card(
+    "주의해야 할 시기와 상황",
+    (data.outlook.cautions.length
+      ? data.outlook.cautions.map((line) => p(`주의 · ${line}`))
+      : [p("뚜렷한 주의 해가 없어도, 수면이 깨진 주·서류가 덜 된 날에는 큰 결정을 하루 미루세요.")]
+    ).join(""),
+  );
+
+  const actionCard = card(
+    "현실적으로 실천할 수 있는 대응 방법",
+    data.actions.map((line) => p(line)).join("") || p("월운 표의 점검일을 달력에 옮기고, 도움 기운을 들이는 규칙 하나만 이번 주에 정하세요."),
+  );
+
+  const yeonhwaCard = solidCard(
+    "연화선생의 따뜻한 인생 조언",
+    data.yeonhwa.map((line) => p(line)).join(""),
+    "closing-card",
+  );
+
+  const page1 = sectionBlocks("가장 궁금한 한 가지 – 개인 맞춤 심층 분석", "맞춤1", [
+    questionCard,
+    coreCard,
+    originCard,
+  ]);
+  const page2 = sectionBlocks("맞춤 심층 · 월별·연도별 흐름", "맞춤2", [
+    monthCard,
+    outlookCard,
+    cautionCard,
+  ]);
+  const page3 = sectionBlocks("맞춤 심층 · 실천과 인생 조언", "맞춤3", [actionCard, yeonhwaCard]);
+
+  return mergeSparseBodies([page1, page2, page3], 980);
 }
 
 function evidenceForTopic(item, chart) {
@@ -2369,6 +2460,7 @@ export function generateFullProductHtml(reading, options = {}) {
   const pack = fortunePack(reading);
   const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
   const analysisYear = resolveReportAnalysisYear(reading, options);
+  const hasConcern = hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
 
@@ -2381,7 +2473,7 @@ export function generateFullProductHtml(reading, options = {}) {
     pages.push(...gloss);
     n += gloss.length - 1;
   }
-  pages.push(tocPage(++n, analysisYear));
+  pages.push(tocPage(++n, analysisYear, { hasConcern }));
 
   const origin = appendBodies(pages, buildOriginPages(reading, western), n, { chapterFirst: true });
   pages.push(...origin.pages);
@@ -2541,6 +2633,16 @@ export function generateFullProductHtml(reading, options = {}) {
         ),
       );
     });
+  }
+
+  // 고객 질문 심층 — 종합 결론(맺음) 바로 앞. 질문 없으면 생성하지 않음.
+  if (hasConcern) {
+    const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+      chapterFirst: true,
+      keepApart: true,
+    });
+    pages.push(...concernPages.pages);
+    n = concernPages.nextNo;
   }
 
   pages.push(closingPage(reading, ++n));
