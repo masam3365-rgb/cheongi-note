@@ -106,11 +106,20 @@ export async function renderReportPdfBuffer(html, meta = {}) {
   try {
     if (meta.reading && meta.htmlOptions) {
       const { generateSyncedReportPdf } = await import("../scripts/lib/generateReportPdf.mjs");
-      const synced = await generateSyncedReportPdf(browser, meta.reading, meta.htmlOptions);
+      // 논리 1장=PDF 1쪽 — 관리자 화면 쪽수와 동일 기준
+      const synced = await generateSyncedReportPdf(browser, meta.reading, meta.htmlOptions, {
+        preferMerged: true,
+      });
+      if (meta.onSynced) meta.onSynced(synced);
       return Buffer.from(synced.pdfBytes);
     }
+    // HTML만 있을 때: 브라우저 인쇄와 같이 beforeprint zoom 적용 후 전체 인쇄
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0", timeout: 300000 });
+    await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 300000 });
+    await page.emulateMediaType("print");
+    await page.evaluate(() => {
+      if (typeof window.__cheongiFitPrint === "function") window.__cheongiFitPrint();
+    });
     const pdf = await page.pdf({
       format: "A4",
       printBackground: true,

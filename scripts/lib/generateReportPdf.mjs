@@ -154,9 +154,9 @@ export async function chromePrintHtmlToPdf(browser, html) {
  * @param {{ preferMerged?: boolean, preferChromePrint?: boolean }} [pdfOpts]
  */
 export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}, pdfOpts = {}) {
-  // 기본: 인쇄 맞춤 HTML + 크롬 전체인쇄(= HTML에서 PDF 저장과 동일).
-  // preferMerged=true 이면 논리장 병합 PDF(검수·폴백).
-  const useMerged = Boolean(pdfOpts.preferMerged) && !Boolean(pdfOpts.preferChromePrint);
+  // 기본: 논리 .page 1장 = PDF 1쪽(병합). 관리자 브라우저 인쇄와 쪽수를 맞춘다.
+  // preferChromePrint=true 이면 크롬 전체인쇄(브라우저 PDF 저장 재현용).
+  const useMerged = !Boolean(pdfOpts.preferChromePrint);
 
   let html = generateProductReportHtml(reading, htmlOptions);
   html = await refitHtmlPagesForPrint(browser, html);

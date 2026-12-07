@@ -212,7 +212,15 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     win.focus();
     setTimeout(() => {
       try {
-        win.print();
+        // 보고서 HTML의 인쇄 맞춤(논리 1장=인쇄 1쪽) 후 인쇄 — 관리자 실제 경로
+        if (typeof win.__cheongiPrintReport === "function") {
+          win.__cheongiPrintReport();
+        } else if (typeof win.__cheongiFitPrint === "function") {
+          win.__cheongiFitPrint();
+          win.print();
+        } else {
+          win.print();
+        }
       } catch {
         /* ignore */
       }

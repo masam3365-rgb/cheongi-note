@@ -153,15 +153,19 @@ export async function handleAdminReport(req, res) {
     // 기본: HTML만 반환 → 브라우저 인쇄/PDF 저장 (Vite 프로세스 보호)
     if (wantPdf && serverPdfAllowed()) {
       try {
+        let syncedPages = report.pages;
         const pdf = await renderReportPdfBuffer(report.html, {
           reading: report.reading,
           htmlOptions: report.htmlOptions,
+          onSynced: (synced) => {
+            if (synced?.pdfPages) syncedPages = synced.pdfPages;
+          },
         });
         const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
         const filename = `dalbit-${report.mode || "full"}-${report.analysisYear}-${stamp}.pdf`;
         sendBinary(res, 200, pdf, "application/pdf", {
           "Content-Disposition": `attachment; filename="${filename}"`,
-          "X-Report-Pages": String(report.pages),
+          "X-Report-Pages": String(syncedPages),
           "X-Report-Pillars": report.pillars,
           "X-Report-Analysis-Year": String(report.analysisYear),
         });

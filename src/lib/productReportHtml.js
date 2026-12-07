@@ -377,7 +377,8 @@ const WX_COLOR = {
 const STYLES = `
 /* 상·하 안전 여백 — 제목 잘림·고정 바닥글 겹침 방지 */
 /* 하단 여백은 고정 안내문구만 확보 — 과도한 28mm는 본문 한도를 줄여 빈 꼬리 쪽을 만듦 */
-@page { size: A4 portrait; margin: 11mm 14mm 11mm 14mm; }
+/* 여백은 .page padding으로만 — @page margin과 높이 잠금이 겹치면 인쇄 쪽수가 불어남 */
+@page { size: A4 portrait; margin: 0; }
 * {
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
@@ -926,14 +927,22 @@ td, th {
     width: auto !important;
     max-width: none !important;
     box-shadow: none !important;
-    min-height: auto !important;
     margin: 0 !important;
-    padding: 0 0 2mm !important;
     page-break-after: auto !important;
     break-after: auto !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    /* A4 1장 = 297mm, 여백은 padding ( @page margin=0 ) */
+    height: 297mm !important;
+    max-height: 297mm !important;
+    min-height: 297mm !important;
+    padding: 8mm 12mm !important;
+    overflow: hidden !important;
   }
   .page.cover-page {
-    min-height: auto !important;
     padding: 0 !important;
   }
   /* 논리 페이지마다 새 시트 (첫 장 제외) */
@@ -941,16 +950,10 @@ td, th {
     page-break-before: always !important;
     break-before: page !important;
   }
-  /* 논리 .page = 인쇄 1장. 분할되면 바닥글이 중간에 뜨고 다음 장에 본문만 이어짐.
-     높이 상한·overflow hidden은 본문 잘림을 만들므로 두지 않음 — refit/zoom으로 1장 수납. */
-  .page {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-    display: flex !important;
-    flex-direction: column !important;
-    min-height: calc(297mm - 22mm) !important;
-    box-sizing: border-box !important;
-    padding: 0 !important;
+  .page.print-fit-ready {
+    height: 297mm !important;
+    max-height: 297mm !important;
+    overflow: hidden !important;
   }
   /* 전통 표지 — A4 본문 영역에 맞춰 1장으로 (빈 표지 꼬리 쪽 방지) */
   .page.cover-page .book-cover {
@@ -1116,11 +1119,12 @@ td, th {
     page-break-before: avoid !important;
   }
   thead { display: table-header-group !important; }
+  /* 행 avoid는 큰 표에서 빈 인쇄 쪽을 만듦 — 자동 분할 */
   tr, td, th {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
-  p { orphans: 4; widows: 4; }
+  p { orphans: 2; widows: 2; }
 }
 .print-running-footer { display: none; }
 @media screen {
@@ -1172,14 +1176,79 @@ td, th {
 }
 `;
 
+/** 관리자 브라우저 인쇄(window.print) = 화면 논리 .page 수. 넘치는 장만 소폭 zoom. */
+const PRINT_FIT_SCRIPT = `<script>
+(function () {
+  /* @page margin=0, .page padding 8mm → 본문 가용 높이 ≈ 281mm */
+  var CONTENT_MM = 297 - 16;
+  function limitPx() { return (CONTENT_MM * 96) / 25.4; }
+  function clearFit() {
+    document.querySelectorAll(".sheet-root > .page").forEach(function (page) {
+      page.style.zoom = "";
+      page.classList.remove("print-fit-ready");
+    });
+  }
+  function measurePage(page) {
+    var dense = page.querySelector(".dense") || page;
+    var footer = page.querySelector(".footer");
+    /* flex:1로 늘어난 높이가 아니라 본문 실제 스크롤 높이만 사용 */
+    var prevFlex = dense.style.flex;
+    dense.style.flex = "0 0 auto";
+    var h = Math.max(dense.scrollHeight || 0, dense.getBoundingClientRect().height || 0);
+    if (footer) h += Math.max(footer.scrollHeight || 0, footer.getBoundingClientRect().height || 0, 20);
+    dense.style.flex = prevFlex;
+    return h + 4;
+  }
+  function fitForPrint() {
+    var limit = limitPx();
+    document.querySelectorAll(".sheet-root > .page").forEach(function (page) {
+      page.style.zoom = "";
+      page.classList.remove("print-fit-ready");
+      /* 측정 중에는 고정 높이를 풀어 실제 본문 높이만 본다 */
+      page.style.height = "auto";
+      page.style.maxHeight = "none";
+      page.style.minHeight = "0";
+      page.style.overflow = "visible";
+      if (page.classList.contains("cover-page")) {
+        page.style.height = "";
+        page.style.maxHeight = "";
+        page.style.minHeight = "";
+        page.style.overflow = "";
+        page.classList.add("print-fit-ready");
+        return;
+      }
+      var h = measurePage(page);
+      /* 1~2% 오차는 고정 A4 높이·padding으로 흡수 — 실제 과대만 zoom */
+      if (h > limit * 1.03) {
+        var z = Math.max(0.78, Math.min(0.99, (limit * 0.94) / h));
+        page.style.zoom = String(z);
+      }
+      page.style.height = "";
+      page.style.maxHeight = "";
+      page.style.minHeight = "";
+      page.style.overflow = "";
+      page.classList.add("print-fit-ready");
+    });
+  }
+  function printReport() {
+    fitForPrint();
+    window.print();
+  }
+  window.__cheongiFitPrint = fitForPrint;
+  window.__cheongiPrintReport = printReport;
+  window.addEventListener("beforeprint", fitForPrint);
+  window.addEventListener("afterprint", clearFit);
+})();
+</script>`;
+
 function wrap(title, pagesHtml) {
   const hint = `<div class="print-hint no-print"><strong>천기노트 · 맞춤 명리 리포트</strong>
-  <div><button type="button" onclick="window.print()">PDF로 저장 / 인쇄</button></div>
+  <div><button type="button" onclick="window.__cheongiPrintReport ? window.__cheongiPrintReport() : window.print()">PDF로 저장 / 인쇄</button></div>
   <p class="mobile-tip">스마트폰: 버튼을 누른 뒤 ‘PDF로 저장’ 또는 공유 시트에서 파일을 저장하세요. 화면이 잘리면 가로 보기·확대 없이 인쇄 미리보기를 사용하세요.</p>
   </div>`;
   const running = `<div class="print-running-footer">천기노트 — 참고용 안내 자료</div>`;
   // sheet-root로 감싸 마지막 .page의 page-break-after를 안전하게 해제(고정 footer div와 형제 분리)
-  return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>${esc(title)}</title><style>${STYLES}</style></head><body>${hint}<main class="sheet-root">${pagesHtml}</main>${running}</body></html>`;
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><title>${esc(title)}</title><style>${STYLES}</style></head><body>${hint}<main class="sheet-root">${pagesHtml}</main>${running}${PRINT_FIT_SCRIPT}</body></html>`;
 }
 
 let reportSubject = null;
