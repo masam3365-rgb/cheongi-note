@@ -112,13 +112,13 @@ export default function App() {
     setFormKey((value) => value + 1);
     setMemoryTick((value) => value + 1);
     setMemoryNotice("");
-    setHint("입력하신 사주 정보와 풀이 결과, 이 기기에 기억해 둔 출생정보를 모두 지웠습니다. 서버에는 저장되지 않습니다.");
+    setHint("입력하신 사주 정보와 풀이 결과, 이 기기에 기억해 둔 성명·출생정보를 모두 지웠습니다. 서버에는 저장되지 않습니다.");
     document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function handleForgetMemory() {
     setMemoryTick((value) => value + 1);
-    setMemoryNotice("이 기기에 저장된 출생정보를 삭제했습니다.");
+    setMemoryNotice("이 기기에 저장된 개인정보(성명·출생정보)를 삭제했습니다.");
   }
 
   function openTab(event, tab, emptyHint) {
@@ -137,7 +137,7 @@ export default function App() {
     openTab(
       event,
       "today",
-      "생년월일을 입력해 풀면 오늘의 운세가 열립니다. 동의한 경우에만 이 기기에 최소 출생정보를 기억합니다.",
+      "생년월일을 입력해 풀면 오늘의 운세가 열립니다. 동의한 경우에만 이 기기에 성명·출생정보를 기억합니다.",
     );
   }
 
@@ -146,7 +146,7 @@ export default function App() {
     const memory = loadBirthMemory();
     const form = formFromBirthMemory(memory, lastForm || {});
     if (!form) {
-      setHint("저장된 출생정보가 없습니다. 명식을 입력한 뒤 ‘이 기기에 내 출생 정보 기억하기’에 동의해 주세요.");
+      setHint("저장된 정보가 없습니다. 명식을 입력한 뒤 ‘이 기기에 내 정보 기억하기’에 동의해 주세요.");
       const caution = storageCautionMessage();
       if (caution) setMemoryNotice(caution);
       document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -160,7 +160,7 @@ export default function App() {
       setRequestedTab("today");
       setRequestId((value) => value + 1);
       setHint("");
-      setMemoryNotice("저장해 둔 출생정보로 오늘의 운세를 새로 계산했습니다. 이름·한자는 저장되어 있지 않습니다.");
+      setMemoryNotice("저장해 둔 성명·출생정보로 오늘의 운세를 새로 계산했습니다. 서버에는 저장되지 않습니다.");
     } catch (cause) {
       setHint(cause instanceof Error ? cause.message : "저장된 정보로 오늘의 운세를 열지 못했습니다. 명식을 다시 확인해 주세요.");
       document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -259,8 +259,8 @@ export default function App() {
             </div>
             {canQuickToday ? (
               <p className="mt-3 max-w-xl text-xs leading-5 text-mist/80 break-keep">
-                이 기기에 기억해 둔 출생정보가 있으면 재입력 없이 당일 운세를 새로 계산합니다. 이름·한자는 저장되지
-                않습니다.
+                이 기기에 기억해 둔 성명·출생정보가 있으면 재입력 없이 당일 운세를 새로 계산합니다. 서버에는
+                저장되지 않습니다.
               </p>
             ) : null}
           </div>
@@ -403,11 +403,12 @@ export default function App() {
             <h2 className="text-sm text-gold">개인정보처리방침</h2>
             <p className="mt-2 break-keep">
               입력하신 정보는 기본적으로 브라우저 화면에만 사용되며 서버에 자동 저장하지 않습니다. 고객이 ‘이 기기에 내
-              출생 정보 기억하기’에 동의한 경우에만, 이름·한자를 제외한 최소 출생정보(생년월일·생시·성별·생활환경 등)를
-              이 기기 브라우저(localStorage)에 저장합니다. ‘가장 궁금한 한 가지’ 고민 문구와 무료 사주 PDF 내용은 자동
-              저장하지 않습니다. 카카오톡·당근 등 인앱 브라우저에서는 저장이 유지되지 않거나 삭제될 수 있습니다. 화면의
-              삭제·모두 지우기로 언제든 지울 수 있습니다. 유료 심층 PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료
-              요약·무료 PDF와 내용·분량이 다릅니다.
+              정보 기억하기’에 동의한 경우에만, 한글·한자 성명과 출생정보(생년월일·생시·성별·생활환경 등)를 이 기기
+              브라우저(localStorage)에 저장하며, 오늘·1년·10년 운세에서 같은 본인 정보로 불러옵니다. 성명·한자는
+              서버로 전송·저장하지 않습니다. ‘가장 궁금한 한 가지’ 고민 문구와 무료 사주 PDF 내용은 자동 저장하지
+              않습니다. 카카오톡·당근 등 인앱 브라우저에서도 저장을 시도할 수 있으나, 앱 종료·정책에 따라 유지되지
+              않거나 삭제될 수 있습니다. 동의 철회·저장정보 삭제·모두 지우기로 언제든 지울 수 있습니다. 유료 심층
+              PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료 요약·무료 PDF와 내용·분량이 다릅니다.
             </p>
           </section>
           <section id="refund" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">

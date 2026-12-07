@@ -1,11 +1,15 @@
 /**
- * 동의 시에만 이 기기 브라우저에 최소 출생정보를 저장한다.
- * 이름·한자·궁합 상대는 저장하지 않는다. 운세 점수/문구는 저장하지 않는다.
+ * 동의 시에만 이 기기 브라우저(localStorage)에 출생·성명 정보를 저장한다.
+ * 궁합 상대·고민 문구·운세 점수/문구는 저장하지 않는다. 서버에는 보내지 않는다.
  */
 
 export const BIRTH_MEMORY_KEY = "cheongi-birth-memory-v1";
 
 const MEMORY_FIELDS = [
+  "surname",
+  "given",
+  "surnameHanja",
+  "givenHanja",
   "calendar",
   "leap",
   "year",
@@ -51,7 +55,24 @@ export function isStorageReliable() {
 
 export function storageCautionMessage() {
   if (isStorageReliable()) return "";
-  return "카카오톡·당근 등 인앱 브라우저나 일부 기기에서는 저장이 유지되지 않거나 삭제될 수 있습니다. 가능하면 Safari·Chrome 등 일반 브라우저에서 이용해 주세요.";
+  return "카카오톡·당근 등 인앱 브라우저나 일부 기기에서는 저장이 유지되지 않거나 삭제될 수 있습니다. 가능하면 Safari·Chrome 등 일반 브라우저에서 이용해 주세요. 당근·카카오 인앱에서도 동의 시 시도는 가능하나, 앱을 종료하면 지워질 수 있습니다.";
+}
+
+function hangulName(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (!/^[가-힣]{1,5}$/.test(text)) return "";
+  return text;
+}
+
+function hanjaName(value) {
+  const text = String(value || "")
+    .trim()
+    .replace(/\s+/g, "");
+  if (!text) return "";
+  if (![...text].every((ch) => /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch))) return "";
+  if ([...text].length > 5) return "";
+  return text;
 }
 
 function pickMemoryFields(form) {
@@ -59,6 +80,24 @@ function pickMemoryFields(form) {
   for (const key of MEMORY_FIELDS) {
     if (form[key] === undefined) continue;
     out[key] = form[key];
+  }
+  out.surname = hangulName(form.surname);
+  out.given = hangulName(form.given);
+  out.surnameHanja = hanjaName(form.surnameHanja);
+  out.givenHanja = hanjaName(form.givenHanja);
+  // 한글·한자 글자 수가 다르면 한자는 비움(잘못된 복원 방지)
+  if (
+    out.surnameHanja &&
+    (!out.surname || [...out.surnameHanja].length !== [...out.surname].length)
+  ) {
+    out.surnameHanja = "";
+  }
+  if (out.givenHanja && (!out.given || [...out.givenHanja].length !== [...out.given].length)) {
+    out.givenHanja = "";
+  }
+  if (!out.surnameHanja || !out.givenHanja) {
+    out.surnameHanja = "";
+    out.givenHanja = "";
   }
   out.leap = Boolean(form.leap);
   out.yaja = Boolean(form.yaja);
@@ -103,17 +142,26 @@ export function saveBirthMemory(form) {
     if (!fields.year || !fields.month || !fields.day || !fields.gender || !fields.status || !fields.role) {
       return { ok: false, reason: "incomplete", message: "생년월일·성별·생활환경을 모두 입력한 뒤에 기억할 수 있습니다." };
     }
+    if (!fields.surname || !fields.given) {
+      return {
+        ok: false,
+        reason: "incomplete_name",
+        message: "동의 시 한글 성·이름도 함께 기억합니다. 성명을 입력한 뒤 다시 시도해 주세요.",
+      };
+    }
     const payload = {
       ...fields,
       rememberAt: new Date().toISOString(),
-      version: 1,
+      version: 2,
     };
     storage.setItem(BIRTH_MEMORY_KEY, JSON.stringify(payload));
     const caution = storageCautionMessage();
     return {
       ok: true,
       reliable: isStorageReliable(),
-      message: caution || "이 기기에 최소 출생정보를 기억해 두었습니다. 이름·한자는 저장하지 않습니다.",
+      message:
+        caution ||
+        "이 기기에 성명·한자·출생정보를 기억해 두었습니다. 서버로는 보내지 않으며, 이 기기 브라우저에만 남습니다.",
     };
   } catch {
     return {
@@ -135,14 +183,14 @@ export function clearBirthMemory() {
   }
 }
 
-/** 폼 자동 채움용 — 이름·한자는 비움(미저장) */
+/** 폼 자동 채움용 — 동의 저장된 한글·한자 성명 포함 */
 export function personFieldsFromBirthMemory(memory) {
   if (!memory) return null;
   return {
-    surname: "",
-    given: "",
-    surnameHanja: "",
-    givenHanja: "",
+    surname: hangulName(memory.surname),
+    given: hangulName(memory.given),
+    surnameHanja: hanjaName(memory.surnameHanja),
+    givenHanja: hanjaName(memory.givenHanja),
     calendar: memory.calendar === "lunar" ? "lunar" : "solar",
     leap: Boolean(memory.leap),
     year: String(memory.year),
@@ -158,17 +206,20 @@ export function personFieldsFromBirthMemory(memory) {
   };
 }
 
-/** 바로 보기용 — 이름 미저장이므로 표시용 placeholder만 사용 */
+/** 바로 보기용 — 저장된 성명 우선, 구버전(이름 없음)만 placeholder */
 export function formFromBirthMemory(memory, basePerson = {}) {
   if (!memory) return null;
   const fields = personFieldsFromBirthMemory(memory);
+  const surname = fields.surname || hangulName(basePerson.surname) || "손";
+  const given = fields.given || hangulName(basePerson.given) || "님";
+  const surnameHanja = fields.surnameHanja || hanjaName(basePerson.surnameHanja) || "";
+  const givenHanja = fields.givenHanja || hanjaName(basePerson.givenHanja) || "";
   return {
     ...fields,
-    // displayName = surname+given → "손님"; UI가 "님"을 붙이므로 given에 "님"을 넣지 않음
-    surname: basePerson.surname || "손",
-    given: basePerson.given || "님",
-    surnameHanja: basePerson.surnameHanja || "",
-    givenHanja: basePerson.givenHanja || "",
+    surname,
+    given,
+    surnameHanja: surnameHanja && givenHanja ? surnameHanja : "",
+    givenHanja: surnameHanja && givenHanja ? givenHanja : "",
     minute: fields.minute === "" ? "0" : fields.minute,
   };
 }

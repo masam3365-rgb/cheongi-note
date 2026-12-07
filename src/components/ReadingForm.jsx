@@ -92,7 +92,7 @@ export default function ReadingForm({
   function forgetSaved() {
     const result = clearBirthMemory();
     setRemember(false);
-    setLocalNotice(result.ok ? "이 기기에 저장된 출생정보를 삭제했습니다." : result.message || "삭제에 실패했습니다.");
+    setLocalNotice(result.ok ? "이 기기에 저장된 개인정보(성명·출생정보)를 삭제했습니다." : result.message || "삭제에 실패했습니다.");
     onForgetMemory?.();
   }
 
@@ -185,13 +185,26 @@ export default function ReadingForm({
             type="checkbox"
             className="mt-1"
             checked={remember}
-            onChange={(event) => setRemember(event.target.checked)}
+            onChange={(event) => {
+              const next = event.target.checked;
+              setRemember(next);
+              if (!next && loadBirthMemory()) {
+                const result = clearBirthMemory();
+                setLocalNotice(
+                  result.ok
+                    ? "저장 동의를 철회해 저장된 개인정보를 모두 삭제했습니다."
+                    : result.message || "삭제에 실패했습니다.",
+                );
+                onForgetMemory?.();
+              }
+            }}
           />
           <span className="break-keep">
-            이 기기에 내 출생 정보 기억하기
+            이 기기에 내 정보 기억하기
             <span className="mt-1 block text-xs text-mist">
-              기본은 미선택입니다. 동의하면 생년월일·생시·성별·생활환경만 이 기기 브라우저에 저장하며, 이름·한자는
-              저장하지 않습니다. 서버로는 전송되지 않습니다.
+              기본은 미선택입니다. 동의하면 한글·한자 성명과 생년월일·생시·성별·생활환경을 이 기기
+              브라우저(localStorage)에만 저장합니다. 서버로는 전송·저장되지 않으며, 오늘·1년·10년 운세에 같은 본인
+              정보로 불러옵니다.
             </span>
           </span>
         </label>
@@ -208,9 +221,11 @@ export default function ReadingForm({
               onClick={forgetSaved}
               className="touch-target rounded-full border border-white/20 px-4 py-2 text-xs text-mist hover:border-gold/40 hover:text-gold"
             >
-              저장된 출생정보 삭제
+              저장된 개인정보 삭제
             </button>
-            <p className="self-center text-[11px] text-mist/80 break-keep">수정하려면 아래 칸을 고친 뒤 다시 풀이하면서 기억하기를 켜 주세요.</p>
+            <p className="self-center text-[11px] text-mist/80 break-keep">
+              동의를 끄거나 삭제하면 저장된 성명·출생정보가 모두 지워집니다. 수정 후 다시 풀이하면서 기억하기를 켜 주세요.
+            </p>
           </div>
         ) : null}
       </div>
@@ -245,8 +260,8 @@ export default function ReadingForm({
         </button>
       </div>
       <p className="mt-3 text-xs leading-5 text-mist break-keep">
-        이름·한자는 저장하지 않습니다. 출생정보는 고객이 동의한 경우에만 이 기기 브라우저(localStorage)에 남기며, 서버에
-        자동 저장하지 않습니다.
+        동의하신 경우에만 성명·한자·출생정보가 이 기기 브라우저(localStorage)에 남으며, 서버에는 자동 저장하지
+        않습니다. 동의 철회·삭제 시 저장된 개인정보는 모두 삭제됩니다.
       </p>
     </form>
   );
