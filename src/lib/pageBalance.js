@@ -42,12 +42,21 @@ export function estimateBodyWeight(html) {
 
 function topicHint(html) {
   const t = String(html || "");
-  if (/재물/.test(t)) return "wealth";
-  if (/직업|진로|사업/.test(t)) return "career";
-  if (/결혼|인연|궁합|자녀|가족/.test(t)) return "family";
-  if (/건강/.test(t)) return "health";
+  // 월운·대운·세운을 먼저 갈라 같은 그래프 반복·오삽입 방지
+  if (/월운|month-pack|month-flow|\d+\s*~\s*\d+\s*월/.test(t)) return "month";
+  if (/대운|生涯|大運/.test(t) && !/세운|월운/.test(t)) return "dayun-only";
+  if (/세운|十年|10년 세운/.test(t) && !/월운/.test(t)) return "tenyear-only";
+  // 신년·연운은 종합 월/세운만 — 관계·재물 전용 그래프가 끼지 않게
+  if (/신년|연운|한 해 총운|제2부/.test(t)) return "newyear";
+  if (/성명|이름|한자|개명|작명|이름풀이/.test(t)) return "origin";
+  if (/재물|금전|빚|부채|재정/.test(t)) return "wealth";
+  if (/사업|창업|매출/.test(t)) return "business";
+  if (/직업|진로|직장|이직|승진|취업/.test(t)) return "career";
+  // '가족' 단어만으로 family 판정하지 않음(신년·재물 주의 문장 오인 → 관계 그래프 삽입 방지)
+  if (/결혼·|애정|궁합|자녀운|가족운|배우자운|정밀 궁합|인연 궁합/.test(t)) return "family";
+  if (/제\d+부[^<]{0,40}(결혼|자녀|가족|궁합)/.test(t)) return "family";
+  if (/건강|체력|질병/.test(t)) return "health";
   if (/이사|여행|이동/.test(t)) return "move";
-  if (/대운|세운|월운|生涯|大運/.test(t)) return "flow";
   if (/오행|지장간|본원|本性|십성|십신/.test(t)) return "origin";
   return "general";
 }
@@ -86,31 +95,47 @@ export function createVisualBank(reading) {
   const dataPool = [
     {
       id: "wuxing",
-      hints: ["origin", "general", "health"],
+      hints: ["origin", "health", "general"],
       yearScoped: false,
       html: () => (chart.count ? svgWuxingBalance(chart.count) : ""),
     },
     {
       id: "shishen",
-      hints: ["origin", "career", "general"],
+      hints: ["origin", "career"],
       yearScoped: false,
       html: () => svgShiShenBars(chart.pillars || []),
     },
     {
       id: "dayun",
-      hints: ["flow", "general"],
+      // 대운 타임라인은 대운 장에만 — 월운·일반 희소 채움(flow)에 반복 삽입 금지
+      hints: ["dayun-only"],
       yearScoped: false,
       html: () => svgDaYunTimeline(cycles),
     },
     {
       id: "tenyear",
-      hints: ["flow", "general"],
+      hints: ["tenyear-only"],
+      yearScoped: false,
+      html: () => svgTenYearFlow(years),
+    },
+    {
+      id: "month-only",
+      hints: ["month", "flow", "newyear", "general"],
+      yearScoped: true,
+      html: (forYear) => {
+        const y = forYear || defaultYear;
+        return svgMonthThemeBars(monthsFor(y), "score", `${y || ""}년 월별 종합 지수`);
+      },
+    },
+    {
+      id: "newyear-ten",
+      hints: ["newyear"],
       yearScoped: false,
       html: () => svgTenYearFlow(years),
     },
     {
       id: "wealth-month",
-      hints: ["wealth"],
+      hints: ["wealth", "business"],
       yearScoped: true,
       html: (forYear) => {
         const y = forYear || defaultYear;
@@ -137,7 +162,7 @@ export function createVisualBank(reading) {
     },
     {
       id: "month-score",
-      hints: ["flow", "move", "general"],
+      hints: ["move"],
       yearScoped: true,
       html: (forYear) => {
         const y = forYear || defaultYear;
@@ -146,7 +171,7 @@ export function createVisualBank(reading) {
     },
     {
       id: "wealth-year",
-      hints: ["wealth"],
+      hints: ["wealth", "business"],
       yearScoped: false,
       html: () => svgYearThemeFlow(years, "wealth", "10년 재물 지수 흐름"),
     },
@@ -182,27 +207,32 @@ export function createVisualBank(reading) {
   let ornamentReuseIdx = 0;
 
   function usageKey(item, forYear) {
-    if (item.yearScoped && forYear) return `${item.id}@${forYear}`;
+    if (item.yearScoped) {
+      const y = forYear || defaultYear;
+      return y ? `${item.id}@${y}` : item.id;
+    }
     return item.id;
   }
 
+  /**
+   * 주제(hint)에 맞는 도표만 반환.
+   * 다른 주제 그래프를 재사용·임의 생성하지 않음(성명학·건강에 재물 그래프가 붙던 원인).
+   */
   function takeData(hint, { allowReuse = false, forYear = null } = {}) {
-    const y = forYear || null;
-    const preferred = dataPool.filter((d) => !usedData.has(usageKey(d, y)) && d.hints.includes(hint));
-    const fallback = dataPool.filter((d) => !usedData.has(usageKey(d, y)));
-    for (const item of [...preferred, ...fallback]) {
-      // 세운 연도가 명시된 페이지에는 다른 해 월 도표를 넣지 않음
-      const html = item.yearScoped ? item.html(y || defaultYear) : item.html();
+    const y = forYear || defaultYear || null;
+    const preferred = dataPool.filter((d) => d.hints.includes(hint) && !usedData.has(usageKey(d, y)));
+    for (const item of preferred) {
+      const html = item.yearScoped ? item.html(y) : item.html();
       if (!html) continue;
-      usedData.add(usageKey(item, y || (item.yearScoped ? defaultYear : null)));
+      usedData.add(usageKey(item, y));
+      if (item.yearScoped && y) usedData.add(item.id);
       return html;
     }
-    // 희소 keep-apart: 이미 쓴 도표라도 주제·연도에 맞는 재배치 허용
+    // 같은 주제 안에서만 재사용 허용 — 타 주제 풀로 떨어지지 않음
     if (allowReuse) {
       const reuse = dataPool.filter((d) => d.hints.includes(hint));
-      const any = reuse.length ? reuse : dataPool;
-      for (const item of any) {
-        const html = item.yearScoped ? item.html(y || defaultYear) : item.html();
+      for (const item of reuse) {
+        const html = item.yearScoped ? item.html(y) : item.html();
         if (html) return html;
       }
     }
@@ -240,17 +270,25 @@ export function createVisualBank(reading) {
         else if (v === "tenyear") usedData.add("tenyear");
         else if (v === "month") usedData.add("month-score");
         else if (v.startsWith("theme-wealthScore")) {
-          const yr = (v.match(/theme-wealthScore-(\d{4})/) || [])[1];
-          usedData.add(yr ? `wealth-month@${yr}` : "wealth-month");
+          const yr = (v.match(/theme-wealthScore-(\d{4})/) || [])[1] || defaultYear;
+          usedData.add("wealth-month");
+          if (yr) usedData.add(`wealth-month@${yr}`);
         } else if (v.startsWith("theme-careerScore")) {
-          const yr = (v.match(/theme-careerScore-(\d{4})/) || [])[1];
-          usedData.add(yr ? `career-month@${yr}` : "career-month");
+          const yr = (v.match(/theme-careerScore-(\d{4})/) || [])[1] || defaultYear;
+          usedData.add("career-month");
+          if (yr) usedData.add(`career-month@${yr}`);
         } else if (v.startsWith("theme-relationScore")) {
-          const yr = (v.match(/theme-relationScore-(\d{4})/) || [])[1];
-          usedData.add(yr ? `relation-month@${yr}` : "relation-month");
-        } else if (v.startsWith("theme-score")) {
-          const yr = (v.match(/theme-score-(\d{4})/) || [])[1];
-          usedData.add(yr ? `month-score@${yr}` : "month-score");
+          const yr = (v.match(/theme-relationScore-(\d{4})/) || [])[1] || defaultYear;
+          usedData.add("relation-month");
+          if (yr) usedData.add(`relation-month@${yr}`);
+        }         else if (v.startsWith("theme-score")) {
+          const yr = (v.match(/theme-score-(\d{4})/) || [])[1] || defaultYear;
+          usedData.add("month-score");
+          usedData.add("month-only");
+          if (yr) {
+            usedData.add(`month-score@${yr}`);
+            usedData.add(`month-only@${yr}`);
+          }
         }
         else if (v.startsWith("yeartheme-wealth")) usedData.add("wealth-year");
         else if (v.startsWith("yeartheme-career")) usedData.add("career-year");
@@ -302,7 +340,7 @@ export function mergeSparseBodies(bodies, softLimit = MERGE_SOFT) {
 }
 
 function extractSectionHead(html) {
-  const m = String(html || "").match(/<div class="section-head">[\s\S]*?<\/div>/);
+  const m = String(html || "").match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>/);
   return m ? m[0] : "";
 }
 
@@ -384,12 +422,77 @@ function splitOversizedCard(cardHtml, heavyLimit) {
   return chunks.length ? chunks.map(ensureBalancedDivs) : [ensureBalancedDivs(raw)];
 }
 
+/** keep-block 하나를 깊이 계산으로 추출 (내부 section-head </div>에 잘리지 않게) */
+function extractKeepBlockAt(raw, start) {
+  if (start < 0) return null;
+  const open = raw.slice(start, start + 64);
+  if (!/^<div class="keep-block">/.test(open)) return null;
+  let i = start + '<div class="keep-block">'.length;
+  let depth = 1;
+  while (i < raw.length && depth > 0) {
+    const nextOpen = raw.indexOf("<div", i);
+    const nextClose = raw.indexOf("</div>", i);
+    if (nextClose < 0) return null;
+    if (nextOpen >= 0 && nextOpen < nextClose) {
+      depth += 1;
+      i = nextOpen + 4;
+    } else {
+      depth -= 1;
+      i = nextClose + 6;
+    }
+  }
+  return { html: raw.slice(start, i), end: i };
+}
+
+/** keep-block은 제목+첫 본문 묶음 — 내부에서 카드 단위로 쪼개지 않음 */
+function splitKeepingBlocks(html) {
+  const raw = String(html || "");
+  if (!/class="keep-block"/.test(raw)) return null;
+  const chunks = [];
+  let last = 0;
+  let cursor = 0;
+  while (cursor < raw.length) {
+    const start = raw.indexOf('<div class="keep-block">', cursor);
+    if (start < 0) break;
+    if (start > last) {
+      const gap = raw.slice(last, start).trim();
+      if (gap) chunks.push(gap);
+    }
+    const block = extractKeepBlockAt(raw, start);
+    if (!block) break;
+    chunks.push(block.html);
+    last = block.end;
+    cursor = block.end;
+  }
+  if (last < raw.length) {
+    const gap = raw.slice(last).trim();
+    if (gap) chunks.push(gap);
+  }
+  return chunks.length > 1 ? chunks : null;
+}
+
 /** 과밀 본문을 카드·표·비주얼·문단 단위로 분할 */
 export function splitHeavyBodies(bodies, heavyLimit = 1350) {
   const out = [];
   for (const body of bodies || []) {
     if (!body || estimateBodyWeight(body) <= heavyLimit) {
       if (body) out.push(body);
+      continue;
+    }
+    // 1순위: keep-block 단위로 나눠 제목 고립 방지
+    const keepParts = splitKeepingBlocks(body);
+    if (keepParts && keepParts.length >= 2) {
+      let bucket = "";
+      for (const part of keepParts) {
+        const trial = bucket ? `${bucket}\n${part}` : part;
+        if (bucket && estimateBodyWeight(trial) > heavyLimit) {
+          out.push(ensureBalancedDivs(bucket));
+          bucket = part;
+        } else {
+          bucket = trial;
+        }
+      }
+      if (bucket) out.push(ensureBalancedDivs(bucket));
       continue;
     }
     let parts = String(body).split(
@@ -406,7 +509,16 @@ export function splitHeavyBodies(bodies, heavyLimit = 1350) {
       if (estimateBodyWeight(part) > heavyLimit * 0.9) return splitOversizedCard(part, heavyLimit * 0.9);
       return [part];
     });
-    const sectionHead = extractSectionHead(parts[0]);
+    // 앞조각이 제목만이면 다음 카드와 강제 결합
+    if (
+      parts.length >= 2 &&
+      /section-head/.test(parts[0]) &&
+      !/<div class="card[\s"]/.test(parts[0]) &&
+      !/class="evidence"/.test(parts[0])
+    ) {
+      parts[1] = `${parts[0]}${parts[1]}`;
+      parts = parts.slice(1);
+    }
     let head = parts[0];
     let bucket = "";
     for (let i = 1; i < parts.length; i += 1) {
@@ -417,6 +529,16 @@ export function splitHeavyBodies(bodies, heavyLimit = 1350) {
         // 이어지는 장은 본문만 — 같은 h2 복제 금지(병합 시 중복 제목 방지)
         head = "";
         bucket = next;
+        // 제목만 남은 next는 한 장 더 끌어와 고립 방지
+        if (
+          /section-head/.test(bucket) &&
+          !/<div class="card[\s"]/.test(bucket) &&
+          !/class="evidence"/.test(bucket) &&
+          i + 1 < parts.length
+        ) {
+          bucket += parts[i + 1];
+          i += 1;
+        }
       } else {
         bucket = trial;
       }
@@ -491,6 +613,8 @@ function appendFillers(html, fillers) {
  */
 export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = TARGET_FILL } = {}) {
   if (!html || !bank) return html;
+  // 맞춤 심층 장은 질문 직답 구성 유지 — 타 주제 도표 채움으로 페이지가 갈라지지 않게 함
+  if (/맞춤[123]|개인 맞춤 심층|연화선생의 따뜻한/.test(html)) return html;
   bank.markUsedFromHtml(html);
   let out = html;
   let w = estimateBodyWeight(out);
@@ -509,8 +633,11 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
     out = next;
     if (estimateBodyWeight(out) <= before) break;
   }
-  // 여전히 얇으면 미사용 삽화 1개
-  if (estimateBodyWeight(out) < Math.min(minWeight + 80, 640)) {
+  // 여전히 얇으면 미사용 삽화 1개 — 주의·실천·노후·신년 단독 장은 장식 그림으로 채우지 않음
+  const skipOrnament =
+    /주의할 점|생활 속 실천|노후|신년|월별 리듬|대운 상세/.test(out) &&
+    !/data-visual=/.test(out);
+  if (!skipOrnament && estimateBodyWeight(out) < Math.min(minWeight + 80, 640)) {
     const orn = bank.takeOrnament();
     if (orn) {
       const next = appendFillers(out, [orn]);
@@ -675,18 +802,18 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const isToc = /目次|toc-page/.test(body) || /toc-page/.test(row.html);
     const isMonthPack = /month-pack/.test(body);
     if (isToc) continue;
-    // 세운·월운 keep-apart·일반 flow 모두: 실데이터 도표 우선, 없으면 소형 장식
+    // 월운 팩: 월별 종합 지수만 — 대운 타임라인·십성 반복 삽입 금지
     if (isMonthPack) {
       let filled = body;
       const forYear = extractContextYear(filled);
-      if (row.weight < 640 && !/data-visual=/.test(filled)) {
-        const chart = bank.takeData("flow", { allowReuse: true, forYear });
-        if (chart) filled = `${filled}\n${chart}`;
+      if (row.weight < 520 && !/data-visual=/.test(filled)) {
+        const chart = bank.takeData("month", { allowReuse: false, forYear });
+        if (chart) {
+          const trial = `${filled}\n${chart}`;
+          if (estimateBodyWeight(trial) <= PRINT_FIT) filled = trial;
+        }
       }
-      if (estimateBodyWeight(filled) < 560 && !/data-ornament=/.test(filled)) {
-        const orn = bank.takeOrnament({ allowReuse: true });
-        if (orn) filled = `${filled}\n${orn}`;
-      }
+      // 장식으로 쪽수를 채우지 않음
       if (filled !== body) {
         indexed[row.idx].html = rebuildPage(row.html, filled);
         indexed[row.idx].body = filled;
@@ -726,15 +853,40 @@ export function balanceWrappedPages(pageHtmlList, bank) {
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, "").length;
     const noHead = !/<div class="section-head">/.test(body);
-    if ((/keep-apart/.test(cur) || /keep-apart/.test(prev)) && !noHead) continue;
+    // keep-apart라도 한 줄·극희소 장은 직전 장에 흡수(단독 그림/문장 페이지 제거)
+    const keepFrozen = (/keep-apart/.test(cur) || /keep-apart/.test(prev)) && !noHead && w >= 480;
+    if (keepFrozen) continue;
     const micro = textLen < 260 || w < 420;
     const tooThin = noHead || w < 720 || textLen < 300 || micro;
     const fit = micro ? PRINT_FIT * 1.18 : PRINT_FIT;
     if (tooThin && pw + w <= fit) {
-      // 소제목 유지
       finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n<hr class="rule" />\n${body}`);
       finalPages.splice(i, 1);
     }
+  }
+
+  // 5a) 장 말미에 keep-block/제목만 남은 경우 → 다음 장 앞으로 이동
+  for (let i = 0; i < finalPages.length - 1; i += 1) {
+    const cur = finalPages[i];
+    const next = finalPages[i + 1];
+    if (/cover-page|toc-page|目次/.test(cur) || /cover-page/.test(next)) continue;
+    const body = extractDense(cur);
+    const nextBody = extractDense(next);
+    if (body == null || nextBody == null) continue;
+    const lastKeepAt = body.lastIndexOf('<div class="keep-block">');
+    if (lastKeepAt < 0) continue;
+    const moved = extractKeepBlockAt(body, lastKeepAt);
+    if (!moved || moved.end < body.length - 8) continue; // 말미가 아니면 패스
+    const trail = moved.html;
+    const trailText = trail.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    const trailHasCard =
+      /<div class="card[\s"]/.test(trail) || /class="evidence"/.test(trail) || /class="table-block"/.test(trail);
+    if (trailHasCard && trailText.length >= 60) continue;
+    if (!/section-head/.test(trail)) continue;
+    const before = body.slice(0, lastKeepAt).trim();
+    if (!before || estimateBodyWeight(before) < 200) continue;
+    finalPages[i] = rebuildPage(cur, before);
+    finalPages[i + 1] = rebuildPage(next, `${trail}\n${nextBody}`);
   }
 
   // 5) 제목만 남은 장 + 다음 본문 → 고립 제목 제거
@@ -755,23 +907,43 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const textLen = String(body)
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, "").length;
+    const hasBodyCard =
+      /<div class="card[\s"]/.test(body) ||
+      /class="evidence"/.test(body) ||
+      /class="table-block"/.test(body) ||
+      /class="visual-slot"/.test(body);
     const onlyHead =
       /section-head/.test(body) &&
-      w < 280 &&
-      textLen < 80 &&
-      !/<div class="card[\s"]/.test(body) &&
-      !/class="evidence"/.test(body);
-    if (!onlyHead) {
+      (w < 380 || textLen < 100) &&
+      !hasBodyCard;
+    // 제목+아주 짧은 도입만 있고 본문 카드는 다음 장인 경우도 합침
+    const headAlmostAlone =
+      /section-head/.test(body) &&
+      !onlyHead &&
+      w < 480 &&
+      textLen < 160 &&
+      nextBody &&
+      !/section-head/.test(nextBody) &&
+      (/<div class="card[\s"]/.test(nextBody) || /class="evidence"/.test(nextBody));
+    if (!onlyHead && !headAlmostAlone) {
       i += 1;
       continue;
     }
     const combined = `${body}\n${stripLeadingSectionHead(nextBody)}`;
-    if (estimateBodyWeight(combined) <= PRINT_FIT) {
+    if (estimateBodyWeight(combined) <= PRINT_FIT * 1.08) {
       finalPages[i] = rebuildPage(cur, combined);
       finalPages.splice(i + 1, 1);
       continue;
     }
-    i += 1;
+    // 합치면 넘칠 때: 제목을 다음 장 앞으로 이동(고립 제목 방지)
+    finalPages[i + 1] = rebuildPage(next, `${extractSectionHead(body) || ""}${nextBody}`);
+    const stripped = body.replace(/<div class="section-head">[\s\S]*?<\/div>/, "").trim();
+    if (stripped && estimateBodyWeight(stripped) >= 200) {
+      finalPages[i] = rebuildPage(cur, stripped);
+      i += 1;
+    } else {
+      finalPages.splice(i, 1);
+    }
   }
 
   // 6b) 모든 장 div 균형 재확인 — 깨진 마크업이 다음 장을 삼켜 크롬 인쇄 쪽수가 불어나는 것 방지
@@ -790,6 +962,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (/cover-page|toc-page|目次/.test(cur)) continue;
     const body = extractDense(cur);
     if (body == null) continue;
+    if (/맞춤[123]|개인 맞춤 심층|연화선생의 따뜻한/.test(body)) continue;
     const w = estimateBodyWeight(body);
     const chapterish = /\bchapter\b|keep-apart|month-flow|用語/.test(cur) || /month-flow|제\d+부/.test(body);
     // 이미 도표+장식이면 스킵. 희소·장 시작만 보완
@@ -799,22 +972,64 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (chapterish && w >= TARGET_FILL) continue;
     let next = body;
     const hint = topicHint(next);
-    if (!/data-visual=/.test(next) && (w < SPARSE_SOFT || (chapterish && w < TARGET_FILL))) {
+    // 월운·짧은 잔여: 주제 맞는 도표 1회만, allowReuse로 대운/오행을 반복하지 않음
+    const isMonthish = /월운|month-pack|month-flow|\d+\s*~\s*\d+\s*월/.test(next);
+    const isDayunish = /대운|生涯|大運/.test(next) && !/월운/.test(next);
+    if (
+      !/data-visual=/.test(next) &&
+      !isMonthish &&
+      !isDayunish &&
+      hint !== "dayun-only" &&
+      hint !== "tenyear-only" &&
+      (w < SPARSE_SOFT || (chapterish && w < TARGET_FILL * 0.85))
+    ) {
       const forYear = extractContextYear(next);
-      const chart = bank.takeData(hint, { allowReuse: w < 480 || chapterish, forYear });
+      const fillHint = hint === "flow" ? "month" : hint;
+      const chart = bank.takeData(fillHint, { allowReuse: false, forYear });
       if (chart) {
         const trial = `${next}\n${chart}`;
         if (estimateBodyWeight(trial) <= PRINT_FIT) next = trial;
       }
     }
-    if (!/data-ornament=/.test(next) && estimateBodyWeight(next) < SPARSE_SOFT) {
-      const orn = bank.takeOrnament({ allowReuse: estimateBodyWeight(next) < 400 });
+    // 극희소만 소형 장식 1회 — 주의·실천·신년·노후·대운 상세는 장식 그림으로 채우지 않음
+    const skipSparseOrnament = /주의할 점|생활 속 실천|노후|신년|월별 리듬|대운 상세/.test(next);
+    if (
+      !skipSparseOrnament &&
+      !/data-ornament=/.test(next) &&
+      !/data-visual=/.test(next) &&
+      estimateBodyWeight(next) < 360
+    ) {
+      const orn = bank.takeOrnament({ allowReuse: false });
       if (orn) {
         const trial = `${next}\n${orn}`;
         if (estimateBodyWeight(trial) <= PRINT_FIT) next = trial;
       }
     }
     if (next !== body) finalPages[i] = rebuildPage(cur, next);
+  }
+
+  // 7) 도표·장식만 남거나 극희소인 장을 직전 장에 흡수(단독 그래프 페이지 제거)
+  for (let i = finalPages.length - 1; i >= 1; i -= 1) {
+    const cur = finalPages[i];
+    const prev = finalPages[i - 1];
+    if (/cover-page|toc-page|目次|book-cover/.test(cur) || /cover-page/.test(prev)) continue;
+    if (/\bchapter\b/.test(cur) && !/keep-apart/.test(cur)) continue;
+    const body = extractDense(cur);
+    const prevBody = extractDense(prev);
+    if (body == null || prevBody == null) continue;
+    const textLen = String(body)
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, "").length;
+    const w = estimateBodyWeight(body);
+    const visualHeavy =
+      (/data-visual=/.test(body) || /data-ornament=/.test(body) || /data-art=/.test(body)) &&
+      textLen < 120;
+    const micro = textLen < 80 || w < 280;
+    if (!(visualHeavy || micro)) continue;
+    const pw = estimateBodyWeight(prevBody);
+    if (pw + w > PRINT_FIT * 1.15) continue;
+    finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n${body}`);
+    finalPages.splice(i, 1);
   }
 
   return finalPages;

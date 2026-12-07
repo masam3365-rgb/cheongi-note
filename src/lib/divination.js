@@ -1,4 +1,4 @@
-import { BRANCHES, eun, iga, mod } from "./ganzhi.js";
+import { BRANCHES, eun, iga, koGz, mod } from "./ganzhi.js";
 
 const TRIGRAMS = [
   null,
@@ -159,20 +159,23 @@ export function buildLiuyao(chart) {
 }
 
 export function buildTojeong(chart) {
+  // 세수 = 출생 년지(지지) 번호(子=1…亥=12). 분석 기준연도 지지가 아님 — 엔진 기존 규칙 유지.
   const yearNum = BRANCHES.indexOf(chart.pillars[0].zhi) + 1;
   const month = chart.lunarMonth;
   const day = chart.lunarDay;
   const upper = mod(yearNum + month, 8) || 8;
   const lower = mod(yearNum + month + day, 8) || 8;
   const gua = hexagram(TRIGRAMS[upper], TRIGRAMS[lower]);
+  const branchKo = koGz?.(chart.pillars[0].zhi) || chart.pillars[0].zhiKo || chart.pillars[0].zhi;
   return {
     id: "tojeong",
     name: "토정비결",
-    summary: `${chart.lunarText}의 세수 ${yearNum}, 월 ${month}, 일 ${day}로 뽑은 괘는 ${gua.name}입니다. ${gua.upper.nature}과 ${iga(gua.lower.nature)} 한 해의 결을 이루니, ${gua.upper.trait}은 밖으로 드러나는 일이고 ${gua.lower.trait}은 집 안에서 먼저 다듬을 일입니다.`,
+    summary: `${chart.lunarText}의 세수 ${yearNum}(출생 년지 ${branchKo} 기준), 월 ${month}, 일 ${day}로 뽑은 괘는 ${gua.name}입니다. ${gua.upper.nature}과 ${iga(gua.lower.nature)} 한 해의 결을 이루니, ${gua.upper.trait}은 밖으로 드러나는 일이고 ${gua.lower.trait}은 집 안에서 먼저 다듬을 일입니다.`,
     points: [
       `${gua.name}은 새해 결심을 크게 벌리기보다, 괘의 아래를 안정시킨 뒤 위를 여는 순서가 맞습니다.`,
-      `세수가 ${yearNum}이라 같은 띠라도 월·일이 다르면 괘가 갈립니다.`,
+      `세수 ${yearNum}은 출생 년지 번호이며, 같은 띠라도 월·일이 다르면 괘가 갈립니다.`,
     ],
     original: gua.name,
+    yearNum,
   };
 }

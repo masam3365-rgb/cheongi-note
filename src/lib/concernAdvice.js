@@ -1,63 +1,137 @@
 /**
  * 고객이 선택적으로 적은 ‘가장 궁금한 한 가지’ → 기존 계산·주제 매칭으로만 조언.
  * 외부 AI 없음. 매칭 불가 시 예언·임의 답변 생성 금지.
+ * ‘안정’ 단독으로는 직업운으로 분류하지 않음 — 문맥(금전/직업)을 본다.
  */
 
 import { CUSTOM_CATALOG } from "./customFortune.js";
 
-const TOPIC_KEYWORDS = [
+/** 주제별 키워드·구문. phrases는 문맥 가중치가 더 큼. */
+const TOPIC_RULES = [
   {
     id: "wealth",
-    keys: ["재물", "돈", "수입", "저축", "투자", "빚", "통장", "월급", "매출", "미수", "부자", "가난", "경제"],
-  },
-  {
-    id: "career",
-    keys: ["직장", "이직", "승진", "취업", "면접", "커리어", "직업", "회사", "업무", "평가", "퇴사", "연봉", "안정"],
+    keys: [
+      "재물",
+      "금전",
+      "재정",
+      "돈",
+      "빚",
+      "부채",
+      "상환",
+      "대출",
+      "수입",
+      "지출",
+      "저축",
+      "투자",
+      "통장",
+      "월급",
+      "미수",
+      "부자",
+      "가난",
+      "경제",
+      "갚",
+      "빚값",
+    ],
+    phrases: [
+      "금전적 안정",
+      "경제적 안정",
+      "재정 안정",
+      "수입 안정",
+      "돈.*안정",
+      "빚.*갚",
+      "부채.*갚",
+      "빚을 갚",
+      "대출.*갚",
+      "상환",
+    ],
   },
   {
     id: "business",
-    keys: ["사업", "창업", "개업", "동업", "가게", "자영업", "스타트업", "법인", "풀리"],
+    keys: ["사업", "창업", "개업", "동업", "가게", "자영업", "스타트업", "법인", "장사", "매출", "거래처"],
+    phrases: ["사업이 풀", "사업.*풀리", "매출.*늘", "가게.*안정"],
+  },
+  {
+    id: "career",
+    keys: ["직장", "이직", "승진", "취업", "면접", "커리어", "회사", "업무", "평가", "퇴사", "연봉"],
+    phrases: ["직업 안정", "직업의 안정", "직장 안정", "고용 안정", "일자리 안정"],
+    // ‘직업’은 단독 키로도 인정하되 ‘안정’ 단독은 제외
+    softKeys: ["직업"],
   },
   {
     id: "marriage",
-    keys: ["결혼", "혼인", "배우자", "연애", "소개팅", "약혼", "예식", "인연"],
+    keys: ["결혼", "혼인", "배우자", "연애", "소개팅", "약혼", "예식", "연인"],
+    phrases: ["결혼운", "배우자궁"],
   },
   {
     id: "compatibility",
     keys: ["궁합", "상대", "커플", "남친", "여친", "남편", "아내", "두 사람"],
+    phrases: [],
   },
   {
     id: "children",
-    keys: ["자녀", "아이", "임신", "육아", "적성", "진로", "아들", "딸", "학교"],
+    keys: ["자녀", "아이", "임신", "육아", "아들", "딸", "학교"],
+    phrases: ["자녀.*취업", "자녀.*진로", "아이.*진로"],
   },
   {
     id: "family",
     keys: ["부부", "가족", "시댁", "처가", "부모", "형제", "가정", "갈등"],
+    phrases: [],
   },
   {
     id: "moving",
     keys: ["이사", "부동산", "집", "매매", "전세", "월세", "계약", "등기", "아파트"],
+    phrases: [],
   },
   {
     id: "health",
-    keys: ["건강", "몸", "수면", "피로", "병원", "컨디션", "다이어트"],
+    keys: ["건강", "질병", "체력", "수면", "피로", "병원", "컨디션", "다이어트", "몸"],
+    phrases: [],
   },
   {
     id: "travel",
     keys: ["여행", "출장", "해외", "휴가", "비행"],
+    phrases: [],
   },
   {
     id: "newyear",
     keys: ["신년", "올해", "내년", "세운", "한 해", "연운", "총운"],
+    phrases: [],
   },
   {
     id: "retirement",
-    keys: ["노후", "은퇴", "10년", "앞으로", "인생", "대운", "장기"],
+    keys: ["노후", "은퇴", "대운"],
+    phrases: ["앞으로.*년", "장기.*계획"],
   },
   {
     id: "nameology",
     keys: ["이름", "성명", "한자", "개명", "이름풀이", "작명"],
+    phrases: [],
   },
+  {
+    // 학업·진로 — 카탈로그상 career 계열로 연결하되 제목은 학업·진로
+    id: "career",
+    aliasTitle: "학업·진로운",
+    keys: ["시험", "합격", "공부", "진학", "입시", "수능", "자격증"],
+    phrases: ["진로가", "진로.*궁금"],
+    studyTrack: true,
+  },
+];
+
+/** 동점일 때 우선순위(금전 > 사업 > 직업 …) */
+const TIE_PRIORITY = [
+  "wealth",
+  "business",
+  "career",
+  "children",
+  "family",
+  "marriage",
+  "compatibility",
+  "health",
+  "moving",
+  "travel",
+  "retirement",
+  "newyear",
+  "nameology",
 ];
 
 export function escapeConcernHtml(text) {
@@ -77,12 +151,56 @@ export function sanitizeConcern(raw) {
   return text;
 }
 
-function scoreTopicRow(text, row) {
+function phraseHit(text, phrase) {
+  if (!phrase) return false;
+  if (phrase.includes(".*")) {
+    try {
+      return new RegExp(phrase).test(text);
+    } catch {
+      return text.includes(phrase.replace(/\.\*/g, ""));
+    }
+  }
+  return text.includes(phrase);
+}
+
+/**
+ * 문맥 점수 — ‘안정’ 단독은 어떤 주제에도 가산하지 않음.
+ * 금전/직업 구문과 함께일 때만 해당 주제에 가산.
+ */
+function scoreTopicRule(text, rule) {
   let score = 0;
-  for (const key of row.keys) {
+  for (const key of rule.keys || []) {
     if (text.includes(key)) score += key.length >= 2 ? 2 : 1;
   }
+  for (const key of rule.softKeys || []) {
+    if (text.includes(key)) score += 2;
+  }
+  for (const phrase of rule.phrases || []) {
+    if (phraseHit(text, phrase)) score += 4;
+  }
+
+  // ‘안정’ 문맥 보정
+  if (text.includes("안정")) {
+    const moneyContext = /금전|경제|재정|돈|빚|부채|수입|재물|대출|상환/.test(text);
+    const jobContext = /직업|직장|고용|이직|취업|승진|회사/.test(text);
+    if (rule.id === "wealth" && moneyContext) score += 3;
+    if (rule.id === "career" && jobContext && !moneyContext) score += 3;
+    // 금전 문맥인데 career만 잡히던 경우 억제
+    if (rule.id === "career" && moneyContext && !jobContext) score = Math.max(0, score - 4);
+  }
+
+  // 자녀+취업/진로 → children 가산
+  if (rule.id === "children" && /자녀|아이|아들|딸/.test(text) && /취업|진로|적성|학교/.test(text)) {
+    score += 3;
+  }
+
   return score;
+}
+
+function catalogTitle(topicId, rule) {
+  if (rule?.aliasTitle) return rule.aliasTitle;
+  const meta = CUSTOM_CATALOG.find((item) => item.id === topicId);
+  return meta?.title || topicId;
 }
 
 /**
@@ -92,18 +210,26 @@ function scoreTopicRow(text, row) {
 export function matchConcernTopics(concernText, { limit = 3 } = {}) {
   const text = sanitizeConcern(concernText);
   if (!text) return [];
-  const scored = [];
-  for (const row of TOPIC_KEYWORDS) {
-    const score = scoreTopicRow(text, row);
+
+  const byId = new Map();
+  for (const rule of TOPIC_RULES) {
+    const score = scoreTopicRule(text, rule);
     if (score <= 0) continue;
-    const meta = CUSTOM_CATALOG.find((item) => item.id === row.id);
-    scored.push({
-      topicId: row.id,
-      title: meta?.title || row.id,
-      score,
-    });
+    const prev = byId.get(rule.id);
+    const title = catalogTitle(rule.id, rule);
+    if (!prev || score > prev.score) {
+      byId.set(rule.id, { topicId: rule.id, title, score });
+    } else if (score === prev.score && rule.aliasTitle) {
+      // 학업 트랙 제목 유지
+      byId.set(rule.id, { ...prev, title: rule.aliasTitle });
+    }
   }
-  scored.sort((a, b) => b.score - a.score || a.topicId.localeCompare(b.topicId));
+
+  const scored = [...byId.values()];
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return TIE_PRIORITY.indexOf(a.topicId) - TIE_PRIORITY.indexOf(b.topicId);
+  });
   return scored.slice(0, Math.max(1, limit));
 }
 
@@ -123,7 +249,8 @@ export function buildConcernAdvice(reading, concernText, pack = null) {
   const concern = sanitizeConcern(concernText);
   if (!concern) return null;
 
-  const match = matchConcernTopic(concern);
+  const matches = matchConcernTopics(concern, { limit: 2 });
+  const match = matches[0];
   if (!match) {
     return {
       matched: false,
@@ -172,6 +299,7 @@ export function buildConcernAdvice(reading, concernText, pack = null) {
       concern,
       topicId: match.topicId,
       title: match.title,
+      topics: matches,
       message:
         "주제는 연결되었으나 바로 붙일 계산 요약이 부족해, 임의 답변은 만들지 않았습니다. 맞춤 구성에서 해당 주제를 골라 미리보기를 확인해 주세요.",
     };
@@ -182,7 +310,11 @@ export function buildConcernAdvice(reading, concernText, pack = null) {
     concern,
     topicId: match.topicId,
     title: match.title,
+    topics: matches,
     lines: unique,
-    message: `적어 주신 고민을 「${match.title}」 주제의 기존 계산 결과와 연결했습니다.`,
+    message:
+      matches.length > 1
+        ? `적어 주신 고민을 「${matches.map((m) => m.title).join(" · ")}」 주제로 나눠 기존 계산 결과와 연결했습니다.`
+        : `적어 주신 고민을 「${match.title}」 주제의 기존 계산 결과와 연결했습니다.`,
   };
 }

@@ -50,7 +50,7 @@ const CAREER_LINE = {
   편재: "외부 미팅과 영업이 기회를 엽니다. 한 건만 끝까지 밀어 보세요.",
   식신: "손기술·콘텐츠·결과물이 인정받습니다. 초안을 빨리 보여 주세요.",
   상관: "발표와 제안이 눈에 띕니다. 말투는 한 톤 낮추고 근거를 붙이세요.",
-  정관: "지원·면접·승진·계약 도장에 유리합니다. 공식 루트를 타세요.",
+  정관: "지원·면접·승진·계약 서류가 힘을 받기 쉽습니다. 정해진 절차와 기한을 지키세요.",
   편관: "급한 보직·압박 업무 이야기가 붙을 수 있습니다. 권한과 마감을 먼저 확인하세요.",
   정인: "공부·자격·멘토가 다음 자리를 엽니다. 자료만 모으다 끝내지 마세요.",
   편인: "특수 분야·혼자 파는 기술이 맞습니다. 계산은 한 사람에게 보여 주세요.",
@@ -264,7 +264,11 @@ function buildGuides(year, months, profile, yearMeta) {
   const byCareer = [...months].sort((a, b) => b.careerScore - a.careerScore)[0];
   const byWealth = [...months].sort((a, b) => b.wealthScore - a.wealthScore)[0];
   const byRel = [...months].sort((a, b) => b.relationScore - a.relationScore)[0];
-  const hard = [...months].sort((a, b) => a.score - b.score)[0];
+  // 주제별 주의월 = 같은 지수의 하위 — 종합(score)과 재물·직업 지수를 섞지 않음
+  const hardOverall = [...months].sort((a, b) => a.score - b.score)[0];
+  const hardCareer = [...months].sort((a, b) => a.careerScore - b.careerScore)[0];
+  const hardWealth = [...months].sort((a, b) => a.wealthScore - b.wealthScore)[0];
+  const hardRel = [...months].sort((a, b) => a.relationScore - b.relationScore)[0];
   const role = profile?.roleLabel || "지금 하는 일";
   const status = profile?.statusLabel || "관계";
 
@@ -273,31 +277,42 @@ function buildGuides(year, months, profile, yearMeta) {
       id: "job",
       question: "올해 이직이나 창업을 고민 중이신가요?",
       preview: `${year}년에는 ${byCareer.month}월 전후가 움직임이 가장 부드럽습니다.`,
-      answer: easeSentence(`${role} 기준으로 보면 ${byCareer.month}월(${byCareer.jieqiLabel})에 일자리·사업 기운이 가장 돕습니다. ${byCareer.career} 반대로 ${hard.month}월은 속도를 낮추는 편이 안전합니다.`),
+      answer: easeSentence(
+        `${role} 기준으로 보면 ${byCareer.month}월(${byCareer.jieqiLabel})에 일자리·사업 기운이 가장 돕습니다. ${byCareer.career} 반대로 직장 지수가 낮은 ${hardCareer.month}월은 속도를 낮추는 편이 안전합니다.`,
+      ),
       targetMonth: byCareer.month,
+      cautionMonth: hardCareer.month,
     },
     {
       id: "money",
       question: "묶인 자금이 언제 풀릴지 답답하신가요?",
       preview: `돈이 움직이기 쉬운 달은 ${byWealth.month}월입니다.`,
-      answer: easeSentence(`${byWealth.month}월은 재물 점수가 높은 달입니다. ${byWealth.wealth} 청구·정산·회수는 이 달에 잡고, ${hard.month}월에는 보증과 큰 베팅을 피하세요.`, { wealth: true }),
+      answer: easeSentence(
+        `${byWealth.month}월은 재물 지수가 높은 달입니다. ${byWealth.wealth} 청구·정산·회수는 이 달에 잡고, 재물 지수가 낮은 ${hardWealth.month}월에는 보증과 큰 베팅을 피하세요.`,
+        { wealth: true },
+      ),
       targetMonth: byWealth.month,
+      cautionMonth: hardWealth.month,
     },
     {
       id: "people",
       question: "사람 문제로 마음이 무거운가요?",
       preview: `${status}과 대인 흐름은 ${byRel.month}월에 풀리기 쉽습니다.`,
-      answer: easeSentence(`${byRel.month}월(${byRel.jieqiLabel})에 사람과 약속이 붙기 쉽습니다. ${byRel.relation} ${yearMeta.level}인 해이니, 관계는 한 번에 해결하려 하지 말고 달마다 짧게 확인하세요.`),
+      answer: easeSentence(
+        `${byRel.month}월(${byRel.jieqiLabel})에 사람과 약속이 붙기 쉽습니다. ${byRel.relation} ${yearMeta.level}인 해이니, 관계는 한 번에 해결하려 하지 말고 달마다 짧게 확인하세요. 대인 지수가 낮은 ${hardRel.month}월에는 감정적인 결정을 하루 미루세요.`,
+      ),
       targetMonth: byRel.month,
+      cautionMonth: hardRel.month,
     },
     {
       id: "health",
       question: "몸과 일정이 자꾸 겹쳐 지치시나요?",
-      preview: `${hard.month}월에는 쉬는 날짜를 미리 비워 두세요.`,
+      preview: `${hardOverall.month}월에는 쉬는 날짜를 미리 비워 두세요.`,
       answer: easeSentence(
-        `${hard.month}월은 한 해 중 가장 무거운 달입니다. ${hard.summary} 주의일: ${hard.watchDates[0]} 생활 점검일: ${hard.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hard.remedy} 진료·수술 일정은 운세가 아니라 의료진의 판단에 따르세요.`,
+        `${hardOverall.month}월은 종합 지수 기준으로 한 해 중 가장 무거운 달입니다. ${hardOverall.summary} 주의일: ${hardOverall.watchDates[0]} 생활 점검일: ${hardOverall.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hardOverall.remedy} 진료·수술 일정은 운세가 아니라 의료진의 판단에 따르세요.`,
       ),
-      targetMonth: hard.month,
+      targetMonth: hardOverall.month,
+      cautionMonth: hardOverall.month,
     },
   ];
 }

@@ -137,9 +137,17 @@ function buildPersonality(chart) {
     weaknesses: core.weaknesses,
     tip: core.tip,
     lack,
-    balance: easeSentence(
-      `오행 개수는 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 가장 많은 기운은 ${ranked[0].name}, 개수로 가장 적은 기운은 ${ranked[ranked.length - 1].name}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 가장 모자란 ${lack}입니다. ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`,
-    ),
+    balance: easeSentence((() => {
+      const minCount = Math.min(...ranked.map((r) => Number(r.value)));
+      const leastNames = ranked.filter((r) => Number(r.value) === minCount).map((r) => r.name);
+      const leastLabel =
+        leastNames.length > 1
+          ? `${leastNames.join("·")}(개수 ${minCount}${/[036]/.test(String(minCount).slice(-1)) ? "으로" : "로"} 동일)`
+          : leastNames[0] || ranked[ranked.length - 1].name;
+      const helpMin = Math.min(...help.map((el) => Number(chart.count[el] ?? 0)));
+      const fillLabel = help.filter((el) => Number(chart.count[el] ?? 0) === helpMin).join("·") || lack;
+      return `오행 개수는 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 가장 많은 기운은 ${ranked[0].name}, 개수로 가장 적은 기운은 ${leastLabel}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 모자란 쪽(${fillLabel})입니다. ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`;
+    })()),
   };
 }
 
@@ -161,7 +169,13 @@ function buildChildren(chart, forecast, ziwei, profile) {
     bond: tone.bond,
     trait: tone.trait,
     detail: easeSentence(
-      `전통 해석에서 자녀 자리는 ${palace}으로 읽힙니다. ${family?.summary || "가족과 아이 이야기는 긴 설명보다 생활 습관에서 먼저 풀립니다."}`,
+      `전통 해석에서 자녀 자리는 ${palace}${(() => {
+        const ch = [...String(palace || "")].pop() || "";
+        const code = ch.charCodeAt(0);
+        if (code < 0xac00 || code > 0xd7a3) return "으로";
+        const jong = (code - 0xac00) % 28;
+        return jong === 0 || jong === 8 ? "로" : "으로";
+      })()} 읽힙니다. ${family?.summary || "가족과 아이 이야기는 긴 설명보다 생활 습관에서 먼저 풀립니다."}`,
     ),
     traditionNote: `자미 자녀궁 · ${palace}`,
     tip: chart.gender === "female"

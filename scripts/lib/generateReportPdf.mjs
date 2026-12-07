@@ -6,7 +6,7 @@
  * 넘치는 논리 페이지를 미리 나누고 필요 시 zoom을 HTML에 남긴다.
  */
 import { PDFDocument } from "pdf-lib";
-import { generateProductReportHtml } from "../../src/lib/productReportHtml.js";
+import { generateProductReportHtml, restampReportNavigation } from "../../src/lib/productReportHtml.js";
 import { htmlPagesToMergedPdf, refitHtmlPagesForPrint } from "./htmlPagesToPdf.mjs";
 
 function shownTotalPages(html) {
@@ -33,7 +33,7 @@ function stampTotalPages(html, total) {
  * @param {string} html
  */
 export async function injectPrintFitZoom(browser, html) {
-  const A4_CONTENT_PX = (263 * 96) / 25.4;
+  const A4_CONTENT_PX = (275 * 96) / 25.4;
   const page = await browser.newPage();
   try {
     await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 300000 });
@@ -163,34 +163,37 @@ export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}
   // refit이 이미 zoom을 심음 — 추가 inject는 이중 zoom 방지로 생략
   // (잔여 초과만 보완)
   html = await injectPrintFitZoom(browser, html);
+  // 인쇄 맞춤 후 목차·바닥글 쪽수를 논리 장 기준으로 재동기화
+  html = restampReportNavigation(html, logicalPageCount(html));
 
   const renderPdf = (docHtml) =>
     useMerged ? htmlPagesToMergedPdf(browser, docHtml) : chromePrintHtmlToPdf(browser, docHtml);
 
   let pdfBytes = await renderPdf(html);
-  // 헤더/바닥글만 있는 빈 꼬리 쪽 제거 후 쪽수 확정
   if (!useMerged) {
     pdfBytes = await stripEmptyPdfPages(browser, pdfBytes);
   }
   let pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
   let logicalPages = logicalPageCount(html);
+
+  // 목차·바닥글·PDF 쪽수 일치를 위해 논리 장과 다르면 1장=1쪽 병합으로 확정
+  if (pdfPages !== logicalPages) {
+    pdfBytes = await htmlPagesToMergedPdf(browser, html);
+    pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+  }
+
+  html = restampReportNavigation(html, pdfPages);
+  html = stampTotalPages(html, pdfPages);
   let shown = shownTotalPages(html);
   let synced = shown === pdfPages;
 
-  for (let pass = 0; pass < 3 && !synced; pass += 1) {
-    html = stampTotalPages(html, pdfPages);
-    if (pass === 0 && htmlOptions.totalPagesOverride == null) {
-      let rebuilt = generateProductReportHtml(reading, { ...htmlOptions, totalPagesOverride: pdfPages });
-      rebuilt = await refitHtmlPagesForPrint(browser, rebuilt);
-      rebuilt = await injectPrintFitZoom(browser, rebuilt);
-      html = stampTotalPages(rebuilt, pdfPages);
-    }
-    pdfBytes = await renderPdf(html);
-    if (!useMerged) {
-      pdfBytes = await stripEmptyPdfPages(browser, pdfBytes);
-    }
-    pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+  for (let pass = 0; pass < 2 && !synced; pass += 1) {
+    html = restampReportNavigation(html, logicalPageCount(html));
+    html = stampTotalPages(html, logicalPageCount(html));
     logicalPages = logicalPageCount(html);
+    pdfBytes = await htmlPagesToMergedPdf(browser, html);
+    pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+    html = restampReportNavigation(html, pdfPages);
     html = stampTotalPages(html, pdfPages);
     shown = shownTotalPages(html);
     synced = shown === pdfPages;

@@ -2,7 +2,7 @@
  * 유료 PDF 주제별 상담 본문 — 실제 reading/chart/engines 데이터만 사용.
  * 6단: 원인 분석 · 타고난 성향 · 현재 상황 · 향후 흐름 · 주의할 점 · 생활 속 실천
  */
-import { koGz } from "./ganzhi.js";
+import { eul, koGz } from "./ganzhi.js";
 import {
   dayMasterPhrase,
   elementPhrase,
@@ -122,12 +122,13 @@ function pickEngineLines(reading, topicId) {
 
 /** 주제 전용 서양 문장만 — 태양·달·상승 전문은 본원 서양 장에 1회 */
 function westernLines(western, topicId, item) {
+  // 서양 교차는 핵심 2줄만 — 동일 서두 반복·장황한 행성 나열 방지
   const fromItem = (item.western?.paragraphs || []).filter(Boolean);
   const bits = [...fromItem];
   if (!bits.length && western?.summary && (topicId === "wealth" || topicId === "career" || topicId === "marriage")) {
     bits.push(`서양 교차 한 줄: ${String(western.summary).slice(0, 120)}`);
   }
-  return uniq(bits).slice(0, 6);
+  return uniq(bits).slice(0, 2);
 }
 
 function causeLines(item, chart) {
@@ -198,34 +199,47 @@ function innateLines(item, reading) {
   const character = reading.dashboard?.character?.personality;
   const topic = item.id || "default";
   const ys = yongsin(chart);
-  const lines = [
-    `${item.title}을 볼 때 기본 본성은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}이고, 지금은 ${strengthPhrase(chart.strength?.label)}입니다.`,
-    `네 기둥 ${(chart.pillars || []).map((p) => `${p.label}${p.gzKo}`).join(" · ")}에서 사회 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다.`,
-    `납음·지장간이 겹치면 한 달에 역할이 여러 겹으로 보이므로, ${item.title}에서도 ‘한 가지 페이스’를 정해 두는 편이 안전합니다.`,
-  ];
+  const lines = [];
+  // 원국·신강 설명은 리포트당 1회만 — 이후 주제는 생활 문장으로
+  if (!sharedCharacterEmitted) {
+    lines.push(
+      `${eul(item.title)} 볼 때 기본 본성은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}이고, 지금은 ${strengthPhrase(chart.strength?.label)}입니다.`,
+    );
+    lines.push(
+      `네 기둥 ${(chart.pillars || []).map((p) => `${p.label}${p.gzKo}`).join(" · ")}에서 사회 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다.`,
+    );
+  } else {
+    lines.push(
+      `${item.title}에서는 ‘한 가지 페이스’를 정해 두면, 같은 달에도 역할이 여러 겹으로 겹칠 때 선택이 흔들리지 않습니다.`,
+    );
+  }
   if (topic === "wealth") {
     lines.push(
-      `재물 그릇과 맞닿는 역할 기운은 ${elementPhrase(chart.strength?.roles?.wealth || "—", "wealth")}입니다. 도움 기운 ${favorBundlePhrase(ys.hee, "wealth")}을 저축·정산 규칙에 먼저 들이면 체감이 빨라집니다.`,
+      `살림·장부에서는 도움 기운 ${favorBundlePhrase(ys.hee, "wealth")}을 저축·정산 규칙에 먼저 들이고, 청구·회수 날짜를 달력에 고정하는 편이 체감이 빠릅니다.`,
     );
   } else if (topic === "career") {
     lines.push(
-      `직장·평가와 맞닿는 역할 기운은 ${elementPhrase(chart.strength?.roles?.officer || "—", "career")}입니다. 혼자 밀어붙이기보다 월주(${chart.monthGod || "—"}) 결에 맞는 보고·협업 방식이 평가를 안정시킵니다.`,
+      `직장·평가에서는 혼자 밀어붙이기보다 월주(${chart.monthGod || "—"}) 결에 맞는 보고·협업 방식이 점수를 안정시킵니다.`,
     );
   } else if (topic === "business") {
     lines.push(
-      `사업·확장과 맞닿는 역할은 재성 ${elementPhrase(chart.strength?.roles?.wealth || "—", "business")}·식상 ${elementPhrase(chart.strength?.roles?.child || "—", "business")}입니다. 채용·광고·동업은 한 번에 하나만 여는 페이스가 맞습니다.`,
+      `사업·확장에서는 채용·광고·동업을 한 번에 하나만 여는 페이스가 맞고, 계약서는 감정 좋은 날보다 숫자 맞춘 날에 닫으세요.`,
     );
   } else if (topic === "marriage" || topic === "compatibility") {
     lines.push(
-      `배우자·생활 리듬 자리(일지)는 ${chart.pillars?.[2]?.zhiKo || "—"}입니다. 갈등이 커질 때는 말보다 일정·수면·돈 이야기를 짧게 맞추는 편이 이득입니다.`,
+      `배우자·생활 리듬에서는 갈등이 커질 때 말보다 일정·수면·돈 이야기를 짧게 맞추는 편이 이득입니다.`,
     );
   } else if (topic === "children") {
     lines.push(
-      `표현·자녀와 맞닿는 기운은 ${elementPhrase(chart.strength?.roles?.child || "—", "children")}입니다. 양육자 본인의 수면이 먼저일 때 훈계가 짧아집니다.`,
+      `자녀·표현에서는 양육자 본인의 수면이 먼저일 때 훈계가 짧아지고, 칭찬은 구체적 행동에 붙일수록 잘 남습니다.`,
     );
   } else if (topic === "health") {
     lines.push(
-      `체질 판정은 나를 돕는 기운 ${chart.strength?.support ?? "—"}대 나를 쓰게 하는 기운 ${chart.strength?.drain ?? "—"}의 비교입니다. 생활 페이스 참고로만 쓰세요.`,
+      `몸·리듬에서는 과하면 부담인 기운이 셀 때 수면·식사·쉬는 칸을 먼저 챙기세요. 생활 페이스 참고로만 쓰세요.`,
+    );
+  } else {
+    lines.push(
+      `도움 기운 ${favorBundlePhrase(ys.hee)}을 들이는 작은 규칙 하나와, 부담이 센 날의 ‘하지 않을 일’ 하나를 메모에 남기세요.`,
     );
   }
   // 성격 요약은 리포트당 1회만 — 이후 주제에서는 주제 고유 문장만 유지
@@ -237,8 +251,11 @@ function innateLines(item, reading) {
   } else if (character?.tip) {
     lines.push(`${item.title} 관점: ${character.tip}`);
   }
-  if (item.summary) lines.push(item.summary);
-  else if (item.preview) lines.push(item.preview);
+  // 상대 없음 안내(summary)는 주제 핵심에 1회만 — 성향 단에 반복하지 않음
+  if (!item.waitingPartner) {
+    if (item.summary) lines.push(item.summary);
+    else if (item.preview) lines.push(item.preview);
+  }
   return uniq(lines);
 }
 
@@ -252,18 +269,20 @@ function currentLines(item, reading) {
   const years = reading.tenYear?.years || [];
   years.slice(0, 2).forEach((ten) => {
     if (!ten) return;
-    const tip =
-      item.id === "wealth"
-        ? ten.wealth?.text
-        : item.id === "career" || item.id === "business"
-          ? ten.career?.text
-          : item.id === "marriage" || item.id === "compatibility"
-            ? ten.love?.text
-            : ten.headline;
+    let tip = ten.headline;
+    let scoreLabel = `종합 세운 ${ten.score ?? "—"}점`;
+    if (item.id === "wealth") {
+      tip = ten.wealth?.text || tip;
+      scoreLabel = `재물 전용 ${ten.wealth?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+    } else if (item.id === "career" || item.id === "business") {
+      tip = ten.career?.text || tip;
+      scoreLabel = `직업 전용 ${ten.career?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+    } else if (item.id === "marriage" || item.id === "compatibility") {
+      tip = ten.love?.text || tip;
+      scoreLabel = `관계 전용 ${ten.love?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+    }
     if (tip) {
-      lines.push(
-        `${ten.year}년 세운(${ten.gzKo || ten.gz || ""} · ${ten.level || ""} ${ten.score ?? ""}점): ${tip}`,
-      );
+      lines.push(`${ten.year}년(${ten.gzKo || ten.gz || ""} · ${scoreLabel}): ${tip}`);
     }
   });
   if (reading.profile?.role) {
@@ -279,19 +298,37 @@ function futureLines(item, reading) {
   (item.timing?.lines || []).forEach((l) => lines.push(l));
   (item.taegilGuide?.lines || []).forEach((l) => lines.push(l));
   (item.majors?.lines || []).forEach((l) => lines.push(l));
-  (item.months || []).slice(0, 6).forEach((m) => {
-    if (m?.body) lines.push(`${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`);
+  // 월별 리듬은 실천 단 카드로만 배치 — 향후 흐름에 중복하지 않음
+  const analysisYear =
+    Number(reading.yearFortune?.defaultYear) ||
+    Number(reading.analysisYear) ||
+    new Date().getFullYear();
+  // 기준연도 이전에 끝난 대운은 향후 흐름에 넣지 않음 — 현재·미래만
+  const decades = (reading.guide?.decades || reading.chart?.daYun?.cycles || []).filter((d) => {
+    if (!d || d.gzKo === "대운 전" || d.gzKo === "대운 시작 전" || !d.gz) return false;
+    return Number(d.endYear) >= analysisYear;
   });
-  const decades = reading.guide?.decades || reading.chart?.daYun?.cycles || [];
-  decades.slice(0, 4).forEach((d) => {
+  const current = decades.find(
+    (d) => analysisYear >= Number(d.startYear) && analysisYear <= Number(d.endYear),
+  );
+  const upcoming = decades.filter((d) => Number(d.startYear) > analysisYear).slice(0, 3);
+  const focus = [current, ...upcoming].filter(Boolean).slice(0, 4);
+  focus.forEach((d) => {
     const label = d.gzKo || d.gz || "";
     const span = d.startYear && d.endYear ? `${d.startYear}–${d.endYear}` : "";
     const text = d.text || d.level || "";
-    if (label || text) lines.push(`대운 ${label} ${span}: ${text}`.trim());
+    const tag =
+      current && d.startYear === current.startYear && d.endYear === current.endYear
+        ? "현재 대운"
+        : "앞으로의 대운";
+    if (label || text) lines.push(`${tag} ${label} ${span}: ${text}`.trim());
   });
-  (reading.tenYear?.years || []).slice(0, 3).forEach((y) => {
-    if (y?.headline) lines.push(`세운 ${y.year}: ${y.headline}`);
-  });
+  (reading.tenYear?.years || [])
+    .filter((y) => Number(y.year) >= analysisYear)
+    .slice(0, 3)
+    .forEach((y) => {
+      if (y?.headline) lines.push(`세운 ${y.year}: ${y.headline}`);
+    });
   if (!lines.length) {
     const ys = yongsin(reading.chart);
     lines.push(
@@ -307,10 +344,54 @@ function futureLines(item, reading) {
 function cautionLines(item, reading) {
   const chart = reading.chart;
   const ys = yongsin(chart);
+  const year =
+    Number(reading.yearFortune?.defaultYear) ||
+    Number(reading.analysisYear) ||
+    new Date().getFullYear();
+  const pack = reading.yearFortune?.byYear?.[year];
+  const hardMonths = (pack?.hardMonths || []).slice(0, 3);
   const lines = [
     `과하면 부담이 되기 쉬운 기운 ${favorBundlePhrase(ys.gi, item.id)}이 센 날에는 큰 결정을 하루 미루는 편이 안전합니다.`,
     `공망(${chart.xunKong || "—"})이 뜨는 구간에서는 약속·계약 문구를 한 번 더 확인하세요.`,
   ];
+  if (item.id === "newyear") {
+    lines.push(
+      `${year}년 한 해는 ‘좋은 달’에만 몰아넣기보다, 주의 달에 서명·송금·큰 약속을 하루 미루는 편이 사고를 줄입니다.`,
+    );
+    if (hardMonths.length) {
+      lines.push(
+        `주의 달 후보: ${hardMonths
+          .map((m) => `${m.month}월(${m.level || m.score || "—"})`)
+          .join("·")}. 이 달에는 신규 계약·보증보다 기존 일정·서류 점검이 우선입니다.`,
+      );
+    }
+    lines.push(
+      "세운 점수와 월운 점수가 다르게 보여도 모순이 아닙니다. 연간 온도는 큰 방향, 월별 점수는 그 안의 페이스로 읽으세요.",
+    );
+    lines.push(
+      "흥분이 큰 날과 장부·계약을 맞추는 날을 하루 이상 나누면, 한 해 총운의 흔들림이 생활에서 눈에 띄게 줄어듭니다.",
+    );
+  }
+  if (item.id === "retirement") {
+    const ten = reading.tenYear?.years || [];
+    const soft = [...ten]
+      .filter((y) => Number(y.year) >= year)
+      .sort((a, b) => (a.score ?? 99) - (b.score ?? 99))
+      .slice(0, 2);
+    lines.push(
+      "노후·10년 구간에서는 한 번의 큰 확장보다 고정비·의료·주거 리듬이 흔들릴 때 먼저 속도를 낮추세요.",
+    );
+    if (soft.length) {
+      lines.push(
+        `상대적으로 속도를 낮출 해: ${soft
+          .map((y) => `${y.year}년(${y.level || y.score || "—"})`)
+          .join("·")}. 이 해에는 신규 투자·동업보다 점검·정리 쪽이 맞습니다.`,
+      );
+    }
+    lines.push(
+      "은퇴·이직·상속·주거 이전을 같은 해에 몰아넣지 마세요. 서류·가족 합의·현금 여유를 분기별로 나누면 리스크가 분산됩니다.",
+    );
+  }
   if (item.id === "health") {
     lines.push("컨디션이 떨어지면 일정을 하나 줄이는 것이 가장 싼 개운입니다. 사주로 질병을 진단하지 않습니다.");
   }
@@ -331,7 +412,8 @@ function cautionLines(item, reading) {
   if (item.id === "marriage" || item.id === "compatibility") {
     lines.push("감정적인 장문·즉흥 약속은 하루 미루고, 양가·주거·예산 메모를 먼저 맞추세요.");
   }
-  (reading.guide?.risks || []).slice(0, 3).forEach((risk) => {
+  const riskLimit = item.id === "newyear" || item.id === "retirement" ? 1 : 2;
+  (reading.guide?.risks || []).slice(0, riskLimit).forEach((risk) => {
     if (risk?.warning) lines.push(`${risk.title || "주의"}: ${risk.warning}`);
     if (risk?.remedy) lines.push(`막는 법 · ${risk.remedy}`);
   });
@@ -343,11 +425,51 @@ function practiceLines(item, reading) {
   const life = item.lifePlain?.lines || [];
   const bridge = item.bridge?.paragraphs || [];
   // 주제 고유 실천만 — 공통 습관/색 팁은 리포트당 1회
-  const lines = [...actions, ...life.slice(-3), ...bridge.slice(0, 2)];
+  const lines = [...actions, ...life.slice(-2), ...bridge.slice(0, 1)];
   const ys = yongsin(reading.chart);
-  lines.push(
-    `이번 주 ${item.title} 점검: 할 일 하나 · 하지 않을 일 하나 · 도움 기운(${favorBundlePhrase(ys.hee, item.id)})을 들이는 작은 규칙 하나를 달력에 적으세요.`,
-  );
+  const year =
+    Number(reading.yearFortune?.defaultYear) ||
+    Number(reading.analysisYear) ||
+    new Date().getFullYear();
+  const pack = reading.yearFortune?.byYear?.[year];
+  if (item.id === "newyear") {
+    const best = (pack?.bestMonths || []).slice(0, 3);
+    if (best.length) {
+      lines.push(
+        `${year}년 우선 달: ${best
+          .map((m) => `${m.month}월`)
+          .join("·")}. 이 달에 한 해의 핵심 일정(청구·서명·면담) 중 하나만 먼저 구체 날짜로 옮기세요.`,
+      );
+    }
+    lines.push(
+      "월초에는 수입·고정 지출·약속 세 줄을 같은 메모에 적고, 월말에는 ‘미룬 일’ 하나만 다음 달로 넘기세요.",
+    );
+  }
+  if (item.id === "retirement") {
+    const ten = (reading.tenYear?.years || []).filter((y) => Number(y.year) >= year).slice(0, 3);
+    if (ten.length) {
+      lines.push(
+        `앞으로 가까운 세운: ${ten
+          .map((y) => `${y.year}년 ${y.level || ""}`.trim())
+          .join(" · ")}. 각 해마다 ‘유지할 고정비 한 줄·줄일 일정 한 줄’만 적어 두면 장기 설계가 흔들리지 않습니다.`,
+      );
+    }
+    lines.push(
+      "주거·의료·가족 돌봄 중 올해 손댈 항목을 하나만 고르고, 나머지는 내년 이후로 미루는 페이스가 노후 리듬에 맞습니다.",
+    );
+    lines.push(
+      "10년 표를 볼 때는 점수 높은 해에만 몰아 쓰지 말고, 점수 낮은 해의 ‘점검·정리’ 일정을 미리 넣어 두세요.",
+    );
+  }
+  if (!(item.id === "newyear" || item.id === "retirement")) {
+    lines.push(
+      `이번 주 ${item.title} 점검: 할 일 하나 · 하지 않을 일 하나 · 도움 기운(${favorBundlePhrase(ys.hee, item.id)})을 들이는 작은 규칙 하나를 달력에 적으세요.`,
+    );
+  } else {
+    lines.push(
+      `도움 기운(${favorBundlePhrase(ys.hee, item.id)})을 들이는 작은 규칙 하나만 이번 주 달력에 남기세요.`,
+    );
+  }
   if (!sharedPracticeTipsEmitted) {
     sharedPracticeTipsEmitted = true;
     if (reading.guide?.table?.habit) lines.push(`생활 습관 참고(공통): ${reading.guide.table.habit}`);

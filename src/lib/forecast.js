@@ -10,7 +10,7 @@ import {
   tenGod,
 } from "./ganzhi.js";
 import { monthMeta } from "./monthLabel.js";
-import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
+import { easeSentence, favorBundlePhrase } from "./plainTerms.js";
 
 const TITLES = {
   wealth: "재물운 · 투자와 사업",
@@ -200,7 +200,7 @@ function prose(category, chart, meta, label) {
 function opening(category, chart, engines, compat, profile) {
   const fav = chart.strength.favorable.join("·");
   if (category === "wealth") {
-    return `당신은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}이고, 지금은 ${strengthPhrase(chart.strength.label)}입니다. 살림에 힘이 되는 기운은 ${favorBundlePhrase(fav, "wealth")}입니다. 집에서는 밝은·정리된 쪽을 정돈할 때 돈이 덜 새기 쉽습니다. 목은 새 일과 판로를 넓히는 힘, 화는 사람과 기회를 끌어당겨 흐름을 살리는 힘, 토는 모은 돈을 든든하게 지켜 주는 그릇(땅)의 힘입니다. 한 번에 키우기보다, 그 기운이 들어오는 해에 정산과 계약을 먼저 하세요.`;
+    return `살림에 힘이 되는 기운은 ${favorBundlePhrase(fav, "wealth")}입니다. 집에서는 밝은·정리된 쪽을 정돈할 때 돈이 덜 새기 쉽습니다. 한 번에 키우기보다, 그 기운이 들어오는 해·달에 청구·정산·계약을 먼저 달력에 잡으세요. 종합 세운과 재물 전용 지수는 다를 수 있으니, 금전 결정은 재물 지수를 우선하세요.`;
   }
   if (category === "career") {
     return `사회생활의 기본 결은 ${chart.monthGod}입니다. 취업과 승진은 자리와 자격이 열리는 해를 보고, 이직은 이동이 실제로 붙는 해를 따로 보세요. 나가서 사람을 만나는 동선은 집의 열린 쪽을 밝게 두면 도움이 됩니다.`;
@@ -215,7 +215,7 @@ function opening(category, chart, engines, compat, profile) {
     const married = profile?.partnered || profile?.status === "married" || profile?.status === "remarried";
     const match = compat
       ? ` 상대와의 궁합은 내부 해석 지수 ${compat.score}점(${compat.level})입니다. ${compat.lines[0]}`
-      : " 상대의 생일을 넣으면 두 사람을 겹친 궁합이 여기에 붙습니다.";
+      : " 상대 생시가 없으면 본인 배우자·인연 성향만 풀이합니다. 두 사람을 겹친 정밀 궁합은 2인 종합·궁합 상품에서 확인할 수 있습니다.";
     const relation = married
       ? `${profile?.statusLabel || "기혼"}이라면 새 혼담보다 부부 소통과 가정 화목, 가족 행사·기념일·집안 대소사를 조율하기 좋은 때를 봅니다.`
       : base;
@@ -243,10 +243,29 @@ function traditionEvidence(id, chart, engines) {
   return `자미 전택궁 · ${zi.전택궁} / 생문 ${door.생문} · 개문 ${door.개문} · 휴문 ${door.휴문} · 사문 ${door.사문} · 직부 ${door.직부}`;
 }
 
+function particleEuro(word) {
+  const raw = String(word || "").trim();
+  // 역할 라벨 고정 교정(사업가으로 등)
+  if (raw === "사업가" || /가$/.test(raw)) {
+    const ch = [...raw].pop() || "";
+    const code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const jong = (code - 0xac00) % 28;
+      return jong === 0 || jong === 8 ? "로" : "으로";
+    }
+  }
+  const ch = [...raw].pop() || "";
+  const code = ch.charCodeAt(0);
+  if (code < 0xac00 || code > 0xd7a3) return "으로";
+  const jong = (code - 0xac00) % 28;
+  // 받침 없음·ㄹ받침 → 로, 그 외 → 으로
+  return jong === 0 || jong === 8 ? "로" : "으로";
+}
+
 function audience(id, profile) {
   if (!profile) return "";
-  if (id === "wealth") return `${profile.roleLabel}으로 보면 ${profile.wealth}`;
-  if (id === "love") return `${profile.statusLabel}으로 보면 ${profile.love}`;
+  if (id === "wealth") return `${profile.roleLabel}${particleEuro(profile.roleLabel)} 보면 ${profile.wealth}`;
+  if (id === "love") return `${profile.statusLabel}${particleEuro(profile.statusLabel)} 보면 ${profile.love}`;
   if (id === "career" || id === "study") return `${profile.roleLabel}에게 ${profile.career}`;
   if (id === "family" && (profile.partnered || profile.status === "married" || profile.status === "remarried")) {
     return `${profile.statusLabel}이라면 배우자와 자녀의 일정을 한 달력에 두세요.`;

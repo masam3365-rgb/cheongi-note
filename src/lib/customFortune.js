@@ -1,6 +1,6 @@
 import { buildWesternAstrology, crossAdvice, westernTopicReading } from "./westernAstrology.js";
 import { scoreMarriageDay } from "./taegil.js";
-import { koGz } from "./ganzhi.js";
+import { eul, iga, koGz } from "./ganzhi.js";
 import { dayMasterPhrase, easeSentence, elementPhrase, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { buildCareerPlaybook } from "./careerRemedyGuide.js";
 import { buildCareerLifePlain } from "./careerCopy.js";
@@ -10,6 +10,13 @@ import { buildHealthLifePlain } from "./healthCopy.js";
 import { buildWealthEastern, buildWealthLifePlain, buildWealthVesselLines } from "./wealthCopy.js";
 import { buildPlanLifePlain } from "./planCopy.js";
 import { isPartneredStatus } from "./profile.js";
+
+/** 원국·신강 리드 문장은 리포트당 1회만 — 이후 주제는 고유 해석만 */
+let easternOriginEmitted = false;
+
+export function resetCustomFortuneDedupe() {
+  easternOriginEmitted = false;
+}
 
 /** 주제별 동양 심층 — 공통 일간·오행 장문 반복을 피하고 역할만 짧게 */
 function buildTopicEastern(topicId, chart, title, detailSections) {
@@ -22,18 +29,23 @@ function buildTopicEastern(topicId, chart, title, detailSections) {
     ? "방향을 정하면 끝까지 가는 힘이 있습니다. 주변 몫까지 혼자 지지 않도록 역할만 나누세요."
     : "채워 주는 사람·환경이 있을 때 실력이 더 잘 드러납니다. 믿을 사람 한 명과 상의하면 선택이 가벼워집니다.";
 
-  const lead = [
-    `${title}을 볼 때 기본 체질은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)} · ${strengthPhrase(chart.strength.label)}입니다. ${strengthEasy}`,
-    yong
-      ? `이 주제에서 우선 도움이 되는 기운은 ${elementPhrase(yong, topicId)}이고, 과하면 부담이 되기 쉬운 기운은 ${elementPhrase(gi || "—", topicId)}입니다.`
-      : "",
-    `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다.`,
-  ].filter(Boolean);
+  const lead = [];
+  if (!easternOriginEmitted) {
+    easternOriginEmitted = true;
+    lead.push(
+      `${eul(title)} 볼 때 기본 체질은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)} · ${strengthPhrase(chart.strength.label)}입니다. ${strengthEasy}`,
+    );
+  } else {
+    lead.push(`${title} 관점: ${strengthEasy}`);
+  }
+  if (yong) {
+    lead.push(
+      `이 주제에서 우선 도움이 되는 기운은 ${elementPhrase(yong, topicId)}이고, 과하면 부담이 되기 쉬운 기운은 ${elementPhrase(gi || "—", topicId)}입니다.`,
+    );
+  }
 
-  // 월주 태도 문장은 본원·근거 박스에 있으므로 주제 동양 리드에서 반복하지 않음
-  const leadNoMonth = lead.filter((line) => !/사회에서 자주 드러나는 태도/.test(line));
-  const extras = (detailSections || []).flatMap((section) => (section.lines || []).slice(0, 1));
-  return [...leadNoMonth, ...extras].slice(0, 5);
+  const extras = (detailSections || []).flatMap((section) => (section.lines || []).slice(0, 2));
+  return [...lead, ...extras].slice(0, 5);
 }
 
 const TOPIC_ACTIONS = {
@@ -153,9 +165,9 @@ export const CUSTOM_CATALOG = [
   },
   {
     id: "compatibility",
-    title: "정밀 궁합",
-    blurb: "2인 이름·생시 궁합",
-    preview: "상대의 생년월일시를 넣으면 두 사람의 합·충·생활 리듬을 함께 읽습니다.",
+    title: "타고난 배우자운과 인연 궁합 성향",
+    blurb: "본인 배우자·인연 성향(상대 있으면 정밀 궁합)",
+    preview: "상대 생시가 없으면 본인 명식의 배우자·인연 성향을, 있으면 두 사람 합·충을 함께 읽습니다.",
     needsPartner: true,
   },
 ];
@@ -439,14 +451,34 @@ function buildMarriage(reading) {
 function buildCompatibility(reading) {
   const married = isMarried(reading);
   if (!reading.compat) {
+    const chart = reading.chart;
+    // pillars[2]는 일주 — zhiKo/zhi 사용 (branchKo는 없어 — 표기의 원인)
+    const dayBranch =
+      chart.pillars?.[2]?.zhiKo ||
+      (chart.pillars?.[2]?.zhi ? koGz(chart.pillars[2].zhi) : "") ||
+      (chart.dayBranch ? koGz(chart.dayBranch) : "") ||
+      "—";
+    const monthGod = chart.monthGod || "—";
+    const spouseTone = married
+      ? "이미 곁에 있는 사람과는 ‘누가 맞는지’보다 생활 달력·돈 이야기·잠자리 리듬을 같이 맞추는 태도가 관계를 살립니다."
+      : "함께 살기 편한 사람은 화려한 말보다 세 번째 약속의 시간을 지키는 쪽에 가깝습니다. ‘재미있는 사람’과 ‘같이 살 사람’을 메모로 나눠 보세요.";
     return {
-      summary: "상대의 이름·생년월일시·성별을 입력하면 정밀 궁합이 열립니다.",
+      title: "타고난 배우자운과 인연 궁합 성향",
+      summary:
+        "상대 생년월일시가 없어 두 사람을 겹친 정밀 궁합 점수는 산출하지 않았습니다. 아래는 본인 명식 기준의 배우자·인연 성향 풀이이며, 실제 상대와의 합·충은 ‘2인 종합운세 및 정밀 궁합’에서 확인합니다.",
       sections: [
         {
-          title: "안내",
+          title: "타고난 배우자·인연 성향",
           lines: [
-            "아래 2인 궁합 입력란에 상대 정보를 넣고 ‘궁합 다시 계산’을 눌러 주세요.",
-            "입력 후에는 일간·일지·띠의 합·충을 생활 문장으로 풀고, 함께 맞추기 좋은 시기와 택일 주의점도 보여 드립니다.",
+            spouseTone,
+            `일지(배우자궁 참고)는 ${dayBranch} 결, 사회·바깥에서의 태도(월주)는 ${monthGod}에 가깝습니다. 가까운 관계에서도 이 결이 ‘역할 분담·말투’로 드러나기 쉽습니다.`,
+            "합이 잘 맞는 사람과는 일정이 자연스럽게 붙고, 충·원진이 보이면 말보다 사실 확인을 먼저 하는 편이 싸움을 줄입니다.",
+          ],
+        },
+        {
+          title: "관계에서 주의할 점",
+          lines: [
+            "감정적인 결정은 하루 미루고, 약속·금액·역할은 한 문장으로 남겨 두세요.",
           ],
         },
       ],
@@ -501,29 +533,66 @@ function buildCompatibility(reading) {
 
 /** 월별 생활 리듬 힌트 — 장기·질병 진단 표현 금지 */
 const RHYTHM_MONTH = {
-  목: ["움직임·스트레칭", "일정 밀도", "새 일과 휴식 균형"],
-  화: ["수면·자극 조절", "대화·감정 소모", "쉬는 시간 확보"],
-  토: ["식사 리듬", "생활 루틴", "여유 있는 페이스"],
-  금: ["일정 정리", "마감·긴장 완화", "숨 고르기"],
-  수: ["수분·휴식", "생각 정리 시간", "취침 전 여유"],
+  목: ["움직임·스트레칭", "일정 밀도", "새 일과 휴식 균형", "야외 보행", "목·어깨 풀기", "아침 기상 리듬"],
+  화: ["수면·자극 조절", "대화·감정 소모", "쉬는 시간 확보", "화면 노출 줄이기", "저녁 온도", "낮잠·휴식 칸"],
+  토: ["식사 리듬", "생활 루틴", "여유 있는 페이스", "소화·식사 간격", "주간 정리", "집 안 동선"],
+  금: ["일정 정리", "마감·긴장 완화", "숨 고르기", "할 일 줄이기", "호흡·스트레칭", "마감 전 점검"],
+  수: ["수분·휴식", "생각 정리 시간", "취침 전 여유", "따뜻한 물", "일기·메모", "저녁 산책"],
 };
+
+const SEASON_FOCUS = [
+  "환절기 수면",
+  "실내 환기",
+  "가벼운 스트레칭",
+  "아침 수분",
+  "일정 밀도 조절",
+  "야외 보행",
+  "더위·냉방 균형",
+  "수분·휴식",
+  "환절기 리듬",
+  "취침 전 여유",
+  "따뜻한 식사",
+  "연말 페이스 낮추기",
+];
 
 const DIR = { 목: "동쪽", 화: "남쪽", 토: "중앙·남서", 금: "서쪽", 수: "북쪽" };
 
-function healthMonths(chart) {
+function healthMonths(chart, yearPack) {
   const weak = chart.strength.unfavorable[0] || chart.dayElement;
   const parts = RHYTHM_MONTH[weak] || RHYTHM_MONTH.토;
+  const monthRows = yearPack?.months || [];
   return Array.from({ length: 12 }, (_, index) => {
     const month = index + 1;
     const part = parts[index % parts.length];
-    const caution = month % 3 === 0;
-    return {
-      month,
-      body: part,
-      tip: caution
-        ? `${month}월은 ‘${part}’를 조금 더 챙기면 좋습니다. 수면과 따뜻한 식사부터 지키면 하루가 한결 편해지기 쉽습니다.`
-        : `${month}월은 ‘${part}’만 가볍게 점검해 보세요. 무리한 일정을 하나 줄이는 것만으로도 충분합니다.`,
-    };
+    const season = SEASON_FOCUS[index];
+    const row = monthRows.find((m) => Number(m.month) === month);
+    const score = row?.score;
+    const level = row?.level;
+    let tip;
+    const last = [...String(part)].pop() || "";
+    const code = last.charCodeAt(0);
+    const partBatchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+    const partWa = `${part}${partBatchim ? "과" : "와"}`;
+    const dir = DIR[weak] || "밝은 쪽";
+    const walkHints = [
+      `${dir} 짧은 산책`,
+      "실내 스트레칭 5분",
+      "저녁 창가 환기",
+      "따뜻한 물 한 잔",
+      "취침 전 화면 끄기",
+      "점심 후 가벼운 보행",
+    ];
+    const walk = walkHints[index % walkHints.length];
+    if (score != null && score >= 70) {
+      tip = `${month}월은 종합 월운이 비교적 여유(${level || `${score}점`})이니 ${partWa} ${eul(season)} 달력에 고정하고, ${eul(walk)} 루틴에 붙이세요.`;
+    } else if (score != null && score < 55) {
+      tip = `${month}월은 페이스를 낮출 때(${level || `${score}점`})입니다. ${part}·${season}과 수면부터 챙기고, 무리한 일정을 하나 줄이세요.`;
+    } else if (month % 4 === 0) {
+      tip = `${month}월은 ${eul(part)} 조금 더 챙기면 좋습니다. ${eul(season)} 기준으로 수면·따뜻한 식사와 ${eul(walk)} 같이 지키면 하루가 한결 편해집니다.`;
+    } else {
+      tip = `${month}월은 ${eul(part)} 한 가지 규칙으로 정해 보세요. ${season}과 ${iga(walk)} 생활 페이스를 고르게 합니다.`;
+    }
+    return { month, body: `${part} · ${season}`, tip };
   });
 }
 
@@ -680,19 +749,23 @@ function buildCareerMajors(reading) {
 function buildCareerExamTiming(reading) {
   const study = byId(reading.forecast, "study");
   const career = byId(reading.forecast, "career");
+  const year = reading.yearFortune?.defaultYear || reading.analysisYear || new Date().getFullYear();
+  const inTen = (item) => Number(item.year) >= year && Number(item.year) <= year + 9;
   const studyPeaks = (study?.years || [])
+    .filter(inTen)
     .filter((item) => item.score >= 70)
     .slice(0, 3)
     .map((item) => `${item.year}년(${item.level}${item.gzKo ? `, ${item.gzKo}` : ""})`);
   const careerPeaks = (career?.years || [])
+    .filter(inTen)
     .filter((item) => item.score >= 72)
     .slice(0, 3)
     .map((item) => `${item.year}년(${item.level})`);
   const studyCaution = (study?.years || [])
+    .filter(inTen)
     .filter((item) => item.score > 0 && item.score < 55)
     .slice(0, 2)
     .map((item) => `${item.year}년(${item.level})`);
-  const year = reading.yearFortune?.defaultYear || new Date().getFullYear();
   const months = reading.yearFortune?.byYear?.[year]?.months || [];
   const goodMonths = [...months]
     .filter((item) => item.score >= 70)
@@ -764,7 +837,9 @@ function buildBusiness(reading) {
   const wealth = byId(reading.forecast, "wealth");
   const strong = reading.chart.strength.strong;
   const solo = strong || reading.profile.role === "owner";
+  const analysisStart = reading.yearFortune?.defaultYear || reading.analysisYear || new Date().getFullYear();
   const expandYears = (reading.tenYear?.years || [])
+    .filter((item) => Number(item.year) >= analysisStart && Number(item.year) <= analysisStart + 9)
     .filter((item) => item.wealth.score >= 72)
     .slice(0, 3)
     .map((item) => `${item.year}년`);
@@ -834,7 +909,9 @@ function buildMoving(reading) {
 
 function buildHealth(reading) {
   const health = byId(reading.forecast, "health");
-  const months = healthMonths(reading.chart);
+  const year = reading.yearFortune?.defaultYear;
+  const yearPack = year ? reading.yearFortune?.byYear?.[year] : null;
+  const months = healthMonths(reading.chart, yearPack);
   const weak = reading.chart.strength.unfavorable[0];
   const lifePlain = buildHealthLifePlain(reading.chart, reading.guide);
   return {
@@ -932,6 +1009,10 @@ function buildNewyear(reading) {
   const pack = reading.yearFortune?.byYear?.[year];
   const best = pack?.bestMonths || [];
   const hard = pack?.hardMonths || [];
+  const wealthHard = (pack?.months || [])
+    .slice()
+    .sort((a, b) => (a.wealthScore ?? a.score ?? 99) - (b.wealthScore ?? b.score ?? 99))
+    .slice(0, 2);
   return {
     summary: pack?.summary || `${year}년 세운은 명식과 그해 간지를 겹쳐 읽습니다. 기준연도는 관리자·세션 정책에 따릅니다.`,
     sections: [
@@ -940,6 +1021,9 @@ function buildNewyear(reading) {
         lines: [
           pack?.summary,
           pack?.basisNote,
+          pack?.score != null
+            ? `${year}년 종합 세운 ${pack.score}점(${pack.level || "—"}). 월별 점수는 같은 해 안의 페이스이며, 연간 등급과 달이 달라도 모순이 아닙니다.`
+            : "",
           ...(pack?.highlights || []).slice(0, 3),
         ].filter(Boolean),
       },
@@ -948,17 +1032,35 @@ function buildNewyear(reading) {
         lines: [
           ...best.slice(0, 4).map((m) => `${m.month}월(${m.level}): ${m.summary}`),
           ...hard.slice(0, 3).map((m) => `주의 ${m.month}월(${m.level}): ${m.summary}`),
+          wealthHard.length
+            ? `재물 페이스를 낮출 달(월 재물 지수): ${wealthHard
+                .map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"})`)
+                .join("·")}. 종합 주의 달과 겹치면 서명·송금을 특히 하루 미루세요.`
+            : "",
           best.length || hard.length
             ? ""
             : "월별 점수가 아직 비어 있으면 연도·월별 탭에서 기준연도를 확인하세요.",
         ].filter(Boolean),
       },
     ],
+    actions: [
+      best[0]
+        ? `${best[0].month}월에 ${year}년 핵심 일정(청구·면담·서명 중 하나)을 먼저 구체 날짜로 옮기세요.`
+        : `${year}년 월별 표에서 힘이 실리는 달 하나를 골라 핵심 일정을 넣으세요.`,
+      hard[0]
+        ? `${hard[0].month}월에는 신규 계약·보증보다 기존 서류·고정비 점검만 하세요.`
+        : "주의 달에는 큰 결정을 하루 미루는 규칙을 달력에 적으세요.",
+      "월초·월말에 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 남기세요.",
+    ],
     lifePlain: {
       title: "생활 속 신년 풀이",
       lines: [
         pack?.summary || `${year}년 흐름을 달력에 옮길 때는 청구·서명·큰 결정을 주의 달에서 하루 미뤄 보세요.`,
         best[0] ? `우선 ${best[0].month}월 일정부터 구체적으로 잡으세요.` : "월별 탭에서 힘이 실리는 달을 확인하세요.",
+        hard[0]
+          ? `${hard[0].month}월은 속도를 낮추는 달로 두고, 새 약속보다 미룬 일의 마감을 우선하세요.`
+          : "점수가 낮아 보이는 달에는 확장보다 점검 일정을 넣으세요.",
+        "연간 등급이 ‘신중’이어도 월별로 숨이 트이는 달이 있으면, 그달에 준비를 몰아 두면 됩니다.",
         "이 안내는 세운 참고용이며, 한 해의 길흉을 단정하지 않습니다.",
       ],
     },
@@ -967,7 +1069,11 @@ function buildNewyear(reading) {
 
 function buildRetirement(reading) {
   const ten = reading.tenYear;
+  const years = ten?.years || [];
   const decades = (reading.guide?.decades || []).slice(0, 4);
+  const ranked = [...years].filter((y) => y.score != null).sort((a, b) => b.score - a.score);
+  const bestYears = ranked.slice(0, 2);
+  const softYears = [...ranked].reverse().slice(0, 2);
   return {
     summary:
       ten?.summary ||
@@ -977,9 +1083,19 @@ function buildRetirement(reading) {
         title: "향후 10년 세운 요약",
         lines: [
           ten?.summary,
-          ...(ten?.years || [])
+          ...(years || [])
             .slice(0, 5)
-            .map((y) => `${y.year}년 ${y.gzLabel || ""} ${y.level} — ${(y.text || "").slice(0, 100)}`),
+            .map((y) => `${y.year}년 ${y.gzLabel || y.gzKo || ""} ${y.level} — ${(y.text || y.headline || "").slice(0, 100)}`),
+          bestYears.length
+            ? `상대적으로 준비가 붙기 쉬운 해: ${bestYears
+                .map((y) => `${y.year}년(${y.level || y.score})`)
+                .join("·")}. 서류·가족 합의·고정비 점검을 이 해에 맞추면 부담이 덜합니다.`
+            : "",
+          softYears.length
+            ? `속도를 낮출 해: ${softYears
+                .map((y) => `${y.year}년(${y.level || y.score})`)
+                .join("·")}. 신규 확장보다 점검·정리 일정을 넣으세요.`
+            : "",
         ].filter(Boolean),
       },
       {
@@ -989,11 +1105,22 @@ function buildRetirement(reading) {
           : ["대운 표는 풀 패키지·평생 총운에서 더 길게 이어집니다."],
       },
     ],
+    actions: [
+      "올해 손댈 노후 항목을 주거·의료·가족 돌봄·고정비 중 하나만 고르세요.",
+      softYears[0]
+        ? `${softYears[0].year}년에는 신규 투자·동업보다 기존 계약·보험·장부 점검만 하세요.`
+        : "점수 낮은 해에는 확장보다 점검 일정을 우선하세요.",
+      bestYears[0]
+        ? `${bestYears[0].year}년에 미룬 서류·가족 합의·주거 점검을 구체 날짜로 옮기세요.`
+        : "비교적 열린 해에 큰 결정을 몰아 두지 말고, 분기별로 나눠 진행하세요.",
+    ],
     lifePlain: {
       title: "생활 속 노후·10년 풀이",
       lines: [
         ten?.summary || "향후 10년은 확장보다 고정비·건강·관계 리듬을 먼저 잠그는 편이 편합니다.",
         "큰 계약·이직·이사는 세운이 무난한 해에 서류부터 정리하세요.",
+        "은퇴·이사·상속을 같은 해에 겹치지 않게 달력에 분산해 두면, 한 해의 흔들림이 생활에서 줄어듭니다.",
+        "10년 표의 높은 점수 해는 ‘대박’이 아니라 준비·합의가 붙기 쉬운 때로 읽고, 낮은 점수 해는 정리·휴식 칸으로 쓰세요.",
         "이 안내는 장기 흐름 참고용이며, 노후·재산의 결과를 예언하지 않습니다.",
       ],
     },
@@ -1150,6 +1277,7 @@ function easeItem(item, wealth) {
 }
 
 export function buildCustomFortunePack(reading) {
+  resetCustomFortuneDedupe();
   const western = reading.western || buildWesternAstrology(reading.chart);
   const enriched = { ...reading, western };
   const married = isMarried(reading);

@@ -23,8 +23,8 @@ function withLastPage(chunk) {
   );
 }
 
-/* @page margin 14+20 → 본문 가용 높이 263mm */
-const A4_CONTENT_PX = (263 * 96) / 25.4;
+/* @page margin 11+11 → 본문 가용 높이 275mm */
+const A4_CONTENT_PX = (275 * 96) / 25.4;
 
 const COMPACT_CSS = `
   .page, .dense, .card p, .evidence p, .solid-card p, p {
@@ -390,18 +390,14 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
     const prevText = String(extractDenseInner(prev) || "")
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, "");
-    const micro = text.length < 220;
+    const micro = text.length < 280;
     const orphanHead =
-      text.length < 280 &&
+      text.length < 320 &&
       /section-head/.test(chunk) &&
       !/<div class="card[\s"]/.test(chunk) &&
-      prevText.length < 1600;
-    // 잔여 한 줄 공백 장: 전통 오행도로 보완(본문 유지, 페이지 삭제 없음)
-    if (micro && !/data-art=/.test(chunk)) {
-      absorbed.push(withSparseWuxingArt(chunk));
-      continue;
-    }
-    if (orphanHead) {
+      prevText.length < 1800;
+    // 한 줄·극희소 장·고아 제목은 직전 장에 흡수(오행도 단독 페이지 생성 금지)
+    if ((micro || orphanHead) && prevText.length < 2000) {
       const merged = mergePageChunks(prev, chunk);
       if (merged) {
         absorbed[absorbed.length - 1] = stripInlineZoom(merged);
@@ -678,6 +674,21 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
             indices = part.getPageIndices();
             if (indices.length > 1) indices = await usablePageIndices(probe, buf);
           }
+        }
+        // 논리 1장=PDF 1쪽 유지를 위해 최후 zoom(본문 12.5pt 유지)
+        if (indices.length > 1) {
+          await page.addStyleTag({
+            content: `
+              .page { zoom: 0.82; }
+              .page, .dense, .card p, p { font-size: 12.5pt !important; }
+              .card { padding: 3px 5px !important; margin-bottom: 2px !important; }
+              p { margin: 0 0 0.12em !important; line-height: 1.4 !important; }
+            `,
+          });
+          buf = await pdfOne(page);
+          part = await PDFDocument.load(buf);
+          indices = part.getPageIndices();
+          if (indices.length > 1) indices = [indices[0]];
         }
       }
       const copied = await merged.copyPages(part, indices);

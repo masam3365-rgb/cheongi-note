@@ -128,14 +128,9 @@ export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
     }
   } else if (topic === "compatibility") {
     if (!hasCompat) {
+      // 상대 없음 안내는 summary에 1회만 — 여기선 생활 실천만
       lines.push(
-        "정밀 궁합은 상대 생년월일시가 있을 때 열립니다. 지금은 상대를 입력하지 않은 상태이므로, 두 사람의 관계를 사실처럼 단정하지 않습니다.",
-      );
-      lines.push(
-        "참고: 상대 정보를 넣은 뒤에는 합·충을 ‘잘잘못’이 아니라 ‘맞춰야 할 생활 리듬’으로 읽어 보시면 됩니다.",
-      );
-      lines.push(
-        "대화 방법: 상대를 입력하기 전이라도, 나와 가까운 사람에게는 ‘시간·연락·돈 씀씀이’ 중 하나만 먼저 맞춰 보면 도움이 됩니다.",
+        "대화 방법: 나와 가까운 사람에게는 ‘시간·연락·돈 씀씀이’ 중 하나만 먼저 맞춰 보면 도움이 됩니다.",
       );
     } else if (married) {
       lines.push(

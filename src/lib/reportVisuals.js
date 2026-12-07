@@ -243,7 +243,7 @@ export function svgMonthThemeBars(months = [], scoreKey = "score", caption = "�
       <line x1="${pad.l}" y1="${h - pad.b}" x2="${w - pad.r}" y2="${h - pad.b}" stroke="#d0c0a4"/>
       ${bars}
     </svg>
-    <p class="visual-caption">${esc(caption)} · 계산된 월별 지수</p>
+    <p class="visual-caption">${esc(caption)} · 계산된 월별 참고 지수(사건 확률·의학적 위험도가 아님)</p>
   </div>`;
 }
 

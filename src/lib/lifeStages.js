@@ -3,6 +3,8 @@
  * 대운 시작 나이·간지·순행/역행 계산은 chart 엔진 값을 그대로 씁니다.
  */
 
+import { STEM_ELEMENT, BRANCH_ELEMENT, branchRelation, tenGod, koGz } from "./ganzhi.js";
+
 /** @typedef {{ id: string, title: string, shortTitle: string, from: number, to: number, hint: string }} LifeStage */
 
 /** @type {LifeStage[]} */
@@ -75,23 +77,111 @@ export function lifeStagesOverlappingCycle(cycle) {
   return LIFE_STAGES.filter((s) => end >= s.from && start <= s.to);
 }
 
-export function decadeAdviceForCycle(cycle) {
+export function stageRangeLabel(stage) {
+  if (!stage) return "";
+  if (stage.to === 120) return `${stage.title}(${stage.from}세 이후)`;
+  return `${stage.title}(${stage.from}~${stage.to}세)`;
+}
+
+const TG_DAYUN = {
+  비견: "나와 비슷한 결의 사람·역할이 옆에 붙기 쉬운 10년입니다.",
+  겁재: "속도·비교가 커지기 쉽습니다. 내 일정만 지키는 편이 안전합니다.",
+  식신: "만들어 보이는 일·결과물이 주제가 되기 쉽습니다.",
+  상관: "아이디어와 말이 많아지기 쉽습니다. 짧은 기록이 흐름을 정리합니다.",
+  편재: "바깥 기회·이동이 보이기 쉽습니다. 조건부터 적어 보세요.",
+  정재: "생활비·실무·정산이 주제가 되기 쉽습니다.",
+  편관: "책임·압박이 느껴질 수 있습니다. 권한과 기한을 먼저 확인하세요.",
+  정관: "원칙·자리·절차가 주제가 되기 쉽습니다.",
+  편인: "혼자 파는 공부·특수 주제가 붙기 쉽습니다.",
+  정인: "배움·문서·도움이 주제가 되기 쉽습니다.",
+};
+
+/**
+ * 대운 상세 — 간지·십성·오행·원국 관계 + 연령대별 풀이 (엔진 점수는 변경하지 않음)
+ */
+export function decadeAdviceForCycle(cycle, chart = null) {
   if (isPreDaYunCycle(cycle)) {
     return "대운이 본격적으로 시작되기 전입니다. 집안의 온도와 생활 리듬·학습 습관이 이 시기의 바탕이 됩니다. 무리한 독립과 큰돈 결정보다 체력과 기초를 남기세요.";
   }
   const stages = lifeStagesOverlappingCycle(cycle);
-  if (!stages.length) {
-    return "이 10년 대운은 간지·합충으로 온도가 갈립니다. 밀 일과 지킬 일을 나누어 보세요.";
-  }
-  const names = stages.map((s) => `${s.title}(${s.from}~${s.to === 120 ? "이후" : `${s.to}`}세)`).join("·");
-  const primary = stages[Math.floor((stages.length - 1) / 2)] || stages[0];
-  const tip =
-    primary.id === "early"
-      ? "공부·첫 직장·인간관계의 뼈대를 만듭니다. 기록과 멘토가 자산입니다."
-      : primary.id === "mid"
+  const names = stages.map(stageRangeLabel).join("·");
+  const primary = stages[Math.floor((stages.length - 1) / 2)] || stages[0] || null;
+  const midAge = (Number(cycle.startAge) + Number(cycle.endAge)) / 2;
+  const childish = Number.isFinite(midAge) ? midAge < 18 : Number(cycle.endAge) < 18;
+  const teenOrStudy = Number.isFinite(midAge) ? midAge < 26 : primary?.id === "early";
+
+  const ageTip = childish
+    ? "이 나이대에는 사업·직업·투자 조언보다 학습 습관·체력·가정 안 리듬이 먼저입니다. 비교·과한 스케줄은 내려놓으세요."
+    : teenOrStudy
+      ? "공부·첫 자리·인간관계의 뼈대를 만듭니다. 기록과 멘토가 자산이며, 큰 빚·보증은 이 구간에 남기지 마세요."
+      : primary?.id === "mid"
         ? "책임·수입·가정의 균형이 핵심입니다. 큰 계약은 서류와 수면을 같이 보세요."
-        : "정리·전수·건강이 우선입니다. 벌리기보다 지키는 선택이 이득입니다.";
-  return `이 10년 대운은 생애 단계 ${names}와 겹칩니다. ${tip}`;
+        : primary?.id === "late"
+          ? "정리·전수·건강이 우선입니다. 벌리기보다 지키는 선택이 이득입니다."
+          : "밀 일과 지킬 일을 나누어 보세요.";
+
+  const stageBit = names ? `생애 단계 ${names}과 겹칩니다. ` : "";
+  const bits = [`이 10년 대운(${displayDaYunLabel(cycle)})은 ${stageBit}${ageTip}`];
+
+  if (chart) {
+    const raw = String(cycle.gz || "");
+    const gan = raw[0];
+    const zhi = raw[1];
+    if (gan && chart.dayStem) {
+      const tg = tenGod(chart.dayStem, gan);
+      const el = STEM_ELEMENT[gan];
+      const zEl = BRANCH_ELEMENT[zhi];
+      const rel = branchRelation(chart.dayBranch, zhi);
+      const fav = chart.strength?.favorable || [];
+      const help = el && fav.includes(el);
+      if (tg && TG_DAYUN[tg]) bits.push(`천간 역할(${tg}): ${TG_DAYUN[tg]}`);
+      if (el) {
+        bits.push(
+          help
+            ? `대운 천간 오행 ${el}은 도움 기운 쪽에 가깝습니다.`
+            : `대운 천간 오행 ${el}은 과하면 부담이 되기 쉬운 쪽과 겹칠 수 있어 속도 조절이 답입니다.`,
+        );
+      }
+      if (zEl) bits.push(`대운 지지 오행은 ${zEl} 결입니다.`);
+      if (rel === "충") bits.push("일지와 충이라 일정·몸이 먼저 신호를 주기 쉽습니다. 큰일은 하루 여유를 두세요.");
+      else if (rel === "합") bits.push("일지와 합이라 사람·약속이 자연스럽게 붙기 쉬운 편입니다.");
+      else if (rel === "원진") bits.push("일지와 원진이라 감정은 남는데 말이 어긋나기 쉽습니다. 중요한 이야기는 짧게 맞추세요.");
+      bits.push(`간지 표기 ${koGz(raw) || displayDaYunLabel(cycle)} · 세는나이 ${cycle.startAge}~${cycle.endAge}세.`);
+    }
+  }
+
+  return bits.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** 대운 상세 카드용 문장 배열 */
+export function decadeDetailLines(cycle, chart) {
+  const midAge = (Number(cycle?.startAge) + Number(cycle?.endAge)) / 2;
+  const childish = Number.isFinite(midAge) ? midAge < 18 : Number(cycle?.endAge) < 18;
+  const lines = [decadeAdviceForCycle(cycle, chart)];
+  if (cycle?.text) lines.push(`엔진 요약: ${cycle.text}`);
+  if (cycle?.level) {
+    lines.push(
+      `이 구간 온도(${cycle.level})는 절대 길흉이 아니라, ${cycle.startYear}~${cycle.endYear}년 안에서 ‘밀기·기다리기’ 비중을 나누는 참고입니다.`,
+    );
+  }
+  if (childish) {
+    lines.push(
+      "실천: 숙제·수면·식사 시간만 규칙으로 두세요. 비교·과한 스케줄보다 ‘잠·밥·짧은 운동’이 이 대운의 개운에 가깝습니다.",
+    );
+  } else if (Number.isFinite(midAge) && midAge < 30) {
+    lines.push(
+      "실천: 자격·포트폴리오·첫 직장 중 하나만 끝까지 가져가고, 큰 빚·보증·즉흥 동업은 남기지 마세요.",
+    );
+  } else if (Number.isFinite(midAge) && midAge <= 60) {
+    lines.push(
+      `실천: 직업·재물·관계 중 우선순위 하나를 세운 점수와 같은 메모에 두고, ${cycle.startYear}~${cycle.endYear}년에는 ‘여는 일·닫을 일’을 해마다 하나씩만 고르세요.`,
+    );
+  } else {
+    lines.push(
+      "실천: 건강 검진·서류 정리·전수할 일 중 하나를 달력에 옮기세요. 벌리기보다 지키는 선택·분기별 합의가 이득입니다.",
+    );
+  }
+  return lines.filter(Boolean);
 }
 
 /**
@@ -189,10 +279,10 @@ export function phasesOfCycles(cycles, profile = {}) {
       ...phase,
       cycles: rows,
       summary: rows.length
-        ? `${phase.title}(${phase.from}~${phase.to === 120 ? "이후" : phase.to}세)에 겹치는 대운: ${rows
+        ? `${stageRangeLabel(phase)}에 겹치는 대운: ${rows
             .map((c) => `${displayDaYunLabel(c)} ${c.startYear}~${c.endYear}`)
             .join(", ")}. ${phase.hint}`
-        : `${phase.title}(${phase.from}~${phase.to === 120 ? "이후" : phase.to}세)에 해당하는 대운 구간이 짧거나 없습니다. ${phase.hint}`,
+        : `${stageRangeLabel(phase)}에 해당하는 대운 구간이 짧거나 없습니다. ${phase.hint}`,
       roleNote:
         phase.id === "early" && profile.role === "seeker"
           ? " 이 구간의 성패는 자격과 첫 자리입니다."

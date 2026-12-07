@@ -236,7 +236,7 @@ export function buildNameology(surname, given, surnameHanja, givenHanja) {
         ? `${hanja.missing.join(" ")}는 한자 획 보정이 어려워 같은 자리 한글 자획을 섞어 계산했습니다.`
         : "";
   const summary =
-    `${main === hanja ? "한자 획수" : "한글 자획"}로 본 형격은 ${lead.number}수(${lead.luck}, ${lead.meaning})이고 정격은 ${total.number}수(${total.luck}, ${total.meaning})입니다. 음양은 ${poles} 순서${elements ? `, 오행은 ${elements}` : ""}입니다. ${fallback}`.trim();
+    `${main === hanja ? "한자 획수로" : "한글 자획으로"} 본 형격은 ${lead.number}수(${lead.luck}, ${lead.meaning})이고 정격은 ${total.number}수(${total.luck}, ${total.meaning})입니다. 음양은 ${poles} 순서${elements ? `, 오행은 ${elements}` : ""}입니다. ${fallback}`.trim();
   return {
     id: "name",
     name: "성명학",

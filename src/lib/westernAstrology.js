@@ -382,11 +382,12 @@ export function westernTopicReading(astro, topicId, profile) {
 
 
   // 출생지·시각 한계 고지는 본원 서양 accuracyNotes에만 두고, 주제마다 반복하지 않음
+  // 주제 장에는 렌즈 1줄 + 주제 고유 1~2줄만 (행성 나열 반복 방지)
   return {
     lens: focus.lensEasy,
     planet,
     house,
-    paragraphs: [...base, ...(byTopic[topicId] || byTopic.career)],
+    paragraphs: [...base.slice(0, 1), ...(byTopic[topicId] || byTopic.career).slice(0, 2)],
   };
 }
 

@@ -163,7 +163,7 @@ const TEN_GOD_TOPIC_SHORT = {
     편재: "외부 미팅·영업이 열리는 힘",
     정재: "실무 정산·성과를 쌓는 감각",
     편관: "급한 보직·압박 업무를 뚫는 힘",
-    정관: "지원·승진·공식 루트의 힘",
+    정관: "지원·승진·정해진 절차의 힘",
     편인: "특수 분야·혼자 파는 기술",
     정인: "공부·자격·멘토가 자리를 여는 힘",
   },
@@ -331,7 +331,7 @@ export const DISHI_GLOSS = {
   },
   관대: {
     hanja: "冠帶",
-    meaning: "관을 쓰고 띠를  Mand",
+    meaning: "관을 쓰고 띠를 두름",
     short: "단장·준비·격식의 호흡",
     detail: "차려입고 무대에 설 준비를 하는 단계입니다.",
     strength: "준비와 예의",
@@ -475,9 +475,13 @@ export function easyTerm(easy, term) {
 
 /** 리포트 1회 생성 단위 — 오행 첫 등장 설명용 */
 let firstWuxingSeen = new Set();
+let dayMasterSaid = false;
+let strengthSaid = false;
 
 export function resetPlainTermsState() {
   firstWuxingSeen = new Set();
+  dayMasterSaid = false;
+  strengthSaid = false;
 }
 
 /** 목·화·토·금·수 첫 등장 시 쉬운 비유를 덧붙임 */
@@ -489,17 +493,29 @@ const WUXING_FIRST_HINT = {
   수: "물처럼 흐르고 스며드는 기운",
 };
 
-/** 신강/신약 → 일상어 우선 */
+/** 신강/신약 → 일상어 우선 (리포트에서 첫 언급만 긴 설명) */
 export function strengthPhrase(label) {
   const raw = String(label || "");
-  if (raw.includes("신강")) return easyTerm(STRENGTH_EASY.신강, "신강");
-  if (raw.includes("신약")) return easyTerm(STRENGTH_EASY.신약, "신약");
+  if (raw.includes("신강")) {
+    if (strengthSaid) return "신강";
+    strengthSaid = true;
+    return easyTerm(STRENGTH_EASY.신강, "신강");
+  }
+  if (raw.includes("신약")) {
+    if (strengthSaid) return "신약";
+    strengthSaid = true;
+    return easyTerm(STRENGTH_EASY.신약, "신약");
+  }
   return raw || "—";
 }
 
-/** 일간 갑목/무토 등 → 본성 일상어 우선 */
+/** 일간 갑목/무토 등 → 본성 일상어 우선 (리포트에서 첫 언급만 긴 설명) */
 export function dayMasterPhrase(ko, el) {
   const key = `${ko || ""}${el || ""}`;
+  if (dayMasterSaid) {
+    return key ? `일간 ${key}` : "나의 중심 기운";
+  }
+  dayMasterSaid = true;
   const nature = DAY_MASTER_NATURE[key];
   if (nature) return easyTerm(nature, `일간 ${key}`);
   if (key) return easyTerm("나의 중심 기운", `일간 ${key}`);
@@ -593,6 +609,19 @@ function insideParens(source, offset) {
   return (before.match(/\(/g) || []).length > (before.match(/\)/g) || []).length;
 }
 
+/** 지장간 천간(丙→병)과 12운성(病→병) 등 동형이의 — 지장간 문맥에서는 운성 치환 금지 */
+const AMBIGUOUS_DISHI = new Set(["병", "사", "묘"]);
+
+function nearHideStemContext(source, offset) {
+  const before = source.slice(Math.max(0, offset - 28), offset);
+  const after = source.slice(offset, offset + 10);
+  // 지장간 목록·천간 한자(丙 등) 표기는 12운성 치환 금지
+  if (/지장간|숨은\s*천간|천간/.test(before)) return true;
+  if (/^\s*\([甲乙丙丁戊己庚辛壬癸]\)/.test(after)) return true;
+  if (/[甲乙丙丁戊己庚辛壬癸]/.test(after.slice(0, 6))) return true;
+  return false;
+}
+
 function replaceTermEasyFirst(out, term, gloss) {
   if (!term || !gloss) return out;
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -603,8 +632,58 @@ function replaceTermEasyFirst(out, term, gloss) {
       : new RegExp(`(?<![\\uac00-\\ud7a3(])${escaped}(?![\\uac00-\\ud7a3(])`, "g");
   return out.replace(re, (match, offset, source) => {
     if (insideParens(source, offset)) return match;
+    if (AMBIGUOUS_DISHI.has(term) && nearHideStemContext(source, offset)) return match;
     return easyTerm(gloss, term);
   });
+}
+
+/** 흔한 조사·오타·영문 혼입·기계적 표현만 교정 (전문 용어 뜻은 유지) */
+export function polishReportKorean(text) {
+  if (!text || typeof text !== "string") return text;
+  return String(text)
+    .replace(/사업가으로/g, "사업가로")
+    .replace(/한글 자획로/g, "한글 자획으로")
+    .replace(/자획로(?=[가-힣\s.,])/g, "자획으로")
+    .replace(/관을 쓰고 띠를 Mand/gi, "관을 쓰고 띠를 두름")
+    .replace(/띠를\s*Mand/gi, "띠를 두름")
+    .replace(/으로 나눠 답합니다/g, "로 나눠 답합니다")
+    .replace(/이어서\s*\d+/g, "이어서")
+    .replace(/계산된 값만/g, "계산된 참고 지표만")
+    .replace(/신년운세을/g, "신년운세를")
+    .replace(/([가-힣]*운세)을(?=[가-힣\s.,·])/g, "$1를")
+    .replace(/개수\s*0로/g, "개수 0으로")
+    .replace(/개수\s*([036])로(?=\s*동일)/g, "개수 $1으로")
+    .replace(/말전\s*해이\s/g, "말전 해가 ")
+    .replace(/말전\s*([가-힣]+)이\s+이어/g, (_, w) => {
+      const last = w[w.length - 1];
+      const code = last?.charCodeAt(0) ?? 0;
+      const hasBatchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+      return `말전 ${w}${hasBatchim ? "이" : "가"} 이어`;
+    })
+    .replace(/말년\(61~이후세\)/g, "말년(61세 이후)")
+    .replace(/초년\(1~30세\)와/g, "초년(1~30세)과")
+    .replace(/중년\(31~60세\)와/g, "중년(31~60세)과")
+    .replace(/말년\(61세 이후\)와/g, "말년(61세 이후)과")
+    .replace(/생애 단계 ([^\s]+)와 겹칩니다/g, "생애 단계 $1과 겹칩니다")
+    .replace(/평생 총운\s*[·・]\s*평생 총운/g, "평생 총운과 인생의 흐름")
+    .replace(
+      /([갑을병정무기경신임계][자축인묘진사오미신유술해])는(?=[가-힣\s.,·])/g,
+      (_, gz) => {
+        const last = gz[gz.length - 1];
+        const code = last.charCodeAt(0);
+        const hasBatchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+        return `${gz}${hasBatchim ? "은" : "는"}`;
+      },
+    )
+    .replace(/이\s+보고서(?:는|를|가)/g, (m) => m.replace("이 보고서", "이 리포트"))
+    .replace(/ mechan적인|기계적인 나열/g, "기계적인 나열")
+    .replace(/되어\s+집니다/g, "됩니다")
+    .replace(/되어집니다/g, "됩니다")
+    .replace(/할수\s*있/g, "할 수 있")
+    .replace(/할수있/g, "할 수 있")
+    .replace(/않됩니다/g, "않습니다")
+    .replace(/되겠습니다/g, "됩니다")
+    .replace(/\s{2,}/g, " ");
 }
 
 /**
@@ -614,7 +693,7 @@ function replaceTermEasyFirst(out, term, gloss) {
 export function annotateMyungri(text, { topic = "default", wealth = false } = {}) {
   if (!text || typeof text !== "string") return text;
   const topicKey = wealth ? "wealth" : topic;
-  let out = String(text);
+  let out = polishReportKorean(text);
 
   // 일간 갑목/무토 — 한 덩어리로 먼저
   out = out.replace(/(?<![\uac00-\ud7a3(])일간\s*([갑을병정무기경신임계][목화토금수])(?!\()/g, (_, key) =>
