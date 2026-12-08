@@ -28,6 +28,8 @@ export function buildFormFromInput(input) {
   if (!Number.isFinite(month) || month < 1 || month > 12) throw new Error("출생 월이 올바르지 않습니다.");
   if (!Number.isFinite(day) || day < 1 || day > 31) throw new Error("출생 일이 올바르지 않습니다.");
 
+  const birthPlaceId = String(input.birthPlaceId || "").trim();
+
   return {
     surname,
     given,
@@ -45,6 +47,7 @@ export function buildFormFromInput(input) {
     status: normalizeStatus(input.status),
     role: normalizeRole(input.role),
     concern: sanitizeConcern(input.concern),
+    birthPlaceId,
   };
 }
 

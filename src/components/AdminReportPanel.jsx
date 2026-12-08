@@ -14,6 +14,7 @@ import {
   defaultAnalysisYear,
   listAnalysisYears,
 } from "../lib/analysisYear.js";
+import { BIRTH_PLACES } from "../lib/birthPlaces.js";
 import { CUSTOM_CATALOG } from "../lib/customFortune.js";
 
 async function api(path, options = {}) {
@@ -541,6 +542,21 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                   <option value="student">학생</option>
                   <option value="seeker">취업준비생</option>
                   <option value="retiree">은퇴자</option>
+                </select>
+              </label>
+              <label className="text-xs text-mist sm:col-span-2">
+                출생지역 (서양 점성술·상승궁)
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                  value={draft.birthPlaceId || ""}
+                  onChange={(e) => patchDraft({ birthPlaceId: e.target.value })}
+                >
+                  <option value="">미선택(서울 기본)</option>
+                  {BIRTH_PLACES.map((place) => (
+                    <option key={place.id} value={place.id}>
+                      {place.name}
+                    </option>
+                  ))}
                 </select>
               </label>
               </div>

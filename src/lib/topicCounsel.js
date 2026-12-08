@@ -267,19 +267,31 @@ function currentLines(item, reading) {
   const life = item.lifePlain?.lines || [];
   const lines = [...sectionLines.slice(0, 8), ...life.slice(0, 5)];
   const years = reading.tenYear?.years || [];
+  const analysisYear =
+    Number(reading.yearFortune?.defaultYear) ||
+    Number(reading.analysisYear) ||
+    new Date().getFullYear();
+  const yearPack = reading.yearFortune?.byYear?.[analysisYear];
   years.slice(0, 2).forEach((ten) => {
     if (!ten) return;
     let tip = ten.headline;
-    let scoreLabel = `종합 세운 ${ten.score ?? "—"}점`;
+    // 기준연도 종합 점수는 yearFortune와 동일 지표를 우선(과거 50↔47 이중 표기 방지)
+    const overallScore =
+      Number(ten.year) === Number(analysisYear) && yearPack?.score != null ? yearPack.score : ten.score;
+    const overallLevel =
+      Number(ten.year) === Number(analysisYear) && yearPack?.level ? yearPack.level : ten.level;
+    let scoreLabel = `종합 세운 ${overallScore ?? "—"}점${overallLevel ? `(${overallLevel})` : ""}`;
     if (item.id === "wealth") {
       tip = ten.wealth?.text || tip;
-      scoreLabel = `재물 전용 ${ten.wealth?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+      scoreLabel = `재물 전용 ${ten.wealth?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
     } else if (item.id === "career" || item.id === "business") {
       tip = ten.career?.text || tip;
-      scoreLabel = `직업 전용 ${ten.career?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+      scoreLabel = `직업 전용 ${ten.career?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
     } else if (item.id === "marriage" || item.id === "compatibility") {
       tip = ten.love?.text || tip;
-      scoreLabel = `관계 전용 ${ten.love?.score ?? "—"}점(종합 ${ten.score ?? "—"})`;
+      scoreLabel = `관계 전용 ${ten.love?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
+    } else if (item.id === "newyear" && Number(ten.year) === Number(analysisYear) && yearPack?.summary) {
+      tip = yearPack.summary;
     }
     if (tip) {
       lines.push(`${ten.year}년(${ten.gzKo || ten.gz || ""} · ${scoreLabel}): ${tip}`);

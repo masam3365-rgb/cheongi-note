@@ -11,6 +11,7 @@ import {
 } from "./ganzhi.js";
 import { easeSentence } from "./plainTerms.js";
 import { buildYearLifeFlow } from "./flowCopy.js";
+import { analyzeGanzhiPair } from "./yearFortune.js";
 
 const WEALTH_W = { 정재: 12, 편재: 10, 식신: 8, 정관: 4, 정인: 2, 상관: 3, 편관: -3, 편인: 0, 비견: -4, 겁재: -12 };
 const CAREER_W = { 정관: 12, 편관: 8, 정인: 7, 편인: 5, 식신: 6, 상관: 4, 정재: 3, 편재: 2, 비견: -2, 겁재: -6 };
@@ -80,16 +81,10 @@ function scoreAxis(chart, gan, zhi, weights) {
   return clamp(Math.round(score), 14, 96);
 }
 
+/** 종합 세운 = yearFortune와 동일 공식(분석 기준연도 점수가 갈라지지 않게) */
 function overallMeta(chart, gan, zhi) {
-  const tg = tenGod(chart.dayStem, gan);
-  let score = Math.round(
-    (scoreAxis(chart, gan, zhi, WEALTH_W) + scoreAxis(chart, gan, zhi, CAREER_W) + scoreAxis(chart, gan, zhi, LOVE_W)) / 3,
-  );
-  const relDay = branchRelation(chart.dayBranch, zhi);
-  if (relDay === "충") score -= 3;
-  if (relDay === "합") score += 2;
-  score = clamp(score, 14, 96);
-  return { tg, score, level: levelFromScore(score), relDay };
+  const meta = analyzeGanzhiPair(chart, gan, zhi);
+  return { tg: meta.tg, score: meta.score, level: meta.level, relDay: meta.relDay };
 }
 
 function starsFromScore(score) {

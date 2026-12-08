@@ -111,7 +111,11 @@ function scoreAxis(chart, gan, zhi, weights) {
   return clamp(Math.round(score), 14, 96);
 }
 
-function analyzePair(chart, gan, zhi, hideRaw = []) {
+/**
+ * 세운·월운 공통 종합 점수(임의 점수 금지).
+ * yearFortune·tenYearFortune가 같은 공식을 쓰도록 export.
+ */
+export function analyzeGanzhiPair(chart, gan, zhi, hideRaw = []) {
   const tg = tenGod(chart.dayStem, gan);
   const relDay = branchRelation(chart.dayBranch, zhi);
   const stemRel = stemRelation(chart.dayStem, gan);
@@ -143,6 +147,10 @@ function analyzePair(chart, gan, zhi, hideRaw = []) {
     career: scoreAxis(chart, gan, zhi, CAREER_W),
     relation: scoreAxis(chart, gan, zhi, REL_W),
   };
+}
+
+function analyzePair(chart, gan, zhi, hideRaw = []) {
+  return analyzeGanzhiPair(chart, gan, zhi, hideRaw);
 }
 
 function lastDay(year, month) {
@@ -215,6 +223,30 @@ function summaryLine(year, month, meta, diShi) {
   return `${month}월은 속도를 낮출 달입니다. ${pace}에 가깝습니다. 큰 약속은 미루고 몸과 서류를 먼저 보세요.`;
 }
 
+/** 건강·생활 관리 — 진단·예언이 아니라 페이스 참고 */
+function healthLine(meta, diShi) {
+  if (diShi === "병" || diShi === "쇠" || diShi === "사") {
+    return "몸과 일정이 무거워지기 쉬운 달입니다. 수면·식사 리듬을 먼저 챙기고, 진료·검사는 의료진 일정에 따르세요.";
+  }
+  if (meta.relDay === "충") {
+    return "일정 충돌이 나기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.";
+  }
+  if (meta.score >= 70) {
+    return "활동량은 늘려도 되지만, 쉬는 날을 먼저 달력에 표시해 두면 실수가 줄어듭니다.";
+  }
+  return "무리한 일정 추가보다 기존 리듬을 지키는 달이 안전합니다. 증상·질환은 운세가 아니라 의료 상담으로 확인하세요.";
+}
+
+function practiceLine(month, meta, bestHint) {
+  if (meta.score >= 70) {
+    return `${month}월에는 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
+  }
+  if (meta.score >= 55) {
+    return `${month}월에는 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 적고, 큰 확장은 다음 달로 미루세요.`;
+  }
+  return `${month}월에는 신규 계약·보증보다 기존 일정·고정비·수면 점검만 하세요. 큰 결정은 하루 이상 미루는 편이 안전합니다.`;
+}
+
 function buildMonthCard(chart, year, month, qimen) {
   const pillar = monthPillar(year, month);
   const meta = analyzePair(chart, pillar.gan, pillar.zhi, pillar.hideRaw);
@@ -231,6 +263,7 @@ function buildMonthCard(chart, year, month, qimen) {
     meta.relDay && meta.relDay !== "무" ? `일지 관계 ${meta.relDay}` : "",
   ].filter(Boolean);
 
+  const health = easeSentence(healthLine(meta, pillar.diShi));
   return {
     ...label,
     score: meta.score,
@@ -242,6 +275,8 @@ function buildMonthCard(chart, year, month, qimen) {
     wealth: easeSentence(WEALTH_LINE[meta.tg] || "돈은 크게 벌기보다 새는 구멍을 막는 달이 맞습니다.", { wealth: true }),
     career: easeSentence(CAREER_LINE[meta.tg] || "일은 새 판보다 맡은 일을 끝까지 마무리하세요."),
     relation: easeSentence(REL_LINE[meta.tg] || "관계는 긴 설명보다 짧은 확인이 도움이 됩니다."),
+    health,
+    practice: easeSentence(practiceLine(month, meta, specialHints[0] || "")),
     wealthScore: meta.wealth,
     careerScore: meta.career,
     relationScore: meta.relation,

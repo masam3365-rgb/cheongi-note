@@ -1007,12 +1007,29 @@ function buildLifetime(reading) {
 function buildNewyear(reading) {
   const year = reading.yearFortune?.defaultYear || new Date().getFullYear();
   const pack = reading.yearFortune?.byYear?.[year];
+  const months = pack?.months || [];
   const best = pack?.bestMonths || [];
   const hard = pack?.hardMonths || [];
-  const wealthHard = (pack?.months || [])
-    .slice()
+  // 좋은 달·주의 달은 월별 종합 점수 순위와 동일 소스
+  const rankedBest = [...months].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 3);
+  const rankedHard = [...months].sort((a, b) => (a.score ?? 99) - (b.score ?? 99)).slice(0, 3);
+  const showBest = best.length ? best : rankedBest.map((m) => ({ month: m.month, level: m.level, summary: m.summary }));
+  const showHard = hard.length ? hard : rankedHard.map((m) => ({ month: m.month, level: m.level, summary: m.summary }));
+  const wealthHard = [...months]
     .sort((a, b) => (a.wealthScore ?? a.score ?? 99) - (b.wealthScore ?? b.score ?? 99))
     .slice(0, 2);
+  // 10년 세운 동일 연도 종합 점수 — 불일치 방지용 교차 확인
+  const tenSame = (reading.tenYear?.years || []).find((y) => Number(y.year) === Number(year));
+  const yearScoreLine =
+    pack?.score != null
+      ? `${year}년 종합 세운 ${pack.score}점(${pack.level || "—"})${
+          tenSame?.score != null && Number(tenSame.score) !== Number(pack.score)
+            ? ""
+            : tenSame?.score != null
+              ? " · 10년 세운 표와 동일 지표"
+              : ""
+        }. 월별 점수는 같은 해 안의 페이스이며, 연간 온도와 달이 달라도 모순이 아닙니다.`
+      : "";
   return {
     summary: pack?.summary || `${year}년 세운은 명식과 그해 간지를 겹쳐 읽습니다. 기준연도는 관리자·세션 정책에 따릅니다.`,
     sections: [
@@ -1021,34 +1038,40 @@ function buildNewyear(reading) {
         lines: [
           pack?.summary,
           pack?.basisNote,
-          pack?.score != null
-            ? `${year}년 종합 세운 ${pack.score}점(${pack.level || "—"}). 월별 점수는 같은 해 안의 페이스이며, 연간 등급과 달이 달라도 모순이 아닙니다.`
-            : "",
-          ...(pack?.highlights || []).slice(0, 3),
+          yearScoreLine,
+          ...(pack?.focus || []).slice(0, 3),
         ].filter(Boolean),
       },
       {
         title: "힘이 실리는 달 · 주의 달",
         lines: [
-          ...best.slice(0, 4).map((m) => `${m.month}월(${m.level}): ${m.summary}`),
-          ...hard.slice(0, 3).map((m) => `주의 ${m.month}월(${m.level}): ${m.summary}`),
+          ...showBest.slice(0, 4).map((m) => {
+            const full = months.find((row) => Number(row.month) === Number(m.month));
+            const score = full?.score ?? m.score;
+            return `${m.month}월(${m.level}${score != null ? ` · ${score}점` : ""}): ${m.summary}`;
+          }),
+          ...showHard.slice(0, 3).map((m) => {
+            const full = months.find((row) => Number(row.month) === Number(m.month));
+            const score = full?.score ?? m.score;
+            return `주의 ${m.month}월(${m.level}${score != null ? ` · ${score}점` : ""}): ${m.summary}`;
+          }),
           wealthHard.length
             ? `재물 페이스를 낮출 달(월 재물 지수): ${wealthHard
                 .map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"})`)
                 .join("·")}. 종합 주의 달과 겹치면 서명·송금을 특히 하루 미루세요.`
             : "",
-          best.length || hard.length
-            ? ""
+          showBest.length || showHard.length
+            ? "위 달 배치는 아래 월별 종합 점수 순위와 같습니다."
             : "월별 점수가 아직 비어 있으면 연도·월별 탭에서 기준연도를 확인하세요.",
         ].filter(Boolean),
       },
     ],
     actions: [
-      best[0]
-        ? `${best[0].month}월에 ${year}년 핵심 일정(청구·면담·서명 중 하나)을 먼저 구체 날짜로 옮기세요.`
+      showBest[0]
+        ? `${showBest[0].month}월에 ${year}년 핵심 일정(청구·면담·서명 중 하나)을 먼저 구체 날짜로 옮기세요.`
         : `${year}년 월별 표에서 힘이 실리는 달 하나를 골라 핵심 일정을 넣으세요.`,
-      hard[0]
-        ? `${hard[0].month}월에는 신규 계약·보증보다 기존 서류·고정비 점검만 하세요.`
+      showHard[0]
+        ? `${showHard[0].month}월에는 신규 계약·보증보다 기존 서류·고정비 점검만 하세요.`
         : "주의 달에는 큰 결정을 하루 미루는 규칙을 달력에 적으세요.",
       "월초·월말에 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 남기세요.",
     ],
@@ -1056,14 +1079,20 @@ function buildNewyear(reading) {
       title: "생활 속 신년 풀이",
       lines: [
         pack?.summary || `${year}년 흐름을 달력에 옮길 때는 청구·서명·큰 결정을 주의 달에서 하루 미뤄 보세요.`,
-        best[0] ? `우선 ${best[0].month}월 일정부터 구체적으로 잡으세요.` : "월별 탭에서 힘이 실리는 달을 확인하세요.",
-        hard[0]
-          ? `${hard[0].month}월은 속도를 낮추는 달로 두고, 새 약속보다 미룬 일의 마감을 우선하세요.`
+        showBest[0] ? `우선 ${showBest[0].month}월 일정부터 구체적으로 잡으세요.` : "월별 장에서 힘이 실리는 달을 확인하세요.",
+        showHard[0]
+          ? `${showHard[0].month}월은 속도를 낮추는 달로 두고, 새 약속보다 미룬 일의 마감을 우선하세요.`
           : "점수가 낮아 보이는 달에는 확장보다 점검 일정을 넣으세요.",
         "연간 등급이 ‘신중’이어도 월별로 숨이 트이는 달이 있으면, 그달에 준비를 몰아 두면 됩니다.",
-        "이 안내는 세운 참고용이며, 한 해의 길흉을 단정하지 않습니다.",
+        "이 안내는 세운·월운 참고용이며, 건강·재물·사건의 확정 예언이 아닙니다.",
       ],
     },
+    // 주제 장 보조 — 본 월별 상세는 productReportHtml 월운 장에서 제공
+    months: months.map((m) => ({
+      month: m.month,
+      body: `종합 ${m.score ?? "—"}점(${m.level || ""}) · ${m.summary || ""}`,
+      tip: m.practice || m.remedy || "",
+    })),
   };
 }
 

@@ -2484,22 +2484,30 @@ function buildMonthDetailPages(reading) {
     // 개인별 월운 문장은 자르지 않음 — 문단만 묶어 세로 여백을 줄임
     const watch = (m.watchDates || []).join(" · ") || "주의일을 달력에 표시하세요.";
     const check = (m.checkDates || []).join(" · ");
+    const jieqi = m.jieqiLabel || m.jieqi || "";
     const hints = uniqueParagraphs([...(m.specialHints || []), m.traditionNote].filter(Boolean));
+    const yongHint = `원국 도움 기운 ${favorBundlePhrase(ys.hee, "timing")} · 과하면 부담 ${favorBundlePhrase(ys.gi, "timing")}`;
     return card(
-      `${m.month}월 · ${m.gzKo || m.gz || ""} · 종합 ${m.score ?? "—"}점(${m.level || ""})`,
+      `${m.month}월 · ${m.gzKo || m.gz || ""}${jieqi ? ` · ${jieqi}` : ""} · 종합 ${m.score ?? "—"}점(${m.level || ""})`,
       [
         showGuide ? pt(timingGuide) : "",
-        pt(m.summary || `${m.month}월 월운.`),
+        pt(`종합운: ${m.summary || `${m.month}월 월운.`}`),
         pt(
-          `호흡 ${m.diShi || "—"}(${m.diShiEasy || ""}) · 재물 전용 ${m.wealthScore ?? "—"} · 직장 전용 ${m.careerScore ?? "—"} · 대인 전용 ${m.relationScore ?? "—"}`,
+          `월간지·호흡: ${m.gzKo || m.gz || "—"} · ${m.diShi || "—"}(${m.diShiEasy || ""})${jieqi ? ` · 절기 ${jieqi}` : ""} · ${yongHint}`,
         ),
-        pt(`재물: ${m.wealth || "—"} / 직장: ${m.career || "—"} / 대인: ${m.relation || "—"}`),
-        pt(`주의: ${watch}${check ? ` · 점검: ${check}` : ""}`),
+        pt(
+          `점수(엔진 계산): 종합 ${m.score ?? "—"} · 재물 ${m.wealthScore ?? "—"} · 직업·사업 ${m.careerScore ?? "—"} · 애정·대인 ${m.relationScore ?? "—"}`,
+        ),
+        pt(`재물운: ${m.wealth || "—"}`),
+        pt(`직업·사업운: ${m.career || "—"}`),
+        pt(`애정·대인관계운: ${m.relation || "—"}`),
+        pt(`건강·생활 관리: ${m.health || "수면·식사·쉬는 칸을 먼저 챙기세요. 진료는 의료진 일정에 따르세요."}`),
+        pt(`주의사항: ${watch}${check ? ` · 점검: ${check}` : ""}`),
         m.remedy
-          ? pt(`개운: ${m.remedy}`)
-          : pt(`개운: 부담 기운(${favorBundlePhrase(ys.gi, "timing")})이 센 주에는 일정을 하나 줄이세요.`),
+          ? pt(`생활 참고: ${m.remedy}`)
+          : pt(`생활 참고: 부담 기운(${favorBundlePhrase(ys.gi, "timing")})이 센 주에는 일정을 하나 줄이세요.`),
         hints.length ? pt(hints.join(" ")) : "",
-        pt(`${m.month}월 실천: 할 일 하나 · 하지 않을 일 하나를 달력에 적으세요.`),
+        pt(`실천 조언: ${m.practice || `${m.month}월에는 할 일 하나·하지 않을 일 하나를 달력에 적으세요.`}`),
       ]
         .filter(Boolean)
         .join(""),
@@ -2705,13 +2713,17 @@ function appendBodies(pages, bodies, startNo, { chapterFirst = false, chapterEac
   return { pages: out, nextNo: n };
 }
 
-/** 단품 — 표지·한눈·주제 심층(약 8~10p) */
+/** 단품 — 표지·한눈·주제 심층(약 8~10p). 신년은 월별 상세·그래프·맞춤질문 포함 */
 export function generateSingleProductHtml(reading, topicId, options = {}) {
   const pack = fortunePack(reading);
-  const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
+  const western = pack.western || reading.western || buildWesternAstrology(reading.chart, {
+    birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
+  });
   const item = pack.items.find((row) => row.id === topicId) || pack.items[0];
   const planLabel = coverPlanLabel("single", item.title);
   const analysisYear = resolveReportAnalysisYear(reading, options);
+  const isNewyear = item?.id === "newyear" || topicId === "newyear";
+  const hasConcern = isNewyear && hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
   pages.push(traditionalCover(reading, planLabel, options));
@@ -2720,9 +2732,49 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   pages.push(overviewPage(reading, ++n));
   // 단품은 용어 안내 1장만 — 불필요한 쪽수 증가 완화
   pages.push(glossaryGuidePages(reading, ++n)[0]);
+  if (isNewyear) {
+    pages.push(tocPage(++n, analysisYear, { hasConcern }));
+  }
   const topic = appendBodies(pages, buildTopicPages(item, reading, western, "심층"), n);
   pages.push(...topic.pages);
   n = topic.nextNo;
+
+  // 심층 신년: 기준연도 1~12월 표·그래프·월별 상세(풀패키지와 동일 엔진 데이터)
+  if (isNewyear) {
+    {
+      const monthTablePages = monthTablePage(reading, ++n);
+      const list = Array.isArray(monthTablePages) ? monthTablePages : [monthTablePages];
+      if (list[0]) list[0] = markFirstToc(list[0], "월운", `${analysisYear}년 월별 흐름`);
+      pages.push(...list);
+      n += list.length - 1;
+    }
+    const months = appendBodies(pages, buildMonthDetailPages(reading), n, {
+      chapterEach: true,
+      keepApart: false,
+    });
+    if (months.pages[0]) {
+      months.pages[0] = markFirstToc(months.pages[0], "월운", `${analysisYear}년 월별 상세`);
+    }
+    pages.push(...months.pages);
+    n = months.nextNo;
+
+    if (hasConcern) {
+      const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+        chapterEach: true,
+        keepApart: true,
+      });
+      if (concernPages.pages[0]) {
+        concernPages.pages[0] = markFirstToc(
+          concernPages.pages[0],
+          "맞춤",
+          "가장 궁금한 한 가지",
+        );
+      }
+      pages.push(...concernPages.pages);
+      n = concernPages.nextNo;
+    }
+  }
+
   pages.push(closingPage(reading, ++n));
   const bank = createVisualBank(reading);
   const balanced = balanceWrappedPages(pages, bank);
@@ -2736,7 +2788,12 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
 export function generateTripleProductHtml(reading, selectedIds = [], options = {}) {
   const ids = selectedIds.length ? selectedIds.slice(0, 3) : ["wealth", "career", "marriage"];
   const pack = fortunePack(reading);
-  const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
+  const western =
+    pack.western ||
+    reading.western ||
+    buildWesternAstrology(reading.chart, {
+      birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
+    });
   const titles = ids.map((id) => pack.items.find((row) => row.id === id)?.title).filter(Boolean);
   const planLabel = coverPlanLabel("triple", titles.join(" · ") || "선택 구성");
   const analysisYear = resolveReportAnalysisYear(reading, options);
@@ -2773,7 +2830,12 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
  */
 export function generateFullProductHtml(reading, options = {}) {
   const pack = fortunePack(reading);
-  const western = pack.western || reading.western || buildWesternAstrology(reading.chart);
+  const western =
+    pack.western ||
+    reading.western ||
+    buildWesternAstrology(reading.chart, {
+      birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
+    });
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const hasConcern = hasConcernDeepSection(reading);
   const pages = [];

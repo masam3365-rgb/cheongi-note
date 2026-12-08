@@ -42,6 +42,7 @@ export function emptyAdminDraft() {
     status: "single",
     role: "employee",
     concern: "",
+    birthPlaceId: "",
   };
 }
 
@@ -85,6 +86,7 @@ export function adminFormFromReading(reading) {
     calendar: "solar",
     status: normalizeStatus(reading.profile.status),
     role: normalizeRole(reading.profile.role),
+    birthPlaceId: String(reading.birthPlaceId || ""),
   };
 }
 
@@ -109,6 +111,7 @@ export function resolveAdminForm(lastForm, reading) {
       status: normalizeStatus(lastForm.status),
       role: normalizeRole(lastForm.role),
       yaja: Boolean(lastForm.yaja),
+      birthPlaceId: String(lastForm.birthPlaceId || ""),
     };
   }
   return adminFormFromReading(reading);
@@ -155,6 +158,7 @@ function draftToPersonPayload(draft) {
     calendar: draft.calendar === "lunar" ? "lunar" : "solar",
     status: normalizeStatus(draft.status),
     role: normalizeRole(draft.role),
+    birthPlaceId: String(draft.birthPlaceId || "").trim(),
   };
 }
 
