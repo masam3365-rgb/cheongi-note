@@ -268,6 +268,7 @@ export function createReading(raw, options = {}) {
   packed.customFortune = buildCustomFortunePack(packed);
   packed.report = buildReport(packed);
   const concern = sanitizeConcern(raw.concern);
+  packed.concern = concern;
   packed.concernAdvice = concern ? buildConcernAdvice(packed, concern, packed.customFortune) : null;
   return packed;
 }

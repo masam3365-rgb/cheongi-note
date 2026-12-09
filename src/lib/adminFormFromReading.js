@@ -40,7 +40,7 @@ export function emptyAdminDraft() {
     gender: "",
     calendar: "solar",
     status: "single",
-    role: "employee",
+    role: "",
     concern: "",
     birthPlaceId: "",
   };

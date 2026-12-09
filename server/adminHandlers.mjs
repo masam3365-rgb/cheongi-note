@@ -141,6 +141,7 @@ export async function handleAdminReport(req, res) {
       calendar: body.calendar,
       status: body.status,
       role: body.role,
+      birthPlaceId: body.birthPlaceId,
       concern: body.concern,
       product: body.product || "full",
       topicId: body.topicId,

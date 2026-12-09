@@ -263,15 +263,49 @@ function innateLines(item, reading) {
   } else if (character?.tip) {
     lines.push(`${item.title} 관점: ${character.tip}`);
   }
-  // 상대 없음 안내(summary)는 주제 핵심에 1회만 — 성향 단에 반복하지 않음
-  if (!item.waitingPartner) {
+  // 상대 없음 안내(summary)는 주제 핵심에 1회만 — 신년 총운 전문은 성향 단에 반복하지 않음
+  if (!item.waitingPartner && item.id !== "newyear") {
     if (item.summary) lines.push(item.summary);
     else if (item.preview) lines.push(item.preview);
   }
   return uniq(lines);
 }
 
+function rolePhrase(profile) {
+  const role = profile?.role;
+  if (role === "owner") return "사업·자영업";
+  if (role === "seeker") return "구직·취업 준비";
+  if (role === "student") return "학업";
+  if (role === "retiree") return "은퇴 후 생활";
+  if (role === "employee") return "직장";
+  return "일상";
+}
+
 function currentLines(item, reading) {
+  const analysisYear =
+    Number(reading.yearFortune?.defaultYear) ||
+    Number(reading.analysisYear) ||
+    new Date().getFullYear();
+  const yearPack = reading.yearFortune?.byYear?.[analysisYear];
+
+  // 신년: 총운 전문 반복 금지 — 점수·좋은달·역할만 짧게
+  if (item.id === "newyear") {
+    const lines = [];
+    if (yearPack?.score != null) {
+      const best = (yearPack.bestMonths || []).slice(0, 3).map((m) => `${m.month}월`).join("·");
+      const hard = (yearPack.hardMonths || []).slice(0, 3).map((m) => `${m.month}월`).join("·");
+      lines.push(
+        `${analysisYear}년 종합 세운 ${yearPack.score}점(${yearPack.level || "—"}). ${rolePhrase(reading.profile)} 기준으로 보면, 힘이 실리는 달 ${best || "—"} · 속도를 낮출 달 ${hard || "—"}을 달력에 먼저 표시하세요.`,
+      );
+    }
+    (yearPack?.focus || []).slice(0, 2).forEach((f) => lines.push(f));
+    const nextYear = (reading.tenYear?.years || []).find((y) => Number(y.year) === analysisYear + 1);
+    if (nextYear?.headline) {
+      lines.push(`${nextYear.year}년 예고: ${String(nextYear.headline).replace(/세는나이 \d+세,\s*/, "")}`);
+    }
+    return uniq(lines);
+  }
+
   const sectionLines = (item.sections || []).flatMap((s) => {
     const title = s.title ? `[${s.title}] ` : "";
     return (s.lines || []).map((line) => `${title}${line}`);
@@ -279,15 +313,9 @@ function currentLines(item, reading) {
   const life = item.lifePlain?.lines || [];
   const lines = [...sectionLines.slice(0, 8), ...life.slice(0, 5)];
   const years = reading.tenYear?.years || [];
-  const analysisYear =
-    Number(reading.yearFortune?.defaultYear) ||
-    Number(reading.analysisYear) ||
-    new Date().getFullYear();
-  const yearPack = reading.yearFortune?.byYear?.[analysisYear];
   years.slice(0, 2).forEach((ten) => {
     if (!ten) return;
     let tip = ten.headline;
-    // 기준연도 종합 점수는 yearFortune와 동일 지표를 우선(과거 50↔47 이중 표기 방지)
     const overallScore =
       Number(ten.year) === Number(analysisYear) && yearPack?.score != null ? yearPack.score : ten.score;
     const overallLevel =
@@ -302,16 +330,14 @@ function currentLines(item, reading) {
     } else if (item.id === "marriage" || item.id === "compatibility") {
       tip = ten.love?.text || tip;
       scoreLabel = `관계 전용 ${ten.love?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
-    } else if (item.id === "newyear" && Number(ten.year) === Number(analysisYear) && yearPack?.summary) {
-      tip = yearPack.summary;
     }
     if (tip) {
       lines.push(`${ten.year}년(${ten.gzKo || ten.gz || ""} · ${scoreLabel}): ${tip}`);
     }
   });
-  if (reading.profile?.role) {
+  if (reading.profile?.role && reading.profile.role !== "general") {
     lines.push(
-      `현재 역할 설정은 ${reading.profile.role === "owner" ? "사업가" : reading.profile.role === "seeker" ? "취업준비" : "직장인"} 기준으로 읽어, 실행 단위를 그에 맞게 잡습니다.`,
+      `현재 역할 설정은 ${rolePhrase(reading.profile)} 기준으로 읽어, 실행 단위를 그에 맞게 잡습니다.`,
     );
   }
   return uniq(lines);
@@ -335,17 +361,25 @@ function futureLines(item, reading) {
   const current = decades.find(
     (d) => analysisYear >= Number(d.startYear) && analysisYear <= Number(d.endYear),
   );
-  const upcoming = decades.filter((d) => Number(d.startYear) > analysisYear).slice(0, 3);
-  const focus = [current, ...upcoming].filter(Boolean).slice(0, 4);
+  const upcoming = decades.filter((d) => Number(d.startYear) > analysisYear).slice(0, 2);
+  const focus = [current, ...upcoming].filter(Boolean).slice(0, item.id === "newyear" ? 2 : 4);
+  const seenDaYun = new Set();
   focus.forEach((d) => {
     const label = d.gzKo || d.gz || "";
     const span = d.startYear && d.endYear ? `${d.startYear}–${d.endYear}` : "";
-    const text = d.text || d.level || "";
+    let text = String(d.text || d.level || "").trim();
+    // 대운 문장 앞부분 반복(“힘을 써도 되는 10년입니다” 등) 축약
+    const key = text.slice(0, 24);
+    if (seenDaYun.has(key)) {
+      text = text.length > 48 ? `${text.slice(48).trim()}` : "";
+    } else {
+      seenDaYun.add(key);
+    }
     const tag =
       current && d.startYear === current.startYear && d.endYear === current.endYear
         ? "현재 대운"
         : "앞으로의 대운";
-    if (label || text) lines.push(`${tag} ${label} ${span}: ${text}`.trim());
+    if (label || text) lines.push(`${tag} ${label} ${span}${text ? `: ${text}` : ""}`.trim());
   });
   (reading.tenYear?.years || [])
     .filter((y) => Number(y.year) >= analysisYear)

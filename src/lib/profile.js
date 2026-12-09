@@ -4,6 +4,13 @@
  */
 
 export const ROLES = {
+  general: {
+    label: "일반",
+    wealth: "수입·지출·고정비를 한 장에 모아 보는 리듬이 중심입니다. 큰돈은 하루 자고 결정하세요.",
+    career: "일의 형태보다 하루 일정·역할·마감의 균형이 본체입니다. 이번 주 할 일 하나만 분명히 하세요.",
+    chance: "미뤄 둔 일정·서류 중 하나를 구체 날짜로 옮기면 흐름이 정리됩니다.",
+    caution: "급한 약속과 큰 결정을 같은 날에 몰아넣지 마세요.",
+  },
   employee: {
     label: "직장인",
     wealth: "월급, 성과급, 승진에 묶인 돈이 중심입니다. 부업은 회사 규정을 확인한 뒤에만 여세요.",
@@ -52,6 +59,7 @@ export const STATUS_OPTIONS = [
 ];
 
 export const ROLE_OPTIONS = [
+  ["", "미입력(일반 생활)"],
   ["employee", "직장인"],
   ["owner", "사업가"],
   ["student", "학생"],
@@ -131,7 +139,11 @@ export function normalizeRole(raw) {
   const s = String(raw ?? "")
     .trim()
     .toLowerCase();
+  // 미입력·공란은 직장인으로 단정하지 않음
+  if (!s) return "general";
   const map = {
+    general: "general",
+    일반: "general",
     employee: "employee",
     직장인: "employee",
     owner: "owner",
@@ -146,7 +158,7 @@ export function normalizeRole(raw) {
   };
   if (map[s]) return map[s];
   if (ROLES[raw]) return raw;
-  return "employee";
+  return "general";
 }
 
 /** 부부·가정 중심 해석 (기혼·재혼) */

@@ -143,7 +143,8 @@ function roleLabel(reading) {
   if (role === "seeker") return "구직·취업 준비";
   if (role === "retiree") return "은퇴 후 생활";
   if (role === "student") return "학업";
-  return "직장·일";
+  if (role === "employee") return "직장·일";
+  return "일상·생활";
 }
 
 function isCautiousLevel(level) {
@@ -243,7 +244,9 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
         ? "지금은 구직·서류·면접 페이스를 달력에 맞추는 해가 실속을 남깁니다."
         : role === "owner"
           ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
-          : "직장인이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다.";
+          : role === "employee"
+            ? "직장 생활이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다."
+            : "올해 손댈 일·미룰 일을 하나씩만 정해 달력에 옮기는 편이 흔들림을 줄입니다.";
     const cautious = score != null && score < 62;
     return [
       cautious

@@ -404,6 +404,7 @@ p {
 }
 .page {
   width: 100%;
+  max-width: 210mm;
   /* 화면 미리보기: A4 본문 높이로 바닥글을 항상 같은 하단에 */
   min-height: 262mm;
   padding: 0;
@@ -412,9 +413,14 @@ p {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  overflow: hidden;
   /* 화면 구분만 — 인쇄 강제 break는 @media print의 .page+.page before만 사용(이중 break→빈 쪽) */
   page-break-after: auto;
   break-after: auto;
+}
+.page .dense {
+  max-width: 100%;
+  overflow-x: hidden;
 }
 .sheet-root > .page:last-child,
 .page.last-page {
@@ -764,17 +770,22 @@ h3 {
 .data-table th { background: #f0e6d4; color: #5c1a1a; font-weight: 700; }
 .data-table td.left { text-align: left; }
 .data-table tr:nth-child(even) td { background: #fcf8f0; }
+.data-table.month-flow {
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+}
 .data-table.month-flow th, .data-table.month-flow td {
-  padding: 6px 7px; font-size: 12pt; line-height: 1.5; vertical-align: top;
+  padding: 4px 5px; font-size: 10.5pt; line-height: 1.4; vertical-align: top;
 }
 .data-table.month-flow td.left {
-  text-align: left; word-break: keep-all; overflow-wrap: break-word; hyphens: auto;
+  text-align: left; word-break: keep-all; overflow-wrap: anywhere; hyphens: auto;
 }
-.data-table.month-flow .col-month { width: 7%; }
-.data-table.month-flow .col-gz { width: 14%; }
-.data-table.month-flow .col-score { width: 12%; }
-.data-table.month-flow .col-key { width: 32%; }
-.data-table.month-flow .col-watch { width: 35%; }
+.data-table.month-flow .col-month { width: 8%; }
+.data-table.month-flow .col-gz { width: 16%; }
+.data-table.month-flow .col-score { width: 14%; }
+.data-table.month-flow .col-key { width: 30%; }
+.data-table.month-flow .col-watch { width: 32%; }
 .score-good { color: #1b5e20; font-weight: 700; }
 .score-mid { color: #7a4f01; font-weight: 700; }
 .score-bad { color: #8b0000; font-weight: 700; }
@@ -924,8 +935,8 @@ td, th {
   p { orphans: 2; widows: 2; }
   /* 논리 .page 단위로 쪽 나눔 — after+before 이중 강제 시 빈 쪽이 생기므로 before만 사용 */
   .page {
-    width: auto !important;
-    max-width: none !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
     box-shadow: none !important;
     margin: 0 !important;
     page-break-after: auto !important;
@@ -971,7 +982,18 @@ td, th {
   .page .dense {
     flex: 1 1 auto !important;
     min-height: 0 !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: hidden !important;
     padding-bottom: 0 !important;
+  }
+  .page .dense table,
+  .page .dense .card,
+  .page .dense .table-block,
+  .page .dense .chart-wrap,
+  .page .dense .month-pack {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
   .page .footer {
     display: block !important;
@@ -2533,38 +2555,41 @@ function buildMonthDetailPages(reading, opts = {}) {
     const check = (m.checkDates || []).join(" · ");
     const jieqi = m.jieqiLabel || m.jieqi || "";
     const hints = uniqueParagraphs([...(m.specialHints || []), m.traditionNote].filter(Boolean));
-    const yongHint = `원국 도움 기운 ${favorBundlePhrase(ys.hee, "timing")} · 과하면 부담 ${favorBundlePhrase(ys.gi, "timing")}`;
+    const yongHint = showGuide
+      ? `원국 도움 기운 ${favorBundlePhrase(ys.hee, "timing")} · 과하면 부담 ${favorBundlePhrase(ys.gi, "timing")}`
+      : "";
     const healthRaw = m.health || "수면·식사·쉬는 칸을 먼저 챙기세요. 진료는 의료진 일정에 따르세요.";
     const remedyRaw =
       m.remedy || `부담 기운(${favorBundlePhrase(ys.gi, "timing")})이 센 주에는 일정을 하나 줄이세요.`;
-    const healthKey = String(healthRaw).slice(0, 36);
-    const remedyKey = String(remedyRaw).slice(0, 36);
+    const healthKey = String(healthRaw).slice(0, 28);
+    const remedyKey = String(remedyRaw).slice(0, 28);
     const healthLine = seenHealth.has(healthKey)
-      ? `${m.month}월도 같은 생활 리듬을 유지하세요. 쉬는 칸을 달력에 표시해 두면 충분합니다.`
+      ? `${m.month}월도 쉬는 칸만 달력에 표시해 두면 충분합니다.`
       : healthRaw;
     const remedyLine = seenRemedy.has(remedyKey)
-      ? `${m.month}월 점검: 주의일만 달력에 옮기고, 신규 약속은 하루 미루는 규칙을 지키세요.`
+      ? `${m.month}월 점검: 주의일만 옮기고 신규 약속은 하루 미루세요.`
       : remedyRaw;
     seenHealth.add(healthKey);
     seenRemedy.add(remedyKey);
+    const watchShort = (m.watchDates || []).slice(0, 2).join(" · ") || watch;
     return card(
       `${m.month}월 · ${m.gzKo || m.gz || ""}${jieqi ? ` · ${jieqi}` : ""} · 종합 ${m.score ?? "—"}점(${m.level || ""})`,
       [
         showGuide ? pt(timingGuide) : "",
         pt(`종합운: ${m.summary || `${m.month}월 월운.`}`),
         pt(
-          `월간지·호흡: ${m.gzKo || m.gz || "—"} · ${m.diShi || "—"}(${m.diShiEasy || ""})${jieqi ? ` · 절기 ${jieqi}` : ""} · ${yongHint}`,
+          `월간지·호흡: ${m.gzKo || m.gz || "—"} · ${termChip(m.diShi) || m.diShi || "—"}${m.diShiEasy ? `(${m.diShiEasy})` : ""}${jieqi ? ` · ${jieqi}` : ""}${yongHint ? ` · ${yongHint}` : ""}`,
         ),
         pt(
-          `점수(엔진 계산): 종합 ${m.score ?? "—"} · 재물 ${m.wealthScore ?? "—"} · 직업·사업 ${m.careerScore ?? "—"} · 애정·대인 ${m.relationScore ?? "—"}`,
+          `점수: 종합 ${m.score ?? "—"} · 재물 ${m.wealthScore ?? "—"} · 직업·사업 ${m.careerScore ?? "—"} · 애정·대인 ${m.relationScore ?? "—"}`,
         ),
         pt(`재물운: ${m.wealth || "—"}`),
         pt(`직업·사업운: ${m.career || "—"}`),
         pt(`애정·대인관계운: ${m.relation || "—"}`),
         pt(`건강·생활 관리: ${healthLine}`),
-        pt(`주의사항: ${watch}${check ? ` · 점검: ${check}` : ""}`),
+        pt(`주의사항: ${watchShort}${check ? ` · 점검: ${check}` : ""}`),
         pt(`생활 참고: ${remedyLine}`),
-        hints.length ? pt(hints.join(" ")) : "",
+        hints.length ? pt(hints.slice(0, 2).join(" ")) : "",
         pt(`실천 조언: ${m.practice || `${m.month}월에는 할 일 하나·하지 않을 일 하나를 달력에 적으세요.`}`),
       ]
         .filter(Boolean)
@@ -2613,35 +2638,42 @@ function scoreClass(score) {
   return "score-bad";
 }
 
+/** 표용 짧은 요약 — 상세 문장은 월별 카드에 두고, 표는 잘림 없이 1~12월을 모두 보이게 */
+function monthTableKeyword(m) {
+  const raw = String(m.summary || m.level || "월운 요약").replace(/\s+/g, " ").trim();
+  const first = raw.split(/(?<=다\.)\s+/)[0] || raw;
+  return first.length > 42 ? `${first.slice(0, 40)}…` : first;
+}
+
+function monthTableWatch(m) {
+  const firstWatch = Array.isArray(m.watchDates) && m.watchDates[0] ? String(m.watchDates[0]) : "";
+  const raw = String(firstWatch || m.watch || m.remedy || "주의일을 달력에 표시하세요.")
+    .replace(/\s+/g, " ")
+    .trim();
+  // "N월 D일 전후 — …" 형태면 앞부분만
+  const short = raw.split(/\s+[—\-]\s+/)[0] || raw;
+  return short.length > 36 ? `${short.slice(0, 34)}…` : short;
+}
+
 /** 12개월 월운 표 */
 function monthTablePage(reading, pageNo) {
   const year = reading.yearFortune?.defaultYear || new Date().getFullYear();
   const months = reading.yearFortune?.byYear?.[year]?.months || [];
-  const rows = months
-    .map((m) => {
-      // 문장 중간 자르기 금지 — 종결어미까지 그대로 출력
-      const keyword = String(m.summary || m.level || "월운 요약을 준비 중입니다.").replace(/\s+/g, " ").trim();
-      const watch = String(
-        (m.watchDates && m.watchDates.length ? m.watchDates.join(" · ") : "") ||
-          m.watch ||
-          m.remedy ||
-          "주의일을 달력에 표시하세요.",
-      )
-        .replace(/\s+/g, " ")
-        .trim();
-      const gz = m.gz ? `${m.gz} (${m.gzKo || ""})` : m.gzKo || "—";
-      return `<tr>
+  // 배열로 직접 분할 — 문자열 split으로 행이 빠지지 않게 함
+  const rowList = months.map((m) => {
+    const gz = m.gz ? `${m.gz} (${m.gzKo || ""})` : m.gzKo || "—";
+    return `<tr data-month="${esc(String(m.month || ""))}">
         <td class="col-month">${esc(m.month || "")}월</td>
         <td class="col-gz">${esc(gz)}</td>
         <td class="col-score ${scoreClass(Number(m.score) || 0)}">${esc(m.score ?? "—")} · ${esc(m.level || "")}</td>
-        <td class="left col-key">${esc(keyword)}</td>
-        <td class="left col-watch">${esc(watch)}</td>
+        <td class="left col-key">${esc(monthTableKeyword(m))}</td>
+        <td class="left col-watch">${esc(monthTableWatch(m))}</td>
       </tr>`;
-    })
-    .join("");
+  });
 
-  const half = Math.ceil((months.length || 12) / 2);
-  const rowList = rows ? rows.split(/(?=<tr>)/).filter((r) => /<tr>/.test(r)) : [];
+  const half = 6; // 상반기 1~6 · 하반기 7~12 (6월 누락 방지)
+  const firstHalf = rowList.slice(0, half);
+  const secondHalf = rowList.slice(half);
   const tableHtml = (sliceRows, caption) =>
     tableBlock(
       caption,
@@ -2657,20 +2689,20 @@ function monthTablePage(reading, pageNo) {
     </table>`,
     );
 
-  // 그래프+상반기 표 한 장 / 하반기 표 한 장 — 그래프 아래 공백을 표로 채움
+  // 그래프만 한 장 + 상반기 표 / 하반기 표 — 그래프+6행이 한 장에서 잘려 6월이 사라지던 문제 방지
   return [
     page(
       sectionBlocks(`${year}년 월운 흐름·상반기`, "월운", [
-        `<p class="quiet" style="margin:0 0 2px">월별 길흉 그래프와 1~${half}월 키워드·주의점입니다. 다음 장에서 하반기 표를 이어서 보세요.</p>`,
+        `<p class="quiet" style="margin:0 0 2px">1~12월 길흉 그래프와 1~6월 요약표입니다. 상세 문장은 뒤 월별 장에서 이어집니다.</p>`,
         svgMonthFlowBars(months, `${year}년`),
-        `<div style="margin-top:2px">${tableHtml(rowList.slice(0, half), `1~${half}월 길흉·주의점`)}</div>`,
+        `<div style="margin-top:2px">${tableHtml(firstHalf, "1~6월 길흉·주의점")}</div>`,
       ]),
       pageNo,
       "chapter keep-apart",
     ),
     page(
-      sectionBlocks(`${year}년 ${half + 1}~12월 길흉·주의점`, "월운", [
-        tableHtml(rowList.slice(half), "하반기 월별 길흉·주의점"),
+      sectionBlocks(`${year}년 7~12월 길흉·주의점`, "월운", [
+        tableHtml(secondHalf, "하반기 월별 길흉·주의점"),
         card(
           "종합 월운과 주제별 지수",
           [

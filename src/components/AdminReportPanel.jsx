@@ -534,9 +534,10 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 역할
                 <select
                   className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
-                  value={draft.role}
+                  value={draft.role || ""}
                   onChange={(e) => patchDraft({ role: e.target.value })}
                 >
+                  <option value="">미입력(일반 생활)</option>
                   <option value="employee">직장인</option>
                   <option value="owner">사업가</option>
                   <option value="student">학생</option>
