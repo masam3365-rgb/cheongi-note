@@ -480,7 +480,7 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
   }
   sit.push(
     creative
-      ? "아래 달·해 순위는 창작·성과 참고 지수로만 매겼으며, 취업·승진·입시 문장을 붙이지 않습니다."
+      ? "아래 달·해 순위는 창작·작품 참고 지수로만 매겼으며, 시나리오 작성·수정·제출 일정에만 연결합니다."
       : "아래 달·해 순위는 질문 주제 전용 지수로만 매겼으며, 일반 운세 문장을 다시 붙여 넣지 않습니다.",
   );
   lines.situation = sit.slice(0, 4);
@@ -506,7 +506,7 @@ function buildPage2(reading, analysisYear, topics) {
 
   const intro = yearPack
     ? creative
-      ? `${analysisYear}년 1~12월은 「${primary?.title || "창작·작품·성과"}」 ${axisLabel}(직장 전용 지수)로 읽습니다. 작성·수정에 힘이 실리는 달과 제출·제안을 미룰 달을 나누며, 채택·성공을 단정하지 않습니다.`
+      ? `${analysisYear}년 1~12월은 「${primary?.title || "창작·작품·성과"}」 ${axisLabel}(창작·작품 참고 지수)로 읽습니다. 작성·수정에 힘이 실리는 달과 제작사 제출·피드백을 미룰 달을 나누며, 채택·성공을 단정하지 않습니다.`
       : `${analysisYear}년 1~12월은 「${primary?.title || "종합"}」 ${axisLabel}로 읽습니다. 아래 기회·주의 달은 모두 같은 ${axisLabel} 순위이며, 종합 월운(전체 점수)과 섞지 않았습니다. 지수는 참고 지표일 뿐 사건 발생을 뜻하지 않습니다.`
     : `${analysisYear}년 월운 데이터가 없어 임의로 달을 만들지 않았습니다.`;
 
