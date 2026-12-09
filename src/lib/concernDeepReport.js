@@ -1,5 +1,5 @@
 /**
- * 풀패키지 전용 — ‘가장 궁금한 한 가지’ 심층 분석 본문 조립.
+ * ‘가장 궁금한 한 가지’ 심층 분석 본문 조립(풀패키지·단품 신년 등).
  * 계산된 원국·대운·세운·월운·주제 pack만 사용. 임의 수치·예언 생성 금지.
  * 질문 원문은 보고서 생성 범위에서만 사용(저장·로그 없음).
  *
@@ -234,17 +234,30 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
 
   if (topic.topicId === "career") {
     const score = scoreOfYear(yRow, "career");
+    const overall =
+      yearPack?.score != null ? yearPack.score : yRow?.score;
+    const overallLevel = yearPack?.level || yRow?.level || "—";
+    const role = reading.profile?.role;
+    const roleHint =
+      role === "seeker"
+        ? "지금은 구직·서류·면접 페이스를 달력에 맞추는 해가 실속을 남깁니다."
+        : role === "owner"
+          ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
+          : "직장인이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다.";
+    const cautious = score != null && score < 62;
     return [
-      `핵심 답: 직업의 안정은 한 번의 큰 이동보다 역할·성과·자격이 쌓이는 시기에 가까워집니다. 합격·승진을 보장하지 않습니다.`,
+      cautious
+        ? `핵심 답: ${analysisYear}년 직장 전용 지수가 높지 않아, 급이직보다 역할·성과·자격 정리 후 이동을 검토하는 편이 맞습니다. 합격·승진을 보장하지 않습니다. ${roleHint}`
+        : `핵심 답: ${analysisYear}년에는 역할·성과가 보이는 달에 이직·보고 일정을 맞추면 힘이 실립니다. 한 번의 이동이 모든 문제를 풀지는 않습니다. ${roleHint}`,
       score != null
-        ? `계산 근거: ${analysisYear}년 직장 전용 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 ${yRow?.score ?? "—"}점.`
+        ? `계산 근거: ${analysisYear}년 직장 전용 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}).`
         : "",
       textOfYear(yRow, "career") ? `${analysisYear}년 일의 흐름: ${textOfYear(yRow, "career")}` : "",
       best.length
         ? `시기별 대응 · 비교적 열린 달: ${best.map((m) => `${m.month}월(${m.careerScore ?? m.score ?? "—"})`).join("·")}. 면접·보고·이직 서류는 이 달에.`
         : "",
       hard.length
-        ? `시기별 대응 · 속도를 낮출 달: ${hard.map((m) => `${m.month}월`).join("·")}. 새 지원보다 오답·포트폴리오 정리.`
+        ? `시기별 대응 · 속도를 낮출 달: ${hard.map((m) => `${m.month}월`).join("·")}. 새 지원보다 포트폴리오·관계 정리.`
         : "",
     ].filter(Boolean);
   }
@@ -278,15 +291,23 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
   ].filter(Boolean);
 }
 
+function slimTopicSummary(summary) {
+  const text = String(summary || "").trim();
+  if (!text) return "";
+  // 맞춤 심층에는 학과·입시 안내처럼 질문과 무관한 꼬리를 붙이지 않음
+  const cut = text.split(/아래\s*[‘']?맞춤|진학·입시|학과·전공/)[0].trim();
+  return cut.slice(0, 160);
+}
+
 function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears) {
   const item = packItem(reading, topic.topicId);
-  const forecast = forecastRow(reading, topic.topicId);
   const lines = [...buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears)];
 
   // 일반 운세 summary 반복을 줄이고, 직답·지수 근거만 유지
   if (topic.topicId === "business" || topic.topicId === "career" || topic.topicId === "children") {
-    if (item?.summary && !lines[0]?.includes(String(item.summary).slice(0, 16))) {
-      lines.push(`추가 근거: ${item.summary}`);
+    const slim = slimTopicSummary(item?.summary);
+    if (slim && !lines[0]?.includes(slim.slice(0, 16))) {
+      lines.push(`추가 근거: ${slim}`);
     }
   }
 
@@ -307,6 +328,18 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears) {
     const core = buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears);
     if (topics.length > 1) lines.conclusion.push(`【${topic.title}】`);
     core.forEach((c) => lines.conclusion.push(c));
+  }
+
+  const ids = new Set(topics.map((t) => t.topicId));
+  if (ids.has("career") && (ids.has("marriage") || ids.has("compatibility"))) {
+    const status = reading.profile?.status;
+    const statusHint =
+      status === "dating"
+        ? "연애 중이라면 이직 준비와 관계 일정을 같은 주에 몰아넣지 마세요. 서류 달과 대화 달을 나누는 편이 갈등을 줄입니다."
+        : status === "married"
+          ? "기혼이라면 이직·근무 변화는 배우자 일정·가계부와 같은 달에 맞추는 편이 안전합니다."
+          : "일과 인연을 동시에 물으셨다면, 한 달에는 직장 일정·다른 달에는 관계 약속만 올리는 식으로 힘을 나누세요.";
+    lines.conclusion.push(`일과 인연을 함께 볼 때: ${statusHint}`);
   }
 
   lines.conclusion.push(

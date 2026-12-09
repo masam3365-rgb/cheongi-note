@@ -746,9 +746,11 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const prev = merged[i - 1];
     if (/cover-page/.test(cur) || /cover-page/.test(prev)) continue;
     if (/\bchapter\b/.test(cur) || /keep-apart/.test(cur) || /keep-apart/.test(prev)) continue;
+    if (/toc-page|目次/.test(cur) || /toc-page|目次|리포트 시작/.test(prev)) continue;
     const body = extractDense(cur);
     const prevBody = extractDense(prev);
     if (body == null || prevBody == null) continue;
+    if (/toc-page|目次/.test(body) || /toc-page|目次|리포트 시작/.test(prevBody)) continue;
     const w = estimateBodyWeight(body);
     const pw = estimateBodyWeight(prevBody);
     const subHeadFlow =
@@ -847,14 +849,18 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const body = extractDense(cur);
     const prevBody = extractDense(prev);
     if (body == null || prevBody == null) continue;
+    // 목차·안내·keep-apart는 절대 흡수하지 않음(단품 신년 목차가 안내장에 합쳐지던 버그)
+    if (/toc-page|目次|리포트 시작|keep-apart/.test(cur) || /toc-page|目次|리포트 시작|keep-apart/.test(prev)) {
+      continue;
+    }
+    if (/toc-page|目次/.test(body) || /toc-page|目次|리포트 시작/.test(prevBody)) continue;
     const w = estimateBodyWeight(body);
     const pw = estimateBodyWeight(prevBody);
     const textLen = String(body)
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, "").length;
     const noHead = !/<div class="section-head">/.test(body);
-    // keep-apart라도 한 줄·극희소 장은 직전 장에 흡수(단독 그림/문장 페이지 제거)
-    const keepFrozen = (/keep-apart/.test(cur) || /keep-apart/.test(prev)) && !noHead && w >= 480;
+    const keepFrozen = false;
     if (keepFrozen) continue;
     const micro = textLen < 260 || w < 420;
     const tooThin = noHead || w < 720 || textLen < 300 || micro;
@@ -893,13 +899,21 @@ export function balanceWrappedPages(pageHtmlList, bank) {
   for (let i = 0; i < finalPages.length - 1; ) {
     const cur = finalPages[i];
     const next = finalPages[i + 1];
-    if (/cover-page/.test(cur) || /cover-page/.test(next) || /\bchapter\b/.test(next)) {
+    if (/cover-page|toc-page|目次|keep-apart|리포트 시작/.test(cur) || /cover-page|toc-page|目次|keep-apart/.test(next)) {
+      i += 1;
+      continue;
+    }
+    if (/\bchapter\b/.test(next)) {
       i += 1;
       continue;
     }
     const body = extractDense(cur);
     const nextBody = extractDense(next);
     if (body == null || nextBody == null) {
+      i += 1;
+      continue;
+    }
+    if (/toc-page|目次|class="toc"/.test(body)) {
       i += 1;
       continue;
     }
@@ -1012,7 +1026,9 @@ export function balanceWrappedPages(pageHtmlList, bank) {
   for (let i = finalPages.length - 1; i >= 1; i -= 1) {
     const cur = finalPages[i];
     const prev = finalPages[i - 1];
-    if (/cover-page|toc-page|目次|book-cover/.test(cur) || /cover-page/.test(prev)) continue;
+    if (/cover-page|toc-page|目次|book-cover|리포트 시작|keep-apart/.test(cur) || /cover-page|toc-page|目次|리포트 시작|keep-apart/.test(prev)) {
+      continue;
+    }
     if (/\bchapter\b/.test(cur) && !/keep-apart/.test(cur)) continue;
     const body = extractDense(cur);
     const prevBody = extractDense(prev);
@@ -1030,6 +1046,37 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (pw + w > PRINT_FIT * 1.15) continue;
     finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n${body}`);
     finalPages.splice(i, 1);
+  }
+
+  // 8) 빈 month-pack·장식만 있는 유령 장 제거 (월 카드 분할 잔여)
+  for (let i = finalPages.length - 1; i >= 0; i -= 1) {
+    const cur = finalPages[i];
+    if (/cover-page|toc-page|目次|book-cover/.test(cur)) continue;
+    const body = extractDense(cur);
+    if (body == null) continue;
+    const textLen = String(body)
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, "").length;
+    const hasCard =
+      /<div class="card[\s"]/.test(body) ||
+      /class="evidence"/.test(body) ||
+      /class="table-block"/.test(body) ||
+      /class="visual-slot"/.test(body) ||
+      /data-visual=/.test(body);
+    const emptyPack = /<div class="month-pack">\s*<\/div>/.test(body) || /class="month-pack"><\/div>/.test(body);
+    const ornamentOnly =
+      (/data-ornament=/.test(body) || /class="ornament/.test(body)) && textLen < 40 && !hasCard;
+    if (!(emptyPack || (ornamentOnly && textLen < 80) || (textLen < 40 && !hasCard))) continue;
+    if (i > 0) {
+      const prev = finalPages[i - 1];
+      const prevBody = extractDense(prev);
+      // 내용 없는 잔여는 흡수하지 않고 삭제(빈 장·장식만 붙는 쪽 방지)
+      if (prevBody != null && emptyPack && !hasCard) {
+        finalPages.splice(i, 1);
+        continue;
+      }
+    }
+    if (!hasCard && (emptyPack || textLen < 40)) finalPages.splice(i, 1);
   }
 
   return finalPages;

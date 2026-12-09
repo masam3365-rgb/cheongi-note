@@ -1379,6 +1379,10 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
     .filter(Boolean)
     .map((x) => String(x).trim())
     .filter(Boolean);
+  const placeLabel = reading.notices?.birthPlaceLabel || reading.western?.place?.label || "";
+  if (placeLabel && !reading.notices?.birthPlaceAssumed) {
+    birthBits.push(`출생지 ${placeLabel}`);
+  }
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const tenEnd = analysisYear + 9;
   const stitches = [36, 72, 108, 144, 180, 216, 252]
@@ -1441,9 +1445,11 @@ function reportIntroPage(reading, pageNo, options = {}) {
               : "",
           reading.notices?.birthPlaceAssumed
             ? p(
-                `서양 점성술의 상승궁·하우스는 출생지를 따로 넣지 않아 ${reading.notices.birthPlaceLabel || "서울"} 기준의 참고 계산입니다. 자세한 한계는 본원·서양 장에 적어 두었습니다.`,
+                `서양 점성술의 상승궁·하우스는 출생지를 따로 넣지 않아 ${reading.notices.birthPlaceLabel || "서울"} 기준의 참고 계산입니다. 상승·하우스는 근사값이며 참고용입니다.`,
               )
-            : p("서양 점성술 상승궁·하우스의 계산 기준과 한계는 본원 서양 장에 안내합니다."),
+            : p(
+                `서양 점성술 상승궁·하우스는 입력하신 출생지(${reading.notices?.birthPlaceLabel || reading.western?.place?.label || "선택 지역"}) 기준으로 계산했습니다. 태양·달·상승 교차는 주제 장에서 한두 줄로만 참고하세요.`,
+              ),
         ]
           .filter(Boolean)
           .join(""),
@@ -1452,8 +1458,14 @@ function reportIntroPage(reading, pageNo, options = {}) {
       solidCard(
         "읽기 순서 안내",
         [
-          p("① 한눈 보기·핵심 용어로 내 기둥과 말을 익힌 뒤, ② 관심 주제(재물·직업·인연 등) 장을 먼저 읽고, ③ 대운·세운·월운으로 시기를 맞춰 보세요."),
-          p("④ 개운·비교표는 ‘이번 주 규칙 3개’만 고르는 용도로 쓰고, ⑤ 맺음의 점검 목록을 달력·메모에 옮기면 한 권이 일상 점검표가 됩니다."),
+          options.singleNewyear
+            ? p(
+                "① 한눈 보기·핵심 용어로 내 기둥을 익힌 뒤, ② 심층 신년 총운을 읽고, ③ 월별 흐름 표·그래프와 1~12월 상세로 달력을 맞춘 뒤, ④ 질문이 있으면 맞춤 심층을 보세요.",
+              )
+            : p("① 한눈 보기·핵심 용어로 내 기둥과 말을 익힌 뒤, ② 관심 주제(재물·직업·인연 등) 장을 먼저 읽고, ③ 대운·세운·월운으로 시기를 맞춰 보세요."),
+          options.singleNewyear
+            ? p("좋은 달·주의 달은 월별 종합 점수 순위와 같습니다. 점수·주의일은 달력에, 실천 한 줄은 메모에 옮기면 됩니다.")
+            : p("④ 개운·비교표는 ‘이번 주 규칙 3개’만 고르는 용도로 쓰고, ⑤ 맺음의 점검 목록을 달력·메모에 옮기면 한 권이 일상 점검표가 됩니다."),
           p("같은 말이 여러 장에 나와도 관점이 다를 수 있습니다. 단정 예언이 아니라, 준비·휴식·추진의 기준점으로 활용하세요."),
         ].join(""),
         "intro-card",
@@ -1664,28 +1676,60 @@ function glossaryGuidePages(reading, startNo) {
   return [p1, page(`${godBody}\n<hr class="rule" />\n${breathBody}`, startNo + 1, "flow")];
 }
 
-/** 3. 10부 차례 — 반드시 한 장 (+ 맞춤 질문 심층이 있으면 맺음 직전 항목) */
+/** 단품 신년 차례 시드 — 풀패키지 10부가 아니라 실제 구성만 */
+function singleNewyearTocParts(analysisYear, hasConcern) {
+  const year = Number.isFinite(Number(analysisYear)) ? Number(analysisYear) : null;
+  const y = year ? `${year}년` : "기준연도";
+  const parts = [
+    { part: "심층", title: "심층 신년운세", blurb: `${y} 한 해 총운·주의·실천` },
+    { part: "월운", title: `${y} 월별 흐름`, blurb: "12개월 점수 표·그래프" },
+    { part: "월운", title: `${y} 월별 상세`, blurb: "1~12월 종합·재물·직업·관계·건강" },
+  ];
+  if (hasConcern) {
+    parts.push({
+      part: "맞춤",
+      title: "가장 궁금한 한 가지",
+      blurb: year ? `${year}년 기준 · 질문 맞춤 심층` : "질문 맞춤 심층",
+    });
+  }
+  parts.push({ part: "맺음", title: "종합 결론", blurb: "점검 목록·생활 메모" });
+  return parts;
+}
+
+/** 3. 차례 — 풀패키지는 10부, 단품 신년은 실제 구성 (+ 맞춤 질문) */
 function tocPage(pageNo, analysisYear, options = {}) {
   const year = Number.isFinite(Number(analysisYear)) ? Number(analysisYear) : null;
   const tenBlurb = year
     ? `${year}~${year + 9}년 세운·해당 대운 곡선`
     : "앞으로 10년 상승·하락 곡선";
   const monthBlurb = year ? `${year}년 월운 달력과 개운 7대 비교표` : "월운 달력과 개운 7대 비교표";
-  const rows = TOC_PARTS.map((row) => {
-    let blurb = row.blurb;
-    if (row.part === "제9부") blurb = tenBlurb;
-    if (row.part === "제10부") blurb = monthBlurb;
-    return `<div class="toc-row"><div class="part">${esc(row.part)}</div><div class="topic">${esc(row.title)}<small>${esc(blurb)}</small></div></div>`;
-  }).join("");
-  const concernRow = options.hasConcern
-    ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">가장 궁금한 한 가지 – 개인 맞춤 심층 분석<small>${
-        year ? `${year}년 기준 · 질문 원문과 원국·대운·세운 맞춤 풀이` : "질문 원문과 원국·대운·세운 맞춤 풀이"
-      }</small></div></div>`
-    : "";
+  const seedParts = options.singleNewyear
+    ? singleNewyearTocParts(analysisYear, options.hasConcern)
+    : TOC_PARTS;
+  const rows = seedParts
+    .map((row) => {
+      let blurb = row.blurb;
+      if (!options.singleNewyear) {
+        if (row.part === "제9부") blurb = tenBlurb;
+        if (row.part === "제10부") blurb = monthBlurb;
+      }
+      return `<div class="toc-row"><div class="part">${esc(row.part)}</div><div class="topic">${esc(row.title)}<small>${esc(blurb)}</small></div></div>`;
+    })
+    .join("");
+  const concernRow =
+    !options.singleNewyear && options.hasConcern
+      ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">가장 궁금한 한 가지 – 개인 맞춤 심층 분석<small>${
+          year ? `${year}년 기준 · 질문 원문과 원국·대운·세운 맞춤 풀이` : "질문 원문과 원국·대운·세운 맞춤 풀이"
+        }</small></div></div>`
+      : "";
   const yearNote = year
     ? ` · 운세 분석 기준연도 ${year}년(세운·월운·10년 세운 실계산)`
     : "";
-  const tocTitle = options.hasConcern ? "目次 · 차례" : "目次 · 열 부의 차례";
+  const tocTitle = options.singleNewyear
+    ? "目次 · 심층 신년 차례"
+    : options.hasConcern
+      ? "目次 · 차례"
+      : "目次 · 열 부의 차례";
   return page(
     `<div class="toc-page">
     <div class="section-head"><h2>${esc(tocTitle)}</h2><span class="num">CONTENTS</span></div>
@@ -2467,18 +2511,21 @@ function buildYearDetailPages(reading, western) {
   return bodies;
 }
 
-/** 월운 상세 — 3개월 단위로 묶어 마지막 한 달만 다음 장으로 가는 일을 막음 */
-function buildMonthDetailPages(reading) {
+/**
+ * 월운 상세.
+ * @param {{ oneMonthPerPage?: boolean }} [opts] 단품 신년처럼 카드가 길 때 1개월 1장(빈 month-pack 방지)
+ */
+function buildMonthDetailPages(reading, opts = {}) {
   const year = reading.yearFortune?.defaultYear || new Date().getFullYear();
   const months = reading.yearFortune?.byYear?.[year]?.months || [];
   const pt = withTopic("timing");
   const timingGuide = topicEvidenceGuide("timing");
   const ys = yongsinSummary(reading.chart);
-  const GROUP = 2; // 기본 2개월 묶음(요구사항)
-  // A4 한 장에 제목+본문이 함께 들어가도록 — 글자 크기는 유지하고 문단 묶음·쪽 분할로 조절
-  // 너무 낮으면 1개월만 남아 하단 공백이 커지므로, 인쇄 추가 분할(~1000↑)만 피함
-  // 하단 28mm 여백·바닥글과 겹치지 않게 월 묶음 한도를 보수적으로
-  const PAGE_SOFT = 820;
+  // 기본 2개월 묶음. 단품 신년 상세 카드는 1개월 1장으로 분할 잔여 빈 장 방지
+  const GROUP = opts.oneMonthPerPage ? 1 : 2;
+  const PAGE_SOFT = opts.oneMonthPerPage ? 900 : 820;
+  const seenHealth = new Set();
+  const seenRemedy = new Set();
 
   function monthCardCompact(m, showGuide) {
     // 개인별 월운 문장은 자르지 않음 — 문단만 묶어 세로 여백을 줄임
@@ -2487,6 +2534,19 @@ function buildMonthDetailPages(reading) {
     const jieqi = m.jieqiLabel || m.jieqi || "";
     const hints = uniqueParagraphs([...(m.specialHints || []), m.traditionNote].filter(Boolean));
     const yongHint = `원국 도움 기운 ${favorBundlePhrase(ys.hee, "timing")} · 과하면 부담 ${favorBundlePhrase(ys.gi, "timing")}`;
+    const healthRaw = m.health || "수면·식사·쉬는 칸을 먼저 챙기세요. 진료는 의료진 일정에 따르세요.";
+    const remedyRaw =
+      m.remedy || `부담 기운(${favorBundlePhrase(ys.gi, "timing")})이 센 주에는 일정을 하나 줄이세요.`;
+    const healthKey = String(healthRaw).slice(0, 36);
+    const remedyKey = String(remedyRaw).slice(0, 36);
+    const healthLine = seenHealth.has(healthKey)
+      ? `${m.month}월도 같은 생활 리듬을 유지하세요. 쉬는 칸을 달력에 표시해 두면 충분합니다.`
+      : healthRaw;
+    const remedyLine = seenRemedy.has(remedyKey)
+      ? `${m.month}월 점검: 주의일만 달력에 옮기고, 신규 약속은 하루 미루는 규칙을 지키세요.`
+      : remedyRaw;
+    seenHealth.add(healthKey);
+    seenRemedy.add(remedyKey);
     return card(
       `${m.month}월 · ${m.gzKo || m.gz || ""}${jieqi ? ` · ${jieqi}` : ""} · 종합 ${m.score ?? "—"}점(${m.level || ""})`,
       [
@@ -2501,11 +2561,9 @@ function buildMonthDetailPages(reading) {
         pt(`재물운: ${m.wealth || "—"}`),
         pt(`직업·사업운: ${m.career || "—"}`),
         pt(`애정·대인관계운: ${m.relation || "—"}`),
-        pt(`건강·생활 관리: ${m.health || "수면·식사·쉬는 칸을 먼저 챙기세요. 진료는 의료진 일정에 따르세요."}`),
+        pt(`건강·생활 관리: ${healthLine}`),
         pt(`주의사항: ${watch}${check ? ` · 점검: ${check}` : ""}`),
-        m.remedy
-          ? pt(`생활 참고: ${m.remedy}`)
-          : pt(`생활 참고: 부담 기운(${favorBundlePhrase(ys.gi, "timing")})이 센 주에는 일정을 하나 줄이세요.`),
+        pt(`생활 참고: ${remedyLine}`),
         hints.length ? pt(hints.join(" ")) : "",
         pt(`실천 조언: ${m.practice || `${m.month}월에는 할 일 하나·하지 않을 일 하나를 달력에 적으세요.`}`),
       ]
@@ -2726,16 +2784,20 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   const hasConcern = isNewyear && hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
-  pages.push(traditionalCover(reading, planLabel, options));
+  const singleOpts = { ...options, singleNewyear: isNewyear };
+  pages.push(traditionalCover(reading, planLabel, singleOpts));
   n = 1;
-  pages.push(reportIntroPage(reading, ++n, options));
+  pages.push(reportIntroPage(reading, ++n, singleOpts));
   pages.push(overviewPage(reading, ++n));
   // 단품은 용어 안내 1장만 — 불필요한 쪽수 증가 완화
   pages.push(glossaryGuidePages(reading, ++n)[0]);
   if (isNewyear) {
-    pages.push(tocPage(++n, analysisYear, { hasConcern }));
+    pages.push(tocPage(++n, analysisYear, { hasConcern, singleNewyear: true }));
   }
   const topic = appendBodies(pages, buildTopicPages(item, reading, western, "심층"), n);
+  if (topic.pages[0]) {
+    topic.pages[0] = markFirstToc(topic.pages[0], "심층", item.title || "심층 신년운세");
+  }
   pages.push(...topic.pages);
   n = topic.nextNo;
 
@@ -2748,7 +2810,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
       pages.push(...list);
       n += list.length - 1;
     }
-    const months = appendBodies(pages, buildMonthDetailPages(reading), n, {
+    const months = appendBodies(pages, buildMonthDetailPages(reading, { oneMonthPerPage: true }), n, {
       chapterEach: true,
       keepApart: false,
     });
@@ -2775,7 +2837,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     }
   }
 
-  pages.push(closingPage(reading, ++n));
+  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = balanceWrappedPages(pages, bank);
   return wrap(

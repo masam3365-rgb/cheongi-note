@@ -124,9 +124,21 @@ function pickEngineLines(reading, topicId) {
 function westernLines(western, topicId, item) {
   // 서양 교차는 핵심 2줄만 — 동일 서두 반복·장황한 행성 나열 방지
   const fromItem = (item.western?.paragraphs || []).filter(Boolean);
-  const bits = [...fromItem];
-  if (!bits.length && western?.summary && (topicId === "wealth" || topicId === "career" || topicId === "marriage")) {
-    bits.push(`서양 교차 한 줄: ${String(western.summary).slice(0, 120)}`);
+  const bits = [];
+  const place = western?.place?.label || western?.place?.name || "";
+  if (topicId === "newyear") {
+    if (place) {
+      bits.push(
+        `상승·하우스는 출생지 ${place} 기준 근사 계산입니다. ${western.rising?.name || "상승"}·태양 ${western.sun?.name || "—"}·달 ${western.moon?.name || "—"}을 한 해 페이스 참고로만 보세요.`,
+      );
+    }
+    if (western?.summary) bits.push(String(western.summary).slice(0, 140));
+    else if (fromItem[0]) bits.push(String(fromItem[0]).slice(0, 140));
+  } else {
+    bits.push(...fromItem);
+    if (!bits.length && western?.summary && (topicId === "wealth" || topicId === "career" || topicId === "marriage")) {
+      bits.push(`서양 교차 한 줄: ${String(western.summary).slice(0, 120)}`);
+    }
   }
   return uniq(bits).slice(0, 2);
 }

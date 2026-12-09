@@ -223,23 +223,29 @@ function summaryLine(year, month, meta, diShi) {
   return `${month}월은 속도를 낮출 달입니다. ${pace}에 가깝습니다. 큰 약속은 미루고 몸과 서류를 먼저 보세요.`;
 }
 
-/** 건강·생활 관리 — 진단·예언이 아니라 페이스 참고 */
-function healthLine(meta, diShi) {
+/** 건강·생활 관리 — 진단·예언이 아니라 페이스 참고(월별로 문장 분기) */
+function healthLine(month, meta, diShi) {
   if (diShi === "병" || diShi === "쇠" || diShi === "사") {
-    return "몸과 일정이 무거워지기 쉬운 달입니다. 수면·식사 리듬을 먼저 챙기고, 진료·검사는 의료진 일정에 따르세요.";
+    return `${month}월은 몸·일정이 겹치기 쉬운 호흡(${diShi})입니다. 수면·식사 리듬을 먼저 챙기고, 진료·검사는 의료진 일정에 따르세요.`;
   }
   if (meta.relDay === "충") {
-    return "일정 충돌이 나기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.";
+    return `${month}월은 일정 충돌이 나기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.`;
   }
   if (meta.score >= 70) {
-    return "활동량은 늘려도 되지만, 쉬는 날을 먼저 달력에 표시해 두면 실수가 줄어듭니다.";
+    return `${month}월은 활동량을 늘려도 되지만, ${month}월 중 쉬는 날을 먼저 달력에 표시해 두면 실수가 줄어듭니다.`;
   }
-  return "무리한 일정 추가보다 기존 리듬을 지키는 달이 안전합니다. 증상·질환은 운세가 아니라 의료 상담으로 확인하세요.";
+  if (meta.career >= 70 && meta.score < 64) {
+    return `${month}월은 일은 돌아가도 몸이 따라가기 버거울 수 있습니다. 퇴근 후 일정은 하나 줄이세요.`;
+  }
+  return `${month}월은 무리한 일정 추가보다 기존 리듬을 지키는 달이 안전합니다. 증상·질환은 운세가 아니라 의료 상담으로 확인하세요.`;
 }
 
 function practiceLine(month, meta, bestHint) {
   if (meta.score >= 70) {
     return `${month}월에는 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
+  }
+  if (meta.wealth <= 50) {
+    return `${month}월에는 장부·자동결제만 확인하고, 큰 송금·보증은 다음 달로 미루세요.`;
   }
   if (meta.score >= 55) {
     return `${month}월에는 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 적고, 큰 확장은 다음 달로 미루세요.`;
@@ -263,7 +269,7 @@ function buildMonthCard(chart, year, month, qimen) {
     meta.relDay && meta.relDay !== "무" ? `일지 관계 ${meta.relDay}` : "",
   ].filter(Boolean);
 
-  const health = easeSentence(healthLine(meta, pillar.diShi));
+  const health = easeSentence(healthLine(month, meta, pillar.diShi));
   return {
     ...label,
     score: meta.score,
