@@ -194,7 +194,12 @@ export function iga(word) {
   return `${word}${hasBatchim(word) ? "이" : "가"}`;
 }
 
-function hasBatchim(word) {
+/** 과/와 — 받침 있으면 과, 없으면 와 (대운 임오와, 대운 갑자와) */
+export function gwa(word) {
+  return `${word}${hasBatchim(word) ? "과" : "와"}`;
+}
+
+export function hasBatchim(word) {
   const ch = [...String(word)].pop();
   if (!ch) return false;
   const code = ch.charCodeAt(0);

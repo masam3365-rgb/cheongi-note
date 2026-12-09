@@ -139,12 +139,76 @@ function completeTip(text, max = 220) {
   return spaced || s.slice(0, max);
 }
 
-/** 직업·면접 문구가 금전 질문에 섞이지 않게 필터 */
+/** 직업·면접 문구가 금전/창작 질문에 섞이지 않게 필터 */
 function isOffTopicLine(line, topics) {
+  const text = String(line || "");
+  const creative = topics.some((t) => isCreativeTopic(t));
+  if (creative) {
+    return /면접|승진|취업|이직|보직|영업|전공|입시|모의고사|원서|필기|합격|연봉|퇴사|평가 면담|학과/.test(text);
+  }
   const ids = new Set(topics.map((t) => t.topicId));
   const moneyOnly = ids.has("wealth") && !ids.has("career") && !ids.has("business");
   if (!moneyOnly) return false;
-  return /면접|승진|취업|이직|원서|필기|포트폴리오|합격/.test(String(line || ""));
+  return /면접|승진|취업|이직|원서|필기|포트폴리오|합격/.test(text);
+}
+
+/** 올해 말 ↔ 내년 초 비교 질문 여부 */
+function wantsYearBoundaryCompare(concern) {
+  return /올해\s*말|연말|내년\s*초|연초|올해.*내년|내년.*올해|연말.*연초|연초.*연말/.test(
+    String(concern || ""),
+  );
+}
+
+function monthScore(m, topicId) {
+  const field = topicScoreField(topicId);
+  return Number(m?.[field] ?? m?.score ?? 0);
+}
+
+function avgMonthScore(months, topicId) {
+  if (!months?.length) return null;
+  const sum = months.reduce((s, m) => s + monthScore(m, topicId), 0);
+  return Math.round(sum / months.length);
+}
+
+function creativeMonthAdvice(m, tag) {
+  const score = Number(m?.careerScore ?? m?.score ?? 0);
+  const rel = m?.traditionNote && /합|충|원진/.test(m.traditionNote) ? ` (${m.traditionNote})` : "";
+  if (tag.includes("작성·제안") || tag.includes("기회")) {
+    return `시나리오 초고·장면 확장과 개고에 진도를 내기 좋은 호흡입니다${rel}. 완성도를 올린 뒤 제작사 제출·피칭을 검토하세요.`;
+  }
+  if (tag.includes("수정·휴식") || tag.includes("속도")) {
+    return `새 제출보다 기존 원고 수정·피드백 반영·구성 점검에 두기 좋은 달입니다${rel}. 마감이 있어도 완성도 미달이면 하루 미루세요.`;
+  }
+  if (score >= 70) {
+    return `표현·집필 페이스가 비교적 열린 달입니다${rel}. ‘쓸 장면 하나·고칠 장면 하나’만 완결하세요.`;
+  }
+  if (score < 55) {
+    return `집필 속도를 낮추고 휴식·독서·피드백 정리에 두세요${rel}. 무리한 투고는 완성도를 깎습니다.`;
+  }
+  return `하루 분량만 꾸준히 쓰며 인물·갈등·결말 체크리스트를 짧게 점검하세요${rel}.`;
+}
+
+function buildYearBoundaryCompare(reading, analysisYear, topicId) {
+  const y0 = reading.yearFortune?.byYear?.[analysisYear];
+  const y1 = reading.yearFortune?.byYear?.[analysisYear + 1];
+  const late = (y0?.months || []).filter((m) => Number(m.month) >= 11);
+  const early = (y1?.months || []).filter((m) => Number(m.month) <= 3);
+  const lateAvg = avgMonthScore(late, topicId);
+  const earlyAvg = avgMonthScore(early, topicId);
+  if (lateAvg == null && earlyAvg == null) return "";
+  if (lateAvg != null && earlyAvg != null) {
+    if (lateAvg >= earlyAvg + 3) {
+      return `올해 말(${analysisYear}년 11~12월, 지수 평균 ${lateAvg})이 내년 초(${analysisYear + 1}년 1~3월, 평균 ${earlyAvg})보다 작성·마감 페이스에 비교적 유리합니다. 연말에는 개고·완성도 점검, 연초에는 여유를 두고 제출을 검토하세요. 채택은 단정하지 않으며 실제 마감일과 완성도가 우선입니다.`;
+    }
+    if (earlyAvg >= lateAvg + 3) {
+      return `내년 초(${analysisYear + 1}년 1~3월, 지수 평균 ${earlyAvg})가 올해 말(${analysisYear}년 11~12월, 평균 ${lateAvg})보다 제출·제안 페이스에 비교적 유리합니다. 연말에는 초고·개고를 쌓고, 연초에 완성도를 본 뒤 제작사 제출을 검토하세요. 채택은 단정하지 않습니다.`;
+    }
+    return `올해 말(평균 ${lateAvg})과 내년 초(평균 ${earlyAvg}) 지수는 큰 차이가 없습니다. 시기를 가르기보다 실제 마감일과 작품 완성도(주제·인물·갈등·결말)를 기준으로 제출 여부를 정하세요. 채택·흥행은 단정하지 않습니다.`;
+  }
+  if (lateAvg != null) {
+    return `올해 말(${analysisYear}년 11~12월) 참고 지수 평균 ${lateAvg}점입니다. 연말 마감이 있으면 완성도 체크 후 제출하고, 미달이면 연초로 미루는 편이 안전합니다.`;
+  }
+  return `내년 초(${analysisYear + 1}년 1~3월) 참고 지수 평균 ${earlyAvg}점입니다. 연초에 제출하려면 연말까지 개고를 끝내 두는 편이 실속을 남깁니다.`;
 }
 
 function filterYearsMentioned(text, startYear, horizon) {
@@ -201,13 +265,13 @@ function buildWindowSummary(windowYears, axis, startYear, horizon) {
   return bits.join(" ");
 }
 
-function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) {
+function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
   const axis = TOPIC_AXIS[topic.topicId] || "overall";
   const yRow = windowYears.find((y) => Number(y.year) === Number(analysisYear));
   const ranked = yearPack?.months ? sortMonthsByTopic(yearPack.months, topic.topicId) : [];
   const best = ranked.slice(0, 3);
   const hard = [...ranked].reverse().slice(0, 3).filter((m) => !best.some((b) => Number(b.month) === Number(m.month)));
-  const axisLabel = topicAxisLabel(topic.topicId);
+  const axisLabel = topicAxisLabel(topic.topicId, isCreativeTopic(topic));
 
   if (topic.topicId === "wealth") {
     const score = scoreOfYear(yRow, "wealth");
@@ -263,21 +327,24 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
       const writeMonths = best.slice(0, 2).map((m) => `${m.month}월`).join("·") || "—";
       const submitMonths = best.slice(0, 3).map((m) => `${m.month}월`).join("·") || "—";
       const polishMonths = hard.slice(0, 2).map((m) => `${m.month}월`).join("·") || "—";
+      const boundary = wantsYearBoundaryCompare(concernText)
+        ? buildYearBoundaryCompare(reading, analysisYear, topic.topicId)
+        : "";
       return [
-        `핵심 답: ${analysisYear}년 시나리오·작품은 ‘언제 채택될까’보다, 원고를 끝까지 다듬는 달과 제출·제안하는 달을 나누는 해가 맞습니다. 제작사 채택·성공을 단정하지 않으며, 실제 마감일과 작품 완성도를 우선하세요.`,
+        `핵심 답: ${analysisYear}년 시나리오·작품은 ‘언제 채택될까’보다, 작성·수정으로 완성도를 올리는 달과 제작사 제출·피드백을 받는 달을 나누는 해가 맞습니다. 채택·흥행을 단정하지 않으며, 실제 마감일과 작품 완성도를 우선하세요.`,
         score != null
-          ? `명리 근거: ${analysisYear}년 창작·성과(직장 전용) ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}). 식상·비겁·관성이 겹치는 달은 표현·수정·제안의 페이스가 달라집니다.`
-          : `명리 근거: 원국·대운·세운·월운의 직장·표현 지수를 창작 일정 참고로만 읽습니다.`,
+          ? `명리 근거: ${analysisYear}년 창작·성과 참고 지수 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}). 원국·대운·세운·월운의 표현·성과 흐름을 집필·제출 일정 참고로만 읽습니다.`
+          : `명리 근거: 원국·대운·세운·월운의 표현·성과 지수를 시나리오 작성·제출 일정 참고로만 읽습니다.`,
         best.length
-          ? `작품 작성·수정에 비교적 힘이 실리는 달: ${writeMonths}. 초고·개고·장면 다듬기를 이 달에 몰아 두면 진도가 납니다.`
+          ? `시나리오 작성·수정에 비교적 힘이 실리는 달: ${writeMonths}. 초고·장면 확장·개고를 이 달에 몰아 두면 진도가 납니다.`
           : "",
         best.length
-          ? `제출·제안·피칭을 참고할 달: ${submitMonths}. 완성도가 기준선에 오른 뒤에만 제작사·공모·투고 일정을 넣으세요.`
+          ? `제작사 제출·피칭·피드백을 참고할 달: ${submitMonths}. 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 일정을 넣으세요.`
           : "",
         hard.length
-          ? `속도를 낮출 달: ${polishMonths}. 새 투고보다 기존 원고 점검·피드백 반영·휴식에 두세요.`
+          ? `수정·휴식에 둘 달: ${polishMonths}. 새 제출보다 기존 원고 점검·피드백 반영·구성 정리에 두세요.`
           : "",
-        textOfYear(yRow, "career") ? `${analysisYear}년 일의 온도: ${textOfYear(yRow, "career")}` : "",
+        boundary,
       ].filter(Boolean);
     }
     const role = reading.profile?.role;
@@ -344,22 +411,22 @@ function slimTopicSummary(summary) {
   return cut.slice(0, 160);
 }
 
-function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears) {
+function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
   const item = packItem(reading, topic.topicId);
-  const lines = [...buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears)];
+  const lines = [...buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText)];
 
-  // 일반 운세 summary 반복을 줄이고, 직답·지수 근거만 유지
-  if (topic.topicId === "business" || topic.topicId === "career" || topic.topicId === "children") {
+  // 창작 질문에는 일반 직업·학과 summary를 붙이지 않음
+  if (!isCreativeTopic(topic) && (topic.topicId === "business" || topic.topicId === "career" || topic.topicId === "children")) {
     const slim = slimTopicSummary(item?.summary);
-    if (slim && !lines[0]?.includes(slim.slice(0, 16))) {
+    if (slim && !isOffTopicLine(slim, [topic]) && !lines[0]?.includes(slim.slice(0, 16))) {
       lines.push(`추가 근거: ${slim}`);
     }
   }
 
-  return lines.filter(Boolean).slice(0, 7);
+  return lines.filter(Boolean).slice(0, 8);
 }
 
-function buildPage1(reading, analysisYear, topics, yearPack, windowYears) {
+function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concernText = "") {
   const name = reading.displayName || "고객";
   const chart = reading.chart;
   const cycle = cycleForYear(chart.daYun?.cycles, analysisYear);
@@ -370,7 +437,7 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears) {
 
   // 질문에 대한 직답을 가장 먼저
   for (const topic of topics) {
-    const core = buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears);
+    const core = buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, concernText);
     if (topics.length > 1) lines.conclusion.push(`【${topic.title}】`);
     core.forEach((c) => lines.conclusion.push(c));
   }
@@ -392,7 +459,12 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears) {
   );
 
   const sit = [];
-  sit.push(`지금 위치는 ${roleLabel(reading)} 관점에서 읽습니다.`);
+  const creative = topics.some((t) => isCreativeTopic(t));
+  sit.push(
+    creative
+      ? "지금 위치는 시나리오·작품 창작 일정 관점에서 읽습니다."
+      : `지금 위치는 ${roleLabel(reading)} 관점에서 읽습니다.`,
+  );
   if (cycle) {
     sit.push(
       `${analysisYear}년이 속하는 큰 흐름(대운)은 ${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년)입니다.`,
@@ -401,11 +473,15 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears) {
   const ys = yongsinBundle(chart);
   if (ys.hee !== "—") {
     sit.push(
-      `들이면 숨이 트이기 쉬운 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`,
+      creative
+        ? `집필에 들이면 숨이 트이기 쉬운 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`
+        : `들이면 숨이 트이기 쉬운 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`,
     );
   }
   sit.push(
-    "아래 달·해 순위는 질문 주제 전용 지수로만 매겼으며, 일반 운세 문장을 다시 붙여 넣지 않습니다.",
+    creative
+      ? "아래 달·해 순위는 창작·성과 참고 지수로만 매겼으며, 취업·승진·입시 문장을 붙이지 않습니다."
+      : "아래 달·해 순위는 질문 주제 전용 지수로만 매겼으며, 일반 운세 문장을 다시 붙여 넣지 않습니다.",
   );
   lines.situation = sit.slice(0, 4);
 
@@ -436,7 +512,6 @@ function buildPage2(reading, analysisYear, topics) {
 
   const monthLines = [];
   months.forEach((m) => {
-    const tip = monthTip(m, topicId, creative) || m.summary || "";
     const tag = bestSet.has(Number(m.month))
       ? creative
         ? "작성·제안에 가까운 달"
@@ -446,13 +521,19 @@ function buildPage2(reading, analysisYear, topics) {
           ? "수정·휴식에 둘 달"
           : "속도를 낮출 달"
         : "흐름 점검";
-    const practice = creative
-      ? bestSet.has(Number(m.month))
-        ? "초고·개고 진도 확보"
+    if (creative) {
+      const practice = bestSet.has(Number(m.month))
+        ? "초고·개고 진도"
         : hardSet.has(Number(m.month))
-          ? "투고 보류·원고 점검"
-          : "하루 분량만 쓰기"
-      : topicId === "wealth" || topicId === "business"
+          ? "제출 보류·피드백 반영"
+          : "하루 장면만 완결";
+      const advice = creativeMonthAdvice(m, tag);
+      monthLines.push(`${m.month}월(${m.level || "—"}) · ${tag} — ${advice} · ${practice}`);
+      return;
+    }
+    const tip = monthTip(m, topicId, false) || m.summary || "";
+    const practice =
+      topicId === "wealth" || topicId === "business"
         ? bestSet.has(Number(m.month))
           ? "입금·장부 맞추기"
           : hardSet.has(Number(m.month))
@@ -469,9 +550,7 @@ function buildPage2(reading, analysisYear, topics) {
             : hardSet.has(Number(m.month))
               ? "결정은 하루 미루기"
               : "일정만 가볍게 점검";
-
-    const fullTip = completeTip(tip, 200);
-    monthLines.push(`${m.month}월(${m.level || "—"}) · ${tag} — ${fullTip} · ${practice}`);
+    monthLines.push(`${m.month}월(${m.level || "—"}) · ${tag} — ${completeTip(tip, 200)} · ${practice}`);
   });
 
   // 가이드는 같은 주제 지수로 맞춘 문장만 — 창작 질문에는 일반 이직 가이드를 붙이지 않음
@@ -500,10 +579,10 @@ function buildPage2(reading, analysisYear, topics) {
   }
   if (creative && best.length) {
     monthLines.push(
-      `창작 일정 요약: 작성·수정은 ${best
+      `창작 일정 요약: 시나리오 작성·수정은 ${best
         .slice(0, 2)
         .map((m) => `${m.month}월`)
-        .join("·")}에 진도를 두고, 제출·제안은 완성도가 오른 뒤에만 잡으세요.`,
+        .join("·")}에 진도를 두고, 제작사 제출·피드백은 완성도가 오른 뒤에만 잡으세요. 채택은 단정하지 않습니다.`,
     );
   }
 
@@ -526,24 +605,31 @@ function buildPage3(reading, analysisYear, topics, horizon) {
     .filter((x) => !oppYears.has(x.y.year))
     .slice(0, 3);
 
+  const creativePrimary = isCreativeTopic(topics[0]);
   const opportunities = oppRows.map((x) => {
-    const tip = textOfYear(x.y, axis);
+    const tip = creativePrimary ? "" : textOfYear(x.y, axis);
     const lv = levelOfYear(x.y, axis) || x.y.level;
     const rel = isCautiousLevel(lv)
       ? `${horizon}년 구간 안에서의 상대적 상위(등급명은 신중해도 ‘덜 무거운 해’)`
       : "구간 안 상대적 상위";
-    return `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · ${rel} — ${tip || "준비·점검이 붙기 쉬운 해로 읽습니다."}`;
+    const body = creativePrimary
+      ? "시나리오 완성·개고·제출 준비가 붙기 쉬운 해로 읽습니다. 채택은 단정하지 않습니다."
+      : tip || "준비·점검이 붙기 쉬운 해로 읽습니다.";
+    return `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · ${rel} — ${body}`;
   });
 
   const cautions = cautionRows.map((x) => {
     const lv = levelOfYear(x.y, axis) || x.y.level;
-    return `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · 구간 안 상대적 하위 — 새 판보다 정리·점검·휴식이 이득인 해로 읽습니다.`;
+    return creativePrimary
+      ? `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · 구간 안 상대적 하위 — 새 제출보다 개고·피드백·휴식에 두는 해가 맞습니다.`
+      : `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · 구간 안 상대적 하위 — 새 판보다 정리·점검·휴식이 이득인 해로 읽습니다.`;
   });
 
   const actions = [];
   const primary = topics[0];
   const item = primary ? packItem(reading, primary.topicId) : null;
-  if (item?.actions?.length) {
+  // 창작 질문에는 카탈로그 직업·진학 액션을 넣지 않음
+  if (!isCreativeTopic(primary) && item?.actions?.length) {
     item.actions
       .filter((a) => !isOffTopicLine(a, topics))
       .filter((a) => filterYearsMentioned(a, analysisYear, horizon))
@@ -553,13 +639,13 @@ function buildPage3(reading, analysisYear, topics, horizon) {
 
   if (isCreativeTopic(primary)) {
     actions.push(
-      "이번 주, 시나리오·작품의 ‘오늘 쓸 장면 하나·고칠 장면 하나’만 메모에 적으세요. 분량보다 완결된 장면이 우선입니다.",
+      "이번 주, 시나리오의 ‘오늘 쓸 장면 하나·고칠 장면 하나’만 메모에 적으세요. 분량보다 완결된 장면이 우선입니다.",
     );
     actions.push(
-      "제출·피칭 일정은 실제 마감일과 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 달력에 올리세요. 채택을 단정하지 않습니다.",
+      "제작사 제출·피칭은 실제 마감일과 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 달력에 올리세요. 채택을 단정하지 않습니다.",
     );
     actions.push(
-      "피드백은 한 번에 하나만 반영하고, 점수 낮은 달에는 새 투고보다 개고·휴식에 두세요.",
+      "피드백은 한 번에 하나만 반영하고, 지수가 낮은 달에는 새 제출보다 개고·구성 정리·휴식에 두세요.",
     );
   } else if (primary?.topicId === "wealth") {
     actions.push(
@@ -614,11 +700,12 @@ function buildPage3(reading, analysisYear, topics, horizon) {
   const yeonhwa = isCreativeTopic(primary)
     ? [
         `${name} 님, 남겨 주신 시나리오·작품 질문은 이미 ‘쓰고 싶은 마음’이 나침반이 되어 있다는 뜻입니다. 조급함보다, 한 장면을 끝까지 밀고 가려는 성실함이 먼저입니다.`,
-        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하는 판결이 아니라, 언제 쓰고 언제 고치고 언제 내면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하는 판결이 아니라, 언제 쓰고 언제 고치고 언제 제출하면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
         openYear
           ? `비교적 열린 해(${openYear}년)에는 작품 한 편의 완성도를 목표로 삼고, 그 전 해부터 개고와 피드백을 쌓으세요. 연화선생은 제작사 채택을 보장하지 않으니, 오늘 쓸 장면 하나만 고르시면 됩니다.`
           : "연화선생은 제작사 채택·공모 합격을 단정하거나 보장하지 않습니다. 오늘 쓸 수 있는 장면 하나만 고르시면, 그 한 장이 모여 작품이 됩니다.",
         "마음이 급할수록 수면과 한 끼, 그리고 ‘오늘은 여기까지’라는 마감을 지키세요. 몸이 안정되면 문장이 맑아지고, 맑은 문장이 곧 가장 가까운 개운입니다.",
+        `연화선생의 종합 조언: ${name} 님의 시나리오는 ‘빠른 제출’이 아니라 ‘믿을 수 있는 완성도’에서 힘을 얻습니다. 실제 마감일을 달력에 먼저 적고, 그 전에 인물·갈등·결말만은 스스로 통과할 수 있게 다듬으세요. 채택 여부는 하늘의 단정이 아니라 작품과 타이밍의 만남이니, 오늘 고칠 장면 하나만 선택하시면 됩니다.`,
       ]
     : [
         `${name} 님, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
@@ -656,7 +743,7 @@ export function buildConcernDeepContent(reading, analysisYear) {
   const yearPack = reading.yearFortune?.byYear?.[year] || null;
   const windowYears = yearsInWindow(reading.tenYear?.years, year, horizon);
 
-  const page1 = buildPage1(reading, year, topics, yearPack, windowYears);
+  const page1 = buildPage1(reading, year, topics, yearPack, windowYears, concern);
   const page2 = buildPage2(reading, year, topics);
   const page3 = buildPage3(reading, year, topics, horizon);
 

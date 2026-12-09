@@ -3,6 +3,7 @@ import {
   STEM_ELEMENT,
   branchRelation,
   clamp,
+  gwa,
   koDiShi,
   koDiShiOf,
   koGz,
@@ -312,7 +313,7 @@ function practiceLine(month, meta, bestHint, chart) {
     (c) => yearNum >= Number(c.startYear) && yearNum <= Number(c.endYear) && c.gz,
   );
   const daeLabel = dae?.gzKo || (dae?.gz ? koGz(dae.gz) : "");
-  const daeBit = daeLabel ? `대운 ${daeLabel}과 맞춰` : "";
+  const daeBit = daeLabel ? `${gwa(`대운 ${daeLabel}`)} 맞춰` : "";
   if (meta.score >= 70) {
     return `${month}월에는 ${daeBit || "세운·월운에 맞춰"} 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
   }
@@ -444,7 +445,7 @@ function buildGuides(year, months, profile, yearMeta) {
     {
       id: "people",
       question: "사람 문제로 마음이 무거운가요?",
-      preview: `${status}과 대인 흐름은 ${byRel.month}월에 풀리기 쉽습니다.`,
+      preview: `${gwa(status)} 대인 흐름은 ${byRel.month}월에 풀리기 쉽습니다.`,
       answer: easeSentence(
         `${byRel.month}월(${byRel.jieqiLabel})에 사람과 약속이 붙기 쉽습니다. ${byRel.relation} ${yearMeta.level}인 해이니, 관계는 한 번에 해결하려 하지 말고 달마다 짧게 확인하세요. 대인 지수가 낮은 ${hardRel.month}월에는 감정적인 결정을 하루 미루세요.`,
       ),

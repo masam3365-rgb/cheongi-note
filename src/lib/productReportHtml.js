@@ -1905,7 +1905,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
       ])
     : sectionBlocks(`맞춤 심층 · ${data.analysisYear}년 기회·주의 달`, "맞춤2", [yearOppCard]);
   // 실천·연화는 맺음 장에 반드시 함께
-  const page3 = sectionBlocks(`맞춤 심층 · ${data.outlook.rangeLabel}과 실천`, "맞춤3", [
+  const page3 = sectionBlocks(`맞춤 심층 · ${data.outlook.rangeLabel} · 실천`, "맞춤3", [
     outlookCard,
     actionCard,
     yeonhwaCard,

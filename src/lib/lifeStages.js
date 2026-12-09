@@ -3,7 +3,7 @@
  * 대운 시작 나이·간지·순행/역행 계산은 chart 엔진 값을 그대로 씁니다.
  */
 
-import { STEM_ELEMENT, BRANCH_ELEMENT, branchRelation, tenGod, koGz } from "./ganzhi.js";
+import { STEM_ELEMENT, BRANCH_ELEMENT, branchRelation, tenGod, koGz, gwa } from "./ganzhi.js";
 
 /** @typedef {{ id: string, title: string, shortTitle: string, from: number, to: number, hint: string }} LifeStage */
 
@@ -120,7 +120,7 @@ export function decadeAdviceForCycle(cycle, chart = null) {
           ? "정리·전수·건강이 우선입니다. 벌리기보다 지키는 선택이 이득입니다."
           : "밀 일과 지킬 일을 나누어 보세요.";
 
-  const stageBit = names ? `생애 단계 ${names}과 겹칩니다. ` : "";
+  const stageBit = names ? `생애 단계 ${gwa(names)} 겹칩니다. ` : "";
   const bits = [`이 10년 대운(${displayDaYunLabel(cycle)})은 ${stageBit}${ageTip}`];
 
   if (chart) {
