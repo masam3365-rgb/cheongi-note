@@ -135,19 +135,19 @@ function clipAtSentence(text, max = 160) {
 
 /** 주제 전용 서양 문장만 — 태양·달·상승 전문은 본원 서양 장에 1회 */
 function westernLines(western, topicId, item) {
-  // 서양 교차는 핵심 2줄만 — 동일 서두 반복·장황한 행성 나열 방지
+  // 서양 교차는 핵심 1~2줄 — 동일 서두 반복·조사 오류 방지
   const fromItem = (item.western?.paragraphs || []).filter(Boolean);
   const bits = [];
   const place = western?.place?.label || western?.place?.name || "";
+  const rising = western?.rising?.name || "—";
+  const sun = western?.sun?.name || "—";
+  const moon = western?.moon?.name || "—";
   if (topicId === "newyear") {
     if (place) {
-      bits.push(
-        `상승·하우스는 출생지 ${place} 기준 근사 계산입니다. ${western.rising?.name || "상승"}·태양 ${western.sun?.name || "—"}·달 ${western.moon?.name || "—"}을 한 해 페이스 참고로만 보세요.`,
-      );
+      bits.push(`상승·하우스는 출생지 ${place} 기준 근사 계산입니다.`);
     }
-    // 긴 summary를 글자수 절단하지 않음 — ‘세 가지…’가 ‘세’만 남는 잘림 방지
     bits.push(
-      `겉인상(상승 ${western?.rising?.name || "—"}) · 목표(태양 ${western?.sun?.name || "—"}) · 속마음(달 ${western?.moon?.name || "—"}) 세 가지를 한 해 페이스 참고로만 보세요.`,
+      `겉인상은 상승 ${rising}, 목표 감각은 태양 ${sun}, 속마음은 달 ${moon}에 가깝습니다. 세 가지를 한 해 페이스 참고로만 보세요.`,
     );
   } else {
     bits.push(...fromItem.map((line) => clipAtSentence(line, 180)));

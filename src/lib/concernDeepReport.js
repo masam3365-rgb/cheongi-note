@@ -101,8 +101,16 @@ function sortMonthsByTopic(months, topicId) {
   return [...(months || [])].sort((a, b) => (b[field] || 0) - (a[field] || 0));
 }
 
-function monthTip(m, topicId) {
+function isCreativeTopic(topic) {
+  return Boolean(topic?.creativeTrack) || /창작|작품|시나리오|작가|영화|출판/.test(String(topic?.title || ""));
+}
+
+function monthTip(m, topicId, creative = false) {
   if (!m) return "";
+  if (creative) {
+    // 창작 질문은 직업·표현 기운을 우선하고, 없으면 종합
+    return m.career || m.summary || m.practice || "";
+  }
   if (topicId === "wealth" || topicId === "business") return m.wealth || m.summary;
   if (topicId === "career" || topicId === "retirement") return m.career || m.summary;
   if (["marriage", "compatibility", "family", "children"].includes(topicId)) {
@@ -111,11 +119,24 @@ function monthTip(m, topicId) {
   return m.summary;
 }
 
-function topicAxisLabel(topicId) {
+function topicAxisLabel(topicId, creative = false) {
+  if (creative) return "창작·성과 지수";
   if (topicId === "wealth" || topicId === "business") return "재물 지수";
   if (topicId === "career" || topicId === "retirement") return "직장 지수";
   if (["marriage", "compatibility", "family", "children"].includes(topicId)) return "대인 지수";
   return "종합 지수";
+}
+
+/** 문장 중간 절단 없이 완결 — 길면 마지막 완결 문장까지만 */
+function completeTip(text, max = 220) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (!s) return "월운 참고";
+  if (s.length <= max) return s;
+  const head = s.slice(0, max);
+  const ended = head.match(/^[\s\S]*[다요까]\./);
+  if (ended && ended[0].length >= Math.floor(max * 0.45)) return ended[0];
+  const spaced = head.replace(/\s+\S*$/, "").trim();
+  return spaced || s.slice(0, max);
 }
 
 /** 직업·면접 문구가 금전 질문에 섞이지 않게 필터 */
@@ -238,6 +259,27 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
     const overall =
       yearPack?.score != null ? yearPack.score : yRow?.score;
     const overallLevel = yearPack?.level || yRow?.level || "—";
+    if (isCreativeTopic(topic)) {
+      const writeMonths = best.slice(0, 2).map((m) => `${m.month}월`).join("·") || "—";
+      const submitMonths = best.slice(0, 3).map((m) => `${m.month}월`).join("·") || "—";
+      const polishMonths = hard.slice(0, 2).map((m) => `${m.month}월`).join("·") || "—";
+      return [
+        `핵심 답: ${analysisYear}년 시나리오·작품은 ‘언제 채택될까’보다, 원고를 끝까지 다듬는 달과 제출·제안하는 달을 나누는 해가 맞습니다. 제작사 채택·성공을 단정하지 않으며, 실제 마감일과 작품 완성도를 우선하세요.`,
+        score != null
+          ? `명리 근거: ${analysisYear}년 창작·성과(직장 전용) ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}). 식상·비겁·관성이 겹치는 달은 표현·수정·제안의 페이스가 달라집니다.`
+          : `명리 근거: 원국·대운·세운·월운의 직장·표현 지수를 창작 일정 참고로만 읽습니다.`,
+        best.length
+          ? `작품 작성·수정에 비교적 힘이 실리는 달: ${writeMonths}. 초고·개고·장면 다듬기를 이 달에 몰아 두면 진도가 납니다.`
+          : "",
+        best.length
+          ? `제출·제안·피칭을 참고할 달: ${submitMonths}. 완성도가 기준선에 오른 뒤에만 제작사·공모·투고 일정을 넣으세요.`
+          : "",
+        hard.length
+          ? `속도를 낮출 달: ${polishMonths}. 새 투고보다 기존 원고 점검·피드백 반영·휴식에 두세요.`
+          : "",
+        textOfYear(yRow, "career") ? `${analysisYear}년 일의 온도: ${textOfYear(yRow, "career")}` : "",
+      ].filter(Boolean);
+    }
     const role = reading.profile?.role;
     const roleHint =
       role === "seeker"
@@ -374,7 +416,8 @@ function buildPage2(reading, analysisYear, topics) {
   const yearPack = reading.yearFortune?.byYear?.[analysisYear];
   const primary = topics[0];
   const topicId = primary?.topicId || "newyear";
-  const axisLabel = topicAxisLabel(topicId);
+  const creative = isCreativeTopic(primary);
+  const axisLabel = topicAxisLabel(topicId, creative);
   const months = [...(yearPack?.months || [])].sort((a, b) => Number(a.month) - Number(b.month));
   const ranked = yearPack?.months ? sortMonthsByTopic(yearPack.months, topicId) : [];
   const best = ranked.slice(0, 3);
@@ -386,20 +429,30 @@ function buildPage2(reading, analysisYear, topics) {
   const hardSet = new Set(hard.map((m) => Number(m.month)));
 
   const intro = yearPack
-    ? `${analysisYear}년 1~12월은 「${primary?.title || "종합"}」 ${axisLabel}로 읽습니다. 아래 기회·주의 달은 모두 같은 ${axisLabel} 순위이며, 종합 월운(전체 점수)과 섞지 않았습니다. 지수는 참고 지표일 뿐 사건 발생을 뜻하지 않습니다.`
+    ? creative
+      ? `${analysisYear}년 1~12월은 「${primary?.title || "창작·작품·성과"}」 ${axisLabel}(직장 전용 지수)로 읽습니다. 작성·수정에 힘이 실리는 달과 제출·제안을 미룰 달을 나누며, 채택·성공을 단정하지 않습니다.`
+      : `${analysisYear}년 1~12월은 「${primary?.title || "종합"}」 ${axisLabel}로 읽습니다. 아래 기회·주의 달은 모두 같은 ${axisLabel} 순위이며, 종합 월운(전체 점수)과 섞지 않았습니다. 지수는 참고 지표일 뿐 사건 발생을 뜻하지 않습니다.`
     : `${analysisYear}년 월운 데이터가 없어 임의로 달을 만들지 않았습니다.`;
 
   const monthLines = [];
-  const seenTips = new Set();
   months.forEach((m) => {
-    const tip = monthTip(m, topicId) || m.summary || "";
+    const tip = monthTip(m, topicId, creative) || m.summary || "";
     const tag = bestSet.has(Number(m.month))
-      ? "기회에 가까운 달"
+      ? creative
+        ? "작성·제안에 가까운 달"
+        : "기회에 가까운 달"
       : hardSet.has(Number(m.month))
-        ? "속도를 낮출 달"
+        ? creative
+          ? "수정·휴식에 둘 달"
+          : "속도를 낮출 달"
         : "흐름 점검";
-    const practice =
-      topicId === "wealth" || topicId === "business"
+    const practice = creative
+      ? bestSet.has(Number(m.month))
+        ? "초고·개고 진도 확보"
+        : hardSet.has(Number(m.month))
+          ? "투고 보류·원고 점검"
+          : "하루 분량만 쓰기"
+      : topicId === "wealth" || topicId === "business"
         ? bestSet.has(Number(m.month))
           ? "입금·장부 맞추기"
           : hardSet.has(Number(m.month))
@@ -417,24 +470,23 @@ function buildPage2(reading, analysisYear, topics) {
               ? "결정은 하루 미루기"
               : "일정만 가볍게 점검";
 
-    let tipText = tip;
-    if (seenTips.has(tip) && tip) tipText = tip;
-    else if (tip) seenTips.add(tip);
-    const shortTip = String(tipText || "월운 참고").replace(/\s+/g, " ").trim().slice(0, 72);
-    monthLines.push(`${m.month}월(${m.level || "—"}) · ${tag} — ${shortTip} · ${practice}`);
+    const fullTip = completeTip(tip, 200);
+    monthLines.push(`${m.month}월(${m.level || "—"}) · ${tag} — ${fullTip} · ${practice}`);
   });
 
-  // 가이드는 같은 주제 지수로 맞춘 문장만 — 월 목록과 모순되면 생략
+  // 가이드는 같은 주제 지수로 맞춘 문장만 — 창작 질문에는 일반 이직 가이드를 붙이지 않음
   const guideId =
-    topicId === "career" || topicId === "business" || topicId === "retirement"
-      ? "job"
-      : topicId === "wealth"
-        ? "money"
-        : topicId === "health"
-          ? "health"
-          : ["marriage", "family", "compatibility", "children"].includes(topicId)
-            ? "people"
-            : null;
+    creative
+      ? null
+      : topicId === "career" || topicId === "business" || topicId === "retirement"
+        ? "job"
+        : topicId === "wealth"
+          ? "money"
+          : topicId === "health"
+            ? "health"
+            : ["marriage", "family", "compatibility", "children"].includes(topicId)
+              ? "people"
+              : null;
   const guide = (yearPack?.guides || []).find((g) => g.id === guideId);
   if (guide?.answer && !isOffTopicLine(guide.answer, topics)) {
     const g = String(guide.answer).trim();
@@ -443,8 +495,16 @@ function buildPage2(reading, analysisYear, topics) {
       hardSet.has(Number(guide.cautionMonth)) ||
       bestSet.has(Number(guide.targetMonth));
     if (g && cautionOk) {
-      monthLines.push(`${axisLabel} 요약: ${g}`);
+      monthLines.push(`${axisLabel} 요약: ${completeTip(g, 240)}`);
     }
+  }
+  if (creative && best.length) {
+    monthLines.push(
+      `창작 일정 요약: 작성·수정은 ${best
+        .slice(0, 2)
+        .map((m) => `${m.month}월`)
+        .join("·")}에 진도를 두고, 제출·제안은 완성도가 오른 뒤에만 잡으세요.`,
+    );
   }
 
   return { intro, monthLines, best, hard, axisLabel };
@@ -491,7 +551,17 @@ function buildPage3(reading, analysisYear, topics, horizon) {
       .forEach((a) => actions.push(a));
   }
 
-  if (primary?.topicId === "wealth") {
+  if (isCreativeTopic(primary)) {
+    actions.push(
+      "이번 주, 시나리오·작품의 ‘오늘 쓸 장면 하나·고칠 장면 하나’만 메모에 적으세요. 분량보다 완결된 장면이 우선입니다.",
+    );
+    actions.push(
+      "제출·피칭 일정은 실제 마감일과 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 달력에 올리세요. 채택을 단정하지 않습니다.",
+    );
+    actions.push(
+      "피드백은 한 번에 하나만 반영하고, 점수 낮은 달에는 새 투고보다 개고·휴식에 두세요.",
+    );
+  } else if (primary?.topicId === "wealth") {
     actions.push(
       "이번 주, 수입·고정비·빚 상환액을 한 장에 적어 ‘남은 돈’을 먼저 확인하세요. 큰 투자나 보증은 하루 미루는 편이 안전합니다.",
     );
@@ -512,16 +582,24 @@ function buildPage3(reading, analysisYear, topics, horizon) {
     );
   }
 
-  if (opportunities[0]) {
+  if (opportunities[0] && !isCreativeTopic(primary)) {
     actions.push(
       `${analysisYear}~${analysisYear + horizon - 1}년 안에서 상대적으로 열린 해에는 목표를 하나로 좁히고, 그 전 해부터 서류·장부·관계를 쌓아 두세요.`,
+    );
+  } else if (opportunities[0] && isCreativeTopic(primary)) {
+    actions.push(
+      `${analysisYear}~${analysisYear + horizon - 1}년 안에서 상대적으로 열린 해에는 작품 한 편을 끝까지 완성하는 목표만 두고, 그 전 해부터 개고·피드백을 쌓아 두세요.`,
     );
   }
 
   const ys = yongsinBundle(reading.chart);
-  if (ys.hee !== "—") {
+  if (ys.hee !== "—" && !isCreativeTopic(primary)) {
     actions.push(
       `숨이 트이기 쉬운 기운(${favorBundlePhrase(ys.hee)})을 들이는 작은 규칙 하나를 이번 주 메모에 적어 보세요.`,
+    );
+  } else if (ys.hee !== "—" && isCreativeTopic(primary)) {
+    actions.push(
+      `숨이 트이기 쉬운 기운(${favorBundlePhrase(ys.hee)})을 책상·조명·짧은 산책처럼 창작 루틴에 하나만 들이세요.`,
     );
   }
 
@@ -533,14 +611,23 @@ function buildPage3(reading, analysisYear, topics, horizon) {
   const name = reading.displayName || "당신";
   const topic = topics.map((t) => t.title).join(" · ") || "삶의 흐름";
   const openYear = oppRows[0]?.y?.year;
-  const yeonhwa = [
-    `${name} 님, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
-    `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 ‘운명이 정해졌다’는 판결이 아니라, 언제 준비하고 언제 쉬면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
-    openYear
-      ? `비교적 열린 해(${openYear}년)에는 목표를 하나로 좁히고 그 전 해부터 서류·장부·관계를 쌓으세요. 연화선생은 성공·상환을 보장하지 않으니, 오늘 할 작은 일 하나만 고르시면 됩니다.`
-      : "연화선생은 성공·부채 상환·건강 회복을 단정하거나 보장하지 않습니다. 오늘 할 수 있는 작은 일 하나만 고르시면, 그 한 걸음이 모여 물줄기가 됩니다.",
-    "마음이 급할수록 수면과 한 끼를 지키세요. 몸이 안정되면 판단이 맑아지고, 맑은 판단이 곧 가장 가까운 개운입니다.",
-  ];
+  const yeonhwa = isCreativeTopic(primary)
+    ? [
+        `${name} 님, 남겨 주신 시나리오·작품 질문은 이미 ‘쓰고 싶은 마음’이 나침반이 되어 있다는 뜻입니다. 조급함보다, 한 장면을 끝까지 밀고 가려는 성실함이 먼저입니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하는 판결이 아니라, 언제 쓰고 언제 고치고 언제 내면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
+        openYear
+          ? `비교적 열린 해(${openYear}년)에는 작품 한 편의 완성도를 목표로 삼고, 그 전 해부터 개고와 피드백을 쌓으세요. 연화선생은 제작사 채택을 보장하지 않으니, 오늘 쓸 장면 하나만 고르시면 됩니다.`
+          : "연화선생은 제작사 채택·공모 합격을 단정하거나 보장하지 않습니다. 오늘 쓸 수 있는 장면 하나만 고르시면, 그 한 장이 모여 작품이 됩니다.",
+        "마음이 급할수록 수면과 한 끼, 그리고 ‘오늘은 여기까지’라는 마감을 지키세요. 몸이 안정되면 문장이 맑아지고, 맑은 문장이 곧 가장 가까운 개운입니다.",
+      ]
+    : [
+        `${name} 님, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 ‘운명이 정해졌다’는 판결이 아니라, 언제 준비하고 언제 쉬면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
+        openYear
+          ? `비교적 열린 해(${openYear}년)에는 목표를 하나로 좁히고 그 전 해부터 서류·장부·관계를 쌓으세요. 연화선생은 성공·상환을 보장하지 않으니, 오늘 할 작은 일 하나만 고르시면 됩니다.`
+          : "연화선생은 성공·부채 상환·건강 회복을 단정하거나 보장하지 않습니다. 오늘 할 수 있는 작은 일 하나만 고르시면, 그 한 걸음이 모여 물줄기가 됩니다.",
+        "마음이 급할수록 수면과 한 끼를 지키세요. 몸이 안정되면 판단이 맑아지고, 맑은 판단이 곧 가장 가까운 개운입니다.",
+      ];
 
   return {
     rangeLabel: `${analysisYear}~${analysisYear + horizon - 1}년`,

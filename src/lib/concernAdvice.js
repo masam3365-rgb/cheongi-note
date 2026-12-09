@@ -58,6 +58,42 @@ const TOPIC_RULES = [
     softKeys: ["직업"],
   },
   {
+    // 창작·작품·성과 — career 축(직장 지수)으로 읽되 제목·답변은 창작 전용
+    id: "career",
+    aliasTitle: "창작·작품·성과",
+    creativeTrack: true,
+    keys: [
+      "시나리오",
+      "작가",
+      "영화",
+      "출판",
+      "창작",
+      "작품",
+      "공모전",
+      "각본",
+      "소설",
+      "원고",
+      "제작사",
+      "연출",
+      "드라마",
+      "투고",
+      "피칭",
+      "시나리",
+      "집필",
+      "문학",
+    ],
+    phrases: [
+      "작품.*제출",
+      "시나리오.*작성",
+      "시나리오.*제출",
+      "영화.*제작",
+      "제작사.*제출",
+      "공모.*지원",
+      "원고.*마감",
+      "작품.*계약",
+    ],
+  },
+  {
     id: "marriage",
     keys: ["결혼", "혼인", "배우자", "연애", "소개팅", "약혼", "예식", "연인"],
     phrases: ["결혼운", "배우자궁"],
@@ -194,6 +230,20 @@ function scoreTopicRule(text, rule) {
     score += 3;
   }
 
+  // 창작 문맥에서 ‘계약’만으로 이사·부동산(moving)이 이기지 않게
+  if (
+    rule.id === "moving" &&
+    /시나리오|영화|출판|창작|작품|공모|작가|각본|원고|제작사|투고/.test(text) &&
+    !/이사|전세|월세|부동산|등기|아파트|매매|집\s*계약/.test(text)
+  ) {
+    score = Math.max(0, score - 5);
+  }
+
+  // 창작 트랙 가산
+  if (rule.creativeTrack && /시나리오|영화|출판|창작|작품|공모|작가|각본|제작사/.test(text)) {
+    score += 3;
+  }
+
   return score;
 }
 
@@ -217,11 +267,25 @@ export function matchConcernTopics(concernText, { limit = 3 } = {}) {
     if (score <= 0) continue;
     const prev = byId.get(rule.id);
     const title = catalogTitle(rule.id, rule);
+    const row = {
+      topicId: rule.id,
+      title,
+      score,
+      creativeTrack: Boolean(rule.creativeTrack),
+      studyTrack: Boolean(rule.studyTrack),
+    };
     if (!prev || score > prev.score) {
-      byId.set(rule.id, { topicId: rule.id, title, score });
+      byId.set(rule.id, row);
     } else if (score === prev.score && rule.aliasTitle) {
-      // 학업 트랙 제목 유지
-      byId.set(rule.id, { ...prev, title: rule.aliasTitle });
+      // 학업·창작 트랙 제목 유지(점수 동점)
+      byId.set(rule.id, {
+        ...prev,
+        title: rule.aliasTitle,
+        creativeTrack: prev.creativeTrack || row.creativeTrack,
+        studyTrack: prev.studyTrack || row.studyTrack,
+      });
+    } else if (rule.creativeTrack && score >= prev.score) {
+      byId.set(rule.id, { ...row, score: Math.max(score, prev.score) });
     }
   }
 

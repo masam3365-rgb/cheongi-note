@@ -247,10 +247,12 @@ function buildRisks(chart, engines) {
   }
   if (clash || gods.includes("편관") || branches.includes(chart.specials.yeokma)) {
     risks.push({
-      id: "accident",
-      title: "사고와 몸 부상",
-      warning: "이동이 잦거나 일정이 부딪히면 발, 허리, 교통 사고가 따라오기 쉽습니다. 피곤한 날의 운전과 야근이 겹치면 신호가 커집니다.",
-      remedy: "급한 날에는 대중교통과 충분한 수면을 먼저 고르세요. 침대는 문 바로 앞과 날카로운 모서리를 피하고, 밤길은 밝은 신발을 신으세요.",
+      id: "safety",
+      title: "이동·일정 안전관리",
+      warning:
+        "이동이 잦거나 일정이 겹치면 몸과 집중력이 먼저 지치기 쉽습니다. 피곤한 날의 장거리 이동과 야근이 겹치면 실수·지연 신호가 커집니다.",
+      remedy:
+        "급한 날에는 여유 있는 이동 수단과 충분한 수면을 먼저 고르세요. 침대는 문 바로 앞과 날카로운 모서리를 피하고, 밤길·운전은 휴식 뒤에 계획하세요.",
     });
   }
   if (gods.includes("겁재") || gods.includes("비견") || harm) {
