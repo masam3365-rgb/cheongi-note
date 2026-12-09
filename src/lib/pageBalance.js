@@ -635,7 +635,7 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
   }
   // 여전히 얇으면 미사용 삽화 1개 — 주의·실천·노후·신년 단독 장은 장식 그림으로 채우지 않음
   const skipOrnament =
-    /주의할 점|생활 속 실천|노후|신년|월별 리듬|대운 상세/.test(out) &&
+    /주의할 점|생활 속 실천|노후|신년|월별 리듬|월별 생활 리듬|대운 상세|핵심 요약/.test(out) &&
     !/data-visual=/.test(out);
   if (!skipOrnament && estimateBodyWeight(out) < Math.min(minWeight + 80, 640)) {
     const orn = bank.takeOrnament();
@@ -720,13 +720,15 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     let weight = estimateBodyWeight(body);
     const curIsTocOrIntro = /目次|목차|리포트 시작/.test(body);
     const curKeepApart = /keep-apart/.test(cur);
+    const curMonthRhythm = /월별 리듬|월별 생활 리듬/.test(body || "");
     // 일반 flow: 소제목 장을 앞 본문에 이어 붙여 하단 60~80% 공백을 줄임
-    while (!curIsTocOrIntro && !curKeepApart && weight < SPARSE_SOFT && i + 1 < preSplit.length) {
+    while (!curIsTocOrIntro && !curKeepApart && !curMonthRhythm && weight < SPARSE_SOFT && i + 1 < preSplit.length) {
       const next = preSplit[i + 1];
       if (/cover-page/.test(next)) break;
       // 다음이 새 장(부/세운/월운)이면 합치지 않음
       if (/\bchapter\b/.test(next) || /keep-apart/.test(next)) break;
       const nextBody = extractDense(next);
+      if (/월별 리듬|월별 생활 리듬|개인 맞춤 심층|맞춤[123]/.test(nextBody || "")) break;
       if (nextBody == null) break;
       if (/目次|목차|리포트 시작/.test(nextBody)) break;
       const nextW = estimateBodyWeight(nextBody);

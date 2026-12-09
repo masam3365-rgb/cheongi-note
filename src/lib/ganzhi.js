@@ -225,6 +225,43 @@ export function koDiShi(value) {
   return DISHI_KO[value] || value || "";
 }
 
+/** 일간 기준 장생 기점(양순·음역) */
+const CHANG_SHENG_START = {
+  甲: "亥",
+  乙: "午",
+  丙: "寅",
+  丁: "酉",
+  戊: "寅",
+  己: "酉",
+  庚: "巳",
+  辛: "子",
+  壬: "申",
+  癸: "卯",
+};
+
+const DISHI_ORDER_CN = ["长生", "沐浴", "冠带", "临官", "帝旺", "衰", "病", "死", "墓", "绝", "胎", "养"];
+
+/**
+ * 일간 대비 지지의 12운성(한자).
+ * lunar-javascript get*DiShi()는 해당 순간의 일간 기준이므로,
+ * 세운·월운처럼 ‘다른 날’의 간지를 볼 때는 반드시 원국 일간으로 다시 계산한다.
+ */
+export function diShiOf(dayStem, branch) {
+  const start = CHANG_SHENG_START[dayStem];
+  if (!start || !branch) return "";
+  const startIdx = BRANCHES.indexOf(start);
+  const branchIdx = BRANCHES.indexOf(branch);
+  if (startIdx < 0 || branchIdx < 0) return "";
+  const yang = stemIndex(dayStem) % 2 === 0;
+  const offset = yang ? mod(branchIdx - startIdx, 12) : mod(startIdx - branchIdx, 12);
+  return DISHI_ORDER_CN[offset] || "";
+}
+
+/** 일간 대비 지지의 12운성(한글) */
+export function koDiShiOf(dayStem, branch) {
+  return koDiShi(diShiOf(dayStem, branch));
+}
+
 export function koNaYin(value) {
   return NAYIN_KO[value] || [...String(value ?? "")].map((ch) => ELEMENT_KO[ch] || ch).join("");
 }

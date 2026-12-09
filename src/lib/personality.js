@@ -139,14 +139,21 @@ function buildPersonality(chart) {
     lack,
     balance: easeSentence((() => {
       const minCount = Math.min(...ranked.map((r) => Number(r.value)));
+      const maxCount = Math.max(...ranked.map((r) => Number(r.value)));
       const leastNames = ranked.filter((r) => Number(r.value) === minCount).map((r) => r.name);
+      const mostNames = ranked.filter((r) => Number(r.value) === maxCount).map((r) => r.name);
+      const countParticle = (n) => (/[036]/.test(String(n).slice(-1)) ? "으로" : "로");
       const leastLabel =
         leastNames.length > 1
-          ? `${leastNames.join("·")}(개수 ${minCount}${/[036]/.test(String(minCount).slice(-1)) ? "으로" : "로"} 동일)`
+          ? `${leastNames.join("·")}(개수 ${minCount}${countParticle(minCount)} 공동 최소)`
           : leastNames[0] || ranked[ranked.length - 1].name;
+      const mostLabel =
+        mostNames.length > 1
+          ? `${mostNames.join("·")}(개수 ${maxCount}${countParticle(maxCount)} 공동 최다)`
+          : mostNames[0] || ranked[0].name;
       const helpMin = Math.min(...help.map((el) => Number(chart.count[el] ?? 0)));
       const fillLabel = help.filter((el) => Number(chart.count[el] ?? 0) === helpMin).join("·") || lack;
-      return `오행 개수는 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 가장 많은 기운은 ${ranked[0].name}, 개수로 가장 적은 기운은 ${leastLabel}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 모자란 쪽(${fillLabel})입니다. ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`;
+      return `오행 개수는 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 가장 많은 기운은 ${mostLabel}, 개수로 가장 적은 기운은 ${leastLabel}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 모자란 쪽(${fillLabel})입니다. ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`;
     })()),
   };
 }

@@ -4,6 +4,7 @@ import {
   branchRelation,
   clamp,
   koDiShi,
+  koDiShiOf,
   koGz,
   levelFromScore,
   mainStem,
@@ -76,12 +77,19 @@ function yearGanzhi(year) {
   return { gan: eight.getYearGan(), zhi: eight.getYearZhi() };
 }
 
-function monthPillar(year, month) {
+/**
+ * 양력 N월 대표 월주 — 중순(15일) 기준 절기 월 간지.
+ * (절입은 대개 4~8일이라 15일은 해당 절기 월에 안정적으로 속함)
+ * 12운성은 원국 일간 기준으로 다시 계산(임의일 일간 기준 getMonthDiShi 금지).
+ */
+function monthPillar(year, month, dayStem = "") {
   const eight = Solar.fromYmd(year, month, 15).getLunar().getEightChar();
+  const gan = eight.getMonthGan();
+  const zhi = eight.getMonthZhi();
   return {
-    gan: eight.getMonthGan(),
-    zhi: eight.getMonthZhi(),
-    diShi: koDiShi(eight.getMonthDiShi()),
+    gan,
+    zhi,
+    diShi: dayStem ? koDiShiOf(dayStem, zhi) : koDiShi(eight.getMonthDiShi()),
     hide: (Array.isArray(eight.getMonthHideGan())
       ? eight.getMonthHideGan()
       : String(eight.getMonthHideGan() || "").split(",")
@@ -166,7 +174,7 @@ function watchDays(year, month, chart, meta) {
     const zhi = eight.getDayZhi();
     const rel = branchRelation(chart.dayBranch, zhi);
     if (rel === "충") {
-      caution.push({ day, tip: "일정·몸이 부딪히기 쉬운 날입니다. 계약·운전·큰 결정은 하루 여유를 두세요." });
+      caution.push({ day, tip: "일정이 겹치기 쉬운 날입니다. 계약·장거리 이동·큰 결정은 하루 여유를 두세요." });
     } else if (rel === "원진") {
       caution.push({ day, tip: "말이 엇갈리기 쉬운 날입니다. 중요한 이야기는 짧게, 만나서 하세요." });
     } else if (rel === "해") {
@@ -193,7 +201,7 @@ function remedyFor(meta, qimen, diShi) {
   const parts = [];
   if (meta.relDay === "충") {
     parts.push(
-      "이사·큰 계약은 날짜를 한 번 더 확인하세요. 진료·수술 일정은 운세가 아니라 의료진의 판단에 따르세요.",
+      "이사·큰 계약은 날짜를 한 번 더 확인하세요. 건강 점검은 생활 리듬 참고이며, 진료 일정은 의료진 판단에 따르세요.",
     );
   } else if (meta.relDay === "합") {
     parts.push("미팅과 소개를 이 달에 잡으면 사람이 붙기 쉽습니다.");
@@ -215,37 +223,104 @@ function remedyFor(meta, qimen, diShi) {
   return parts.slice(0, 3).join(" ");
 }
 
-function summaryLine(year, month, meta, diShi) {
+function relationPhrase(rel) {
+  if (rel === "충") return "일지와 월지가 충";
+  if (rel === "합") return "일지와 월지가 합";
+  if (rel === "원진") return "일지와 월지가 원진";
+  if (rel === "해") return "일지와 월지가 해";
+  if (rel === "자형") return "일지·월지 자형";
+  return "";
+}
+
+function summaryLine(year, month, meta, diShi, chart) {
   const pace = DISHI_EASY[diShi] || "흐름을 살펴야 하는 때";
-  if (meta.score >= 78) return `${month}월은 기회가 먼저 오는 달입니다. ${pace}에 가깝습니다. 미뤄 둔 일을 하나씩 열면 됩니다.`;
-  if (meta.score >= 64) return `${month}월은 차근히 쌓는 달입니다. ${pace}에 맞춰 한 가지만 끝까지 하세요.`;
-  if (meta.score >= 48) return `${month}월은 지키는 달입니다. ${pace}에 가깝습니다. 벌리기보다 정리와 확인이 이득입니다.`;
-  return `${month}월은 속도를 낮출 달입니다. ${pace}에 가깝습니다. 큰 약속은 미루고 몸과 서류를 먼저 보세요.`;
+  const relBit = relationPhrase(meta.relDay);
+  const stemBit =
+    meta.stemRel === "합" ? "천간 합" : meta.stemRel === "충" ? "천간 충" : "";
+  const link = [relBit, stemBit].filter(Boolean).join("·");
+  const tgBit = meta.tg ? `월 십신 ${meta.tg}` : "";
+  const dayKo = koGz(chart?.dayStem || "") || "일간";
+  const head =
+    meta.score >= 78
+      ? `${month}월은 ${dayKo} 기준으로 기회가 먼저 오는 달`
+      : meta.score >= 64
+        ? `${month}월은 ${dayKo} 기준으로 차근히 쌓는 달`
+        : meta.score >= 48
+          ? `${month}월은 ${dayKo} 기준으로 지키는 달`
+          : `${month}월은 ${dayKo} 기준으로 속도를 낮출 달`;
+  const mid = link
+    ? `(${tgBit}${tgBit && link ? " · " : ""}${link})`
+    : tgBit
+      ? `(${tgBit})`
+      : "";
+  const tail =
+    meta.score >= 78
+      ? `${pace}에 가깝습니다. 미뤄 둔 일을 하나씩 열면 됩니다.`
+      : meta.score >= 64
+        ? `${pace}에 맞춰 한 가지만 끝까지 하세요.`
+        : meta.score >= 48
+          ? `${pace}에 가깝습니다. 벌리기보다 정리와 확인이 이득입니다.`
+          : `${pace}에 가깝습니다. 큰 약속은 미루고 수면·서류부터 챙기세요.`;
+  return `${head}${mid ? ` ${mid}` : ""}입니다. ${tail}`;
 }
 
 /** 건강·생활 관리 — 진단·예언이 아니라 페이스 참고(월별로 문장 분기) */
 function healthLine(month, meta, diShi) {
   if (diShi === "병" || diShi === "쇠" || diShi === "사") {
-    return `${month}월은 몸·일정이 겹치기 쉬운 호흡(${diShi})입니다. 수면·식사 리듬을 먼저 챙기고, 진료·검사는 의료진 일정에 따르세요.`;
+    return `${month}월은 몸·일정이 겹치기 쉬운 호흡(${diShi})입니다. 수면·식사 리듬을 먼저 챙기고, 컨디션 점검은 일반 건강관리 차원에서 보세요.`;
   }
   if (meta.relDay === "충") {
-    return `${month}월은 일정 충돌이 나기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.`;
+    return `${month}월은 일정이 겹치기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.`;
   }
   if (meta.score >= 70) {
     return `${month}월은 활동량을 늘려도 되지만, ${month}월 중 쉬는 날을 먼저 달력에 표시해 두면 실수가 줄어듭니다.`;
   }
   if (meta.career >= 70 && meta.score < 64) {
-    return `${month}월은 일은 돌아가도 몸이 따라가기 버거울 수 있습니다. 퇴근 후 일정은 하나 줄이세요.`;
+    return `${month}월은 일은 돌아가도 컨디션이 따라가기 버거울 수 있습니다. 저녁 일정은 하나 줄이세요.`;
   }
-  return `${month}월은 무리한 일정 추가보다 기존 리듬을 지키는 달이 안전합니다. 증상·질환은 운세가 아니라 의료 상담으로 확인하세요.`;
+  return `${month}월은 무리한 일정 추가보다 기존 리듬을 지키는 달이 안전합니다. 컨디션 변화는 운세가 아니라 일반 건강관리·필요 시 의료 상담으로 확인하세요.`;
 }
 
-function practiceLine(month, meta, bestHint) {
+function axisLine(base, meta, chart, axis) {
+  const bits = [base];
+  const rel = relationPhrase(meta.relDay);
+  if (axis === "wealth") {
+    if (meta.relDay === "충") bits.push(`${rel}이라 지출·청구 날짜를 하루 여유 두세요.`);
+    else if (meta.relDay === "합") bits.push(`${rel}이라 정산·협의가 붙기 쉽습니다.`);
+    if (meta.stemRel === "합") bits.push("천간 합이 있어 사람·돈이 한꺼번에 움직일 수 있으니 장부를 먼저 맞추세요.");
+    if (meta.empty) bits.push("공망 기운이 있어 입금·청구 문구를 한 번 더 확인하세요.");
+  } else if (axis === "career") {
+    if (meta.relDay === "충") bits.push(`${rel}이라 보고·마감·역할 범위를 글로 짧게 남기세요.`);
+    else if (meta.relDay === "합") bits.push(`${rel}이라 협업·소개가 붙기 쉽습니다.`);
+    if (meta.tg === "식신" || meta.tg === "상관") {
+      bits.push("표현·결과물(식상)이 돋보이는 달이라 초안·포트폴리오를 먼저 보여 주세요.");
+    }
+    if (chart?.strength?.label === "신약" && meta.score < 60) {
+      bits.push("혼자 밀어붙이기보다 도움을 받는 페이스가 맞습니다.");
+    }
+  } else if (axis === "relation") {
+    if (meta.relDay === "충") bits.push(`${rel}이라 중요한 이야기는 감정이 식은 뒤 짧게 하세요.`);
+    else if (meta.relDay === "합") bits.push(`${rel}이라 식사·짧은 만남이 관계를 풀기 쉽습니다.`);
+    if (meta.relDay === "원진") bits.push("원진 기운이 있어 말보다 일정·돈 이야기를 먼저 맞추세요.");
+  }
+  return bits.filter(Boolean).join(" ");
+}
+
+function practiceLine(month, meta, bestHint, chart) {
+  const yearNum = Number(meta._year || 0);
+  const dae = (chart?.daYun?.cycles || []).find(
+    (c) => yearNum >= Number(c.startYear) && yearNum <= Number(c.endYear) && c.gz,
+  );
+  const daeLabel = dae?.gzKo || (dae?.gz ? koGz(dae.gz) : "");
+  const daeBit = daeLabel ? `대운 ${daeLabel}과 맞춰` : "";
   if (meta.score >= 70) {
-    return `${month}월에는 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
+    return `${month}월에는 ${daeBit || "세운·월운에 맞춰"} 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
   }
   if (meta.wealth <= 50) {
     return `${month}월에는 장부·자동결제만 확인하고, 큰 송금·보증은 다음 달로 미루세요.`;
+  }
+  if (meta.relDay === "충") {
+    return `${month}월에는 신규 약속보다 기존 일정·고정비·수면 점검만 하세요. 큰 결정은 하루 이상 미루세요.`;
   }
   if (meta.score >= 55) {
     return `${month}월에는 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 적고, 큰 확장은 다음 달로 미루세요.`;
@@ -254,21 +329,31 @@ function practiceLine(month, meta, bestHint) {
 }
 
 function buildMonthCard(chart, year, month, qimen) {
-  const pillar = monthPillar(year, month);
+  const pillar = monthPillar(year, month, chart.dayStem);
   const meta = analyzePair(chart, pillar.gan, pillar.zhi, pillar.hideRaw);
+  meta._year = year;
   const label = monthMeta(year, month, pillar.gan, pillar.zhi);
   const watches = watchDays(year, month, chart, meta);
   const specialHints = [];
   if (pillar.zhi === chart.specials.dohwa) specialHints.push("사람 운이 밝아지는 달입니다.");
-  if (pillar.zhi === chart.specials.yeokma) specialHints.push("이동·이직·출장이 붙기 쉬운 달입니다.");
+  if (pillar.zhi === chart.specials.yeokma) specialHints.push("이동·역할 전환·출장이 붙기 쉬운 달입니다.");
   if (pillar.zhi === chart.specials.munchang) specialHints.push("글·시험·서류가 힘을 받는 달입니다.");
   if (meta.empty) specialHints.push("약속이 느슨해질 수 있어 확인이 필요합니다.");
+  const yearGz = yearGanzhi(year);
+  const yearRel = branchRelation(chart.dayBranch, yearGz.zhi);
+  if (yearRel && yearRel !== "무") {
+    specialHints.push(`세운 지지와 일지는 ${yearRel} 관계라 월운과 겹쳐 읽으세요.`);
+  }
   const traditionBits = [
     pillar.diShi ? `12운성 ${pillar.diShi}` : "",
     meta.tg ? `월 십신 ${meta.tg}` : "",
     meta.relDay && meta.relDay !== "무" ? `일지 관계 ${meta.relDay}` : "",
+    meta.stemRel ? `천간 ${meta.stemRel}` : "",
   ].filter(Boolean);
 
+  const wealthBase = WEALTH_LINE[meta.tg] || "돈은 크게 벌기보다 새는 구멍을 막는 달이 맞습니다.";
+  const careerBase = CAREER_LINE[meta.tg] || "일은 새 판보다 맡은 일을 끝까지 마무리하세요.";
+  const relBase = REL_LINE[meta.tg] || "관계는 긴 설명보다 짧은 확인이 도움이 됩니다.";
   const health = easeSentence(healthLine(month, meta, pillar.diShi));
   return {
     ...label,
@@ -277,12 +362,12 @@ function buildMonthCard(chart, year, month, qimen) {
     diShi: pillar.diShi,
     diShiEasy: DISHI_EASY[pillar.diShi] || "",
     hide: pillar.hide,
-    summary: easeSentence(summaryLine(year, month, meta, pillar.diShi)),
-    wealth: easeSentence(WEALTH_LINE[meta.tg] || "돈은 크게 벌기보다 새는 구멍을 막는 달이 맞습니다.", { wealth: true }),
-    career: easeSentence(CAREER_LINE[meta.tg] || "일은 새 판보다 맡은 일을 끝까지 마무리하세요."),
-    relation: easeSentence(REL_LINE[meta.tg] || "관계는 긴 설명보다 짧은 확인이 도움이 됩니다."),
+    summary: easeSentence(summaryLine(year, month, meta, pillar.diShi, chart)),
+    wealth: easeSentence(axisLine(wealthBase, meta, chart, "wealth"), { wealth: true }),
+    career: easeSentence(axisLine(careerBase, meta, chart, "career")),
+    relation: easeSentence(axisLine(relBase, meta, chart, "relation")),
     health,
-    practice: easeSentence(practiceLine(month, meta, specialHints[0] || "")),
+    practice: easeSentence(practiceLine(month, meta, specialHints[0] || "", chart)),
     wealthScore: meta.wealth,
     careerScore: meta.career,
     relationScore: meta.relation,
@@ -310,16 +395,37 @@ function buildGuides(year, months, profile, yearMeta) {
   const hardCareer = [...months].sort((a, b) => a.careerScore - b.careerScore)[0];
   const hardWealth = [...months].sort((a, b) => a.wealthScore - b.wealthScore)[0];
   const hardRel = [...months].sort((a, b) => a.relationScore - b.relationScore)[0];
-  const role = profile?.roleLabel || "지금 하는 일";
+  const role = profile?.roleLabel || "일상·활동";
   const status = profile?.statusLabel || "관계";
+  const roleKey = profile?.role || "general";
+  const jobQuestion =
+    roleKey === "owner"
+      ? "올해 사업·확장을 고민 중이신가요?"
+      : roleKey === "employee"
+        ? "올해 이직·평가를 고민 중이신가요?"
+        : roleKey === "seeker"
+          ? "올해 취업·서류 일정을 고민 중이신가요?"
+          : roleKey === "student"
+            ? "올해 진학·과제·인턴을 고민 중이신가요?"
+            : "올해 일·창작·개인활동의 페이스를 고민 중이신가요?";
+  const jobFocus =
+    roleKey === "owner"
+      ? "사업·계약"
+      : roleKey === "employee"
+        ? "직장·평가"
+        : roleKey === "seeker"
+          ? "구직·서류"
+          : roleKey === "student"
+            ? "학업·기록"
+            : "일·창작·개인활동";
 
   return [
     {
       id: "job",
-      question: "올해 이직이나 창업을 고민 중이신가요?",
+      question: jobQuestion,
       preview: `${year}년에는 ${byCareer.month}월 전후가 움직임이 가장 부드럽습니다.`,
       answer: easeSentence(
-        `${role} 기준으로 보면 ${byCareer.month}월(${byCareer.jieqiLabel})에 일자리·사업 기운이 가장 돕습니다. ${byCareer.career} 반대로 직장 지수가 낮은 ${hardCareer.month}월은 속도를 낮추는 편이 안전합니다.`,
+        `${role} 기준으로 보면 ${byCareer.month}월(${byCareer.jieqiLabel})에 ${jobFocus} 기운이 가장 돕습니다. ${byCareer.career} 반대로 지수가 낮은 ${hardCareer.month}월은 속도를 낮추는 편이 안전합니다.`,
       ),
       targetMonth: byCareer.month,
       cautionMonth: hardCareer.month,
@@ -350,7 +456,7 @@ function buildGuides(year, months, profile, yearMeta) {
       question: "몸과 일정이 자꾸 겹쳐 지치시나요?",
       preview: `${hardOverall.month}월에는 쉬는 날짜를 미리 비워 두세요.`,
       answer: easeSentence(
-        `${hardOverall.month}월은 종합 지수 기준으로 한 해 중 가장 무거운 달입니다. ${hardOverall.summary} 주의일: ${hardOverall.watchDates[0]} 생활 점검일: ${hardOverall.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hardOverall.remedy} 진료·수술 일정은 운세가 아니라 의료진의 판단에 따르세요.`,
+        `${hardOverall.month}월은 종합 지수 기준으로 한 해 중 가장 무거운 달입니다. ${hardOverall.summary} 주의일: ${hardOverall.watchDates[0]} 생활 점검일: ${hardOverall.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hardOverall.remedy} 건강 점검은 일반 관리 차원이며, 진료 일정은 운세가 아니라 의료진 판단에 따르세요.`,
       ),
       targetMonth: hardOverall.month,
       cautionMonth: hardOverall.month,
@@ -392,7 +498,7 @@ export function buildYearFortune(chart, year, engines = {}, profile = null) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const diShi = koDiShi(Solar.fromYmd(year, 7, 1).getLunar().getEightChar().getYearDiShi());
+  const diShi = koDiShiOf(chart.dayStem, gz.zhi);
   const pace = DISHI_EASY[diShi] || "";
 
   const summary = [

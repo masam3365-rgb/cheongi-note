@@ -1556,6 +1556,7 @@ function overviewPage(reading, pageNo) {
   const summaryLines = [
     character?.summary,
     character?.deep,
+    character?.balance,
     `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다. 오행 개수 목${chart.count?.목 || 0}·화${chart.count?.화 || 0}·토${chart.count?.토 || 0}·금${chart.count?.금 || 0}·수${chart.count?.수 || 0}.`,
     `도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi)}. 이번 주에는 도움 기운을 들이는 규칙 하나만 메모하세요.`,
     reading.bridge,
@@ -2288,10 +2289,11 @@ function buildTopicPages(item, reading, western, partLabel) {
       practiceCards.push(counselCard(item.timing.title || "진학·시험·이직 시기", item.timing.lines, pt));
     }
   }
+  // 월별 리듬은 4개월 단위로 분리 — 후반 카드가 인쇄 overflow로 11·12월이 잘리지 않게 함
+  const monthRhythmCards = [];
   if (item.months?.length) {
-    // 건강 월별은 한 장에 12개월을 넣어 전반만 남는 하단 공백을 줄임
     if (item.id === "health" && item.months.length <= 12) {
-      practiceCards.push(
+      monthRhythmCards.push(
         counselCard(
           "월별 생활 리듬 (1~12월)",
           item.months.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
@@ -2299,19 +2301,15 @@ function buildTopicPages(item, reading, western, partLabel) {
         ),
       );
     } else {
-      const mid = Math.ceil(item.months.length / 2);
-      practiceCards.push(
-        counselCard(
-          "월별 리듬 (전반)",
-          item.months.slice(0, mid).map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
-          pt,
-        ),
-      );
-      if (item.months.length > mid) {
-        practiceCards.push(
+      const CHUNK = 4;
+      for (let i = 0; i < item.months.length; i += CHUNK) {
+        const slice = item.months.slice(i, i + CHUNK);
+        const a = slice[0]?.month;
+        const b = slice[slice.length - 1]?.month;
+        monthRhythmCards.push(
           counselCard(
-            "월별 리듬 (후반)",
-            item.months.slice(mid).map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
+            `월별 리듬 (${a}~${b}월)`,
+            slice.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
             pt,
           ),
         );
@@ -2319,40 +2317,70 @@ function buildTopicPages(item, reading, western, partLabel) {
     }
   }
   if (practiceCards.length) {
-    const practicePacked = packBodies(practiceCards, 3, 880);
+    const practicePacked = packBodies(practiceCards, 2, 820);
     practicePacked.forEach((chunk, idx) => {
       const parts = String(chunk).split(/(?=<div class="card[\s"])/).filter(Boolean);
       const title = idx === 0 ? `${item.title} · 생활 속 실천` : `${item.title} · 실천·리듬`;
       const next = sectionBlocks(title, "실천", parts.length ? parts : [chunk]);
-      if (pages.length && bodyWeight(pages[pages.length - 1]) + bodyWeight(next) <= 900) {
+      if (pages.length && bodyWeight(pages[pages.length - 1]) + bodyWeight(next) <= 820) {
         pages[pages.length - 1] = `${pages[pages.length - 1]}\n<hr class="rule" />\n${next}`;
       } else {
         pages.push(next);
       }
     });
   }
+  // 월별 리듬 카드는 각각 별도 장 — soft-merge로 하단 월이 삭제·잘리지 않음
+  monthRhythmCards.filter(Boolean).forEach((cardHtml, idx) => {
+    const title =
+      idx === 0 && !practiceCards.length
+        ? `${item.title} · 생활 속 실천`
+        : `${item.title} · 월별 리듬`;
+    pages.push(sectionBlocks(title, "실천", [cardHtml]));
+  });
 
   // 얇은 주제 장: 같은 주제의 요약·실천만 보강(무관 그래프·반복 문장 금지)
-  // 과병합은 인쇄 분할(논리장≠PDF)을 유발하므로 soft merge만 유지
-  let merged = mergeSparseBodies(pages, 920);
+  // 월별 리듬 장은 병합 금지 — 11·12월 잘림 방지
+  const isMonthRhythm = (html) => /월별 리듬|월별 생활 리듬/.test(String(html || ""));
+  let merged = mergeSparseBodies(
+    pages.filter((b) => !isMonthRhythm(b)),
+    920,
+  );
+  const rhythmPages = pages.filter(isMonthRhythm);
   while (merged.length >= 2) {
     const last = merged[merged.length - 1];
     const prev = merged[merged.length - 2];
+    if (isMonthRhythm(last) || isMonthRhythm(prev)) break;
     if (bodyWeight(last) < 560 && bodyWeight(prev) + bodyWeight(last) <= 880) {
       merged[merged.length - 2] = `${prev}\n<hr class="rule" />\n${last}`;
       merged.pop();
     } else break;
   }
-  return merged.map((body) => {
-    if (bodyWeight(body) >= 540) return body;
+  merged = [...merged, ...rhythmPages];
+  const out = [];
+  for (const body of merged) {
+    if (isMonthRhythm(body) || bodyWeight(body) >= 540) {
+      out.push(body);
+      continue;
+    }
     const bits = [];
+    // 핵심 요약은 자르지 않음 — 문장 전체가 들어가도록
     if (item.summary && !item.waitingPartner) bits.push(pt(`요약 · ${item.summary}`));
     const act = (item.actions || []).filter(Boolean).slice(0, 2);
     act.forEach((a, i) => bits.push(pt(`실천 ${i + 1} · ${a}`)));
     if (!bits.length && core) bits.push(pt(core));
-    if (!bits.length) return body;
-    return `${body}\n${card(`${item.title} · 핵심 요약·실천`, bits.join(""))}`;
-  });
+    if (!bits.length) {
+      out.push(body);
+      continue;
+    }
+    const add = card(`${item.title} · 핵심 요약·실천`, bits.join(""));
+    if (bodyWeight(body) + bodyWeight(add) > 880) {
+      out.push(body);
+      out.push(sectionBlocks(`${item.title} · 핵심 요약·실천`, "실천", [add]));
+    } else {
+      out.push(`${body}\n${add}`);
+    }
+  }
+  return out;
 }
 
 function buildDaYunPages(reading) {
@@ -2813,6 +2841,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   const planLabel = coverPlanLabel("single", item.title);
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const isNewyear = item?.id === "newyear" || topicId === "newyear";
+  // 심층 신년: 관리자 맞춤 질문이 있으면 본문·목차에 반드시 포함
   const hasConcern = isNewyear && hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
@@ -2820,9 +2849,17 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   pages.push(traditionalCover(reading, planLabel, singleOpts));
   n = 1;
   pages.push(reportIntroPage(reading, ++n, singleOpts));
-  pages.push(overviewPage(reading, ++n));
-  // 단품은 용어 안내 1장만 — 불필요한 쪽수 증가 완화
-  pages.push(glossaryGuidePages(reading, ++n)[0]);
+  // 한눈보기·용어는 keep-apart — balance 병합으로 본문이 사라지지 않게
+  {
+    const ov = overviewPage(reading, ++n);
+    pages.push(ov.includes("keep-apart") ? ov : ov.replace(/class="page /, 'class="page keep-apart '));
+  }
+  {
+    const gloss = glossaryGuidePages(reading, ++n)[0];
+    pages.push(
+      gloss.includes("keep-apart") ? gloss : String(gloss).replace(/class="page /, 'class="page keep-apart '),
+    );
+  }
   if (isNewyear) {
     pages.push(tocPage(++n, analysisYear, { hasConcern, singleNewyear: true }));
   }
@@ -3096,7 +3133,7 @@ export function generateFullProductHtml(reading, options = {}) {
     );
     pages.push(
       page(
-        `${head("관재·사고·갈등 예방 개운", "개운3")}
+        `${head("관재·안전·갈등 예방 개운", "개운3")}
         ${(reading.guide.risks || []).map((risk) => card(risk.title, [p(risk.warning), p(`막는 법 · ${risk.remedy}`)].join(""))).join("") || card("예방", p("큰 송금·감정적인 장문·수면 부족을 피하는 것이 가장 싼 개운입니다."))}
         ${card("택일 원칙", [p("좋은 날짜보다 준비된 서류·수면·관계가 먼저입니다."), p(pack.lifetime?.summary || "평생 총운의 큰 물줄기를 기억하고, 월운·세운으로 미세 조정하세요.")].join(""))}`,
         ++n,

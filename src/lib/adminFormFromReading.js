@@ -87,6 +87,7 @@ export function adminFormFromReading(reading) {
     status: normalizeStatus(reading.profile.status),
     role: normalizeRole(reading.profile.role),
     birthPlaceId: String(reading.birthPlaceId || ""),
+    concern: sanitizeConcern(reading.concern || reading.concernAdvice?.concern || ""),
   };
 }
 
@@ -112,6 +113,7 @@ export function resolveAdminForm(lastForm, reading) {
       role: normalizeRole(lastForm.role),
       yaja: Boolean(lastForm.yaja),
       birthPlaceId: String(lastForm.birthPlaceId || ""),
+      concern: sanitizeConcern(lastForm.concern || reading?.concern || ""),
     };
   }
   return adminFormFromReading(reading);

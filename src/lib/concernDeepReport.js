@@ -144,7 +144,7 @@ function roleLabel(reading) {
   if (role === "retiree") return "은퇴 후 생활";
   if (role === "student") return "학업";
   if (role === "employee") return "직장·일";
-  return "일상·생활";
+  return "일상·창작·개인활동";
 }
 
 function isCautiousLevel(level) {
@@ -246,7 +246,7 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears) 
           ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
           : role === "employee"
             ? "직장 생활이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다."
-            : "올해 손댈 일·미룰 일을 하나씩만 정해 달력에 옮기는 편이 흔들림을 줄입니다.";
+            : "직장·사업으로 단정하지 않고, 창작·개인활동·학습·돌봄 중 올해 손댈 일·미룰 일을 하나씩만 달력에 옮기는 편이 흔들림을 줄입니다.";
     const cautious = score != null && score < 62;
     return [
       cautious

@@ -120,6 +120,19 @@ function pickEngineLines(reading, topicId) {
   return uniq(lines).slice(0, 3);
 }
 
+/** 문장 경계로 짧게 — 글자 수 절단으로 ‘세’ 같은 잔여 음절이 남지 않게 */
+function clipAtSentence(text, max = 160) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  if (s.length <= max) return s;
+  const head = s.slice(0, max);
+  const m = head.match(/^[\s\S]*?[다요까]\./);
+  if (m && m[0].length >= Math.floor(max * 0.4)) return m[0];
+  const spaced = head.replace(/\s+\S*$/, "").trim();
+  if (spaced.length >= Math.floor(max * 0.4)) return `${spaced}…`;
+  return `${head.replace(/[가-힣A-Za-z0-9]{0,2}$/, "").trim()}…`;
+}
+
 /** 주제 전용 서양 문장만 — 태양·달·상승 전문은 본원 서양 장에 1회 */
 function westernLines(western, topicId, item) {
   // 서양 교차는 핵심 2줄만 — 동일 서두 반복·장황한 행성 나열 방지
@@ -132,12 +145,14 @@ function westernLines(western, topicId, item) {
         `상승·하우스는 출생지 ${place} 기준 근사 계산입니다. ${western.rising?.name || "상승"}·태양 ${western.sun?.name || "—"}·달 ${western.moon?.name || "—"}을 한 해 페이스 참고로만 보세요.`,
       );
     }
-    if (western?.summary) bits.push(String(western.summary).slice(0, 140));
-    else if (fromItem[0]) bits.push(String(fromItem[0]).slice(0, 140));
+    // 긴 summary를 글자수 절단하지 않음 — ‘세 가지…’가 ‘세’만 남는 잘림 방지
+    bits.push(
+      `겉인상(상승 ${western?.rising?.name || "—"}) · 목표(태양 ${western?.sun?.name || "—"}) · 속마음(달 ${western?.moon?.name || "—"}) 세 가지를 한 해 페이스 참고로만 보세요.`,
+    );
   } else {
-    bits.push(...fromItem);
+    bits.push(...fromItem.map((line) => clipAtSentence(line, 180)));
     if (!bits.length && western?.summary && (topicId === "wealth" || topicId === "career" || topicId === "marriage")) {
-      bits.push(`서양 교차 한 줄: ${String(western.summary).slice(0, 120)}`);
+      bits.push(`서양 교차 한 줄: ${clipAtSentence(western.summary, 140)}`);
     }
   }
   return uniq(bits).slice(0, 2);
@@ -278,7 +293,7 @@ function rolePhrase(profile) {
   if (role === "student") return "학업";
   if (role === "retiree") return "은퇴 후 생활";
   if (role === "employee") return "직장";
-  return "일상";
+  return "일상·창작·개인활동";
 }
 
 function currentLines(item, reading) {
@@ -414,7 +429,7 @@ function cautionLines(item, reading) {
   ];
   if (item.id === "newyear") {
     lines.push(
-      `${year}년 한 해는 ‘좋은 달’에만 몰아넣기보다, 주의 달에 서명·송금·큰 약속을 하루 미루는 편이 사고를 줄입니다.`,
+      `${year}년 한 해는 ‘좋은 달’에만 몰아넣기보다, 주의 달에 서명·송금·큰 약속을 하루 미루는 편이 실수와 일정 충돌을 줄입니다.`,
     );
     if (hardMonths.length) {
       lines.push(
