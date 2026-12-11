@@ -1,14 +1,11 @@
 /**
- * 고객 후기 저장 — data/reviews.json (가짜 후기 시드 없음).
- * 로컬·쓰기 가능 환경에서 영속. 서버리스는 메모리+시드 파일 병합.
+ * 고객 후기 저장 — data/reviews.json + 선택적 Vercel Blob.
+ * 가짜 후기 시드 없음. 실제/무료체험 구분 유지.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { loadJsonDocument, persistenceHint, saveJsonDocument } from "./jsonBlobStore.mjs";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "reviews.json");
-const TMP_FILE = path.join("/tmp", "cheongi-reviews.json");
+const STORE_NAME = "reviews";
 
 /** @type {{ reviews: object[] } | null} */
 let memoryCache = null;
@@ -25,58 +22,31 @@ function emptyStore() {
   return { version: 1, updatedAt: null, reviews: [] };
 }
 
-async function readJsonFile(filePath) {
-  try {
-    const raw = await readFile(filePath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.reviews)) return emptyStore();
-    return { version: 1, updatedAt: parsed.updatedAt || null, reviews: parsed.reviews };
-  } catch {
-    return null;
-  }
+function normalizeStore(raw) {
+  if (!raw || !Array.isArray(raw.reviews)) return null;
+  return {
+    version: 1,
+    updatedAt: raw.updatedAt || null,
+    reviews: raw.reviews,
+  };
 }
 
 async function loadStore() {
   if (memoryCache) return memoryCache;
-  const fromData = await readJsonFile(DATA_FILE);
-  if (fromData) {
-    memoryCache = fromData;
-    return memoryCache;
-  }
-  const fromTmp = await readJsonFile(TMP_FILE);
-  if (fromTmp) {
-    memoryCache = fromTmp;
-    return memoryCache;
-  }
-  memoryCache = emptyStore();
+  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
+  memoryCache = data;
   return memoryCache;
 }
 
 async function persistStore(store) {
-  memoryCache = store;
   store.updatedAt = new Date().toISOString();
-  const payload = `${JSON.stringify(store, null, 2)}\n`;
-  try {
-    await mkdir(DATA_DIR, { recursive: true });
-    await writeFile(DATA_FILE, payload, "utf8");
-    return { ok: true, path: "data" };
-  } catch {
-    try {
-      await writeFile(TMP_FILE, payload, "utf8");
-      return { ok: true, path: "tmp", warning: "임시 저장소에 기록했습니다. 인스턴스 재시작 시 유실될 수 있습니다." };
-    } catch (cause) {
-      return {
-        ok: false,
-        error: cause instanceof Error ? cause.message : "후기 저장 실패",
-      };
-    }
-  }
+  memoryCache = store;
+  return saveJsonDocument(STORE_NAME, store);
 }
 
 function sanitizeDisplayName(name) {
   const raw = String(name || "").trim().slice(0, 40);
   if (!raw) return "익명";
-  // 개인정보 최소화: 너무 긴 실명·연락처 형태 완화
   if (/01[016789]-?\d{3,4}-?\d{4}/.test(raw)) return "익명";
   return raw;
 }
@@ -121,6 +91,10 @@ function normalizeReviewInput(body, existing = null) {
 
 export function productLabels() {
   return PRODUCT_LABELS;
+}
+
+export function reviewPersistenceInfo() {
+  return persistenceHint();
 }
 
 export async function listPublishedReviews() {
@@ -193,4 +167,8 @@ export async function deleteReview(id) {
     throw err;
   }
   return { ok: true, persist: saved };
+}
+
+export function resetReviewsMemoryCache() {
+  memoryCache = null;
 }

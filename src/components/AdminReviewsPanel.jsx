@@ -29,6 +29,7 @@ export default function AdminReviewsPanel({ authed }) {
   const [labels, setLabels] = useState({});
   const [form, setForm] = useState(EMPTY_FORM);
   const [message, setMessage] = useState("");
+  const [persistHint, setPersistHint] = useState("");
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -40,6 +41,7 @@ export default function AdminReviewsPanel({ authed }) {
     }
     setReviews(Array.isArray(data.reviews) ? data.reviews : []);
     setLabels(data.productLabels || {});
+    if (data.persistence?.message) setPersistHint(data.persistence.message);
   }, [authed]);
 
   useEffect(() => {
@@ -158,6 +160,7 @@ export default function AdminReviewsPanel({ authed }) {
       <p className="mt-2 text-sm leading-7 text-mist">
         가짜 후기는 만들지 마세요. 공개 체크를 켠 항목만 홈 이용후기에 표시됩니다. 무료 체험은 별도 표시됩니다.
       </p>
+      {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
 
       <form onSubmit={save} className="mt-5 grid gap-3">
         <label className="grid gap-1 text-sm text-mist">

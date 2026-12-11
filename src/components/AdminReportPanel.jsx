@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHanjaNameFields from "./AdminHanjaNameFields.jsx";
+import AdminOrdersPanel from "./AdminOrdersPanel.jsx";
 import AdminReviewsPanel from "./AdminReviewsPanel.jsx";
 import {
   emptyAdminDraft,
@@ -1007,6 +1008,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
         </div>
       ) : null}
 
+      <AdminOrdersPanel authed={authed} />
       <AdminReviewsPanel authed={authed} />
     </section>
   );

@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { routeAdminApi } from './server/adminHandlers.mjs'
+import { handleOrderLookup, routeAdminApi } from './server/adminHandlers.mjs'
 import { listPublishedReviews } from './server/reviewsStore.mjs'
 
 async function handlePublicReviews(req, res) {
@@ -18,6 +18,18 @@ async function handlePublicReviews(req, res) {
   res.end(JSON.stringify({ ok: true, reviews }))
 }
 
+async function routePublicApi(req, res, pathname) {
+  if (pathname === '/api/reviews') {
+    await handlePublicReviews(req, res)
+    return true
+  }
+  if (pathname === '/api/orders/lookup') {
+    await handleOrderLookup(req, res)
+    return true
+  }
+  return false
+}
+
 function adminApiPlugin() {
   return {
     name: 'dalbit-admin-api',
@@ -26,10 +38,7 @@ function adminApiPlugin() {
         const url = req.url || ''
         const pathname = url.split('?')[0]
         try {
-          if (pathname === '/api/reviews') {
-            await handlePublicReviews(req, res)
-            return
-          }
+          if (await routePublicApi(req, res, pathname)) return
           if (!pathname.startsWith('/api/admin')) return next()
           await routeAdminApi(req, res, pathname)
         } catch (cause) {
@@ -46,10 +55,7 @@ function adminApiPlugin() {
         const url = req.url || ''
         const pathname = url.split('?')[0]
         try {
-          if (pathname === '/api/reviews') {
-            await handlePublicReviews(req, res)
-            return
-          }
+          if (await routePublicApi(req, res, pathname)) return
           if (!pathname.startsWith('/api/admin')) return next()
           await routeAdminApi(req, res, pathname)
         } catch (cause) {

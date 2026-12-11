@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
+import OrderLookup from "./components/OrderLookup";
 import ProductCompareTable from "./components/ProductCompareTable";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
 import ReviewsSection from "./components/ReviewsSection";
 import SamplePreviewGallery from "./components/SamplePreviewGallery";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
+import { BUSINESS_INFO, verifiedBusinessRows } from "./lib/businessInfo.js";
 import {
   clearBirthMemory,
   formFromBirthMemory,
@@ -455,25 +457,7 @@ export default function App() {
 
         <ReviewsSection />
 
-        <section
-          id="orders"
-          className="scroll-mt-28 rounded-3xl border border-gold/25 bg-white/5 p-5 sm:p-7"
-          aria-label="주문조회"
-        >
-          <p className="text-xs tracking-[0.28em] text-gold">신청·주문 상태</p>
-          <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">주문조회</h2>
-          <p className="section-copy mt-3 max-w-3xl text-sm leading-7 text-mist sm:text-base sm:leading-8">
-            주문번호와 신청자 인증으로 본인 주문만 조회할 수 있도록 구성할 예정입니다. 다른 고객 정보는 노출되지
-            않습니다.
-          </p>
-          <div className="mt-5 rounded-2xl border border-dashed border-gold/35 bg-night/40 px-4 py-8 text-center">
-            <p className="font-serif text-lg text-gold">주문조회 준비 중</p>
-            <p className="mt-2 text-sm leading-7 text-mist">
-              현재는 크몽·당근 주문 채널에서 진행 상태를 안내받고 있습니다. 사이트 내 조회는 이후 단계에서
-              제공합니다.
-            </p>
-          </div>
-        </section>
+        <OrderLookup />
       </main>
 
       <div className="mobile-cta-bar no-print" role="navigation" aria-label="모바일 바로가기">
@@ -492,7 +476,9 @@ export default function App() {
       </div>
 
       <footer className="border-t border-white/10 px-5 py-8 text-center text-xs leading-6 text-mist safe-pb">
-        <p>본 서비스의 풀이는 참고용 안내이며, 의료·투자·법률 판단을 대신하지 않습니다.</p>
+        <p className="font-serif text-sm tracking-[0.18em] text-gold/90">{BUSINESS_INFO.brandName}</p>
+        <p className="mt-2">본 서비스의 풀이는 참고용 안내이며, 의료·투자·법률 판단을 대신하지 않습니다.</p>
+        <p className="mt-2 text-cream/85">{BUSINESS_INFO.pdfDeliveryNotice}</p>
         <nav className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-gold/90" aria-label="정책 안내">
           <a href="#terms" className="hover:text-gold">
             이용약관
@@ -503,14 +489,34 @@ export default function App() {
           </a>
           <span aria-hidden="true">·</span>
           <a href="#refund" className="hover:text-gold">
-            환불/취소 정책
+            환불 안내
           </a>
           <span aria-hidden="true">·</span>
           <a href="#contact" className="hover:text-gold">
-            문의 안내
+            고객 문의처
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="#business" className="hover:text-gold">
+            사업자 정보
           </a>
         </nav>
         <div className="mx-auto mt-6 max-w-2xl space-y-4 text-left text-mist/90">
+          <section id="business" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+            <h2 className="text-sm text-gold">사업자 정보</h2>
+            {verifiedBusinessRows().length > 0 ? (
+              <dl className="mt-2 space-y-1">
+                {verifiedBusinessRows().map((row) => (
+                  <div key={row.key} className="flex flex-wrap gap-x-2">
+                    <dt className="text-mist/70">{row.label}</dt>
+                    <dd className="text-cream/90">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="mt-2 break-keep">{BUSINESS_INFO.unverifiedNotice}</p>
+            )}
+            <p className="mt-2 break-keep">{BUSINESS_INFO.inquiryChannels}</p>
+          </section>
           <section id="terms" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">이용약관</h2>
             <p className="mt-2">천기노트의 풀이와 리포트는 참고용 명리 안내이며, 특정 결과나 이익을 보장하지 않습니다.</p>
@@ -524,11 +530,12 @@ export default function App() {
               서버로 전송·저장하지 않습니다. ‘가장 궁금한 한 가지’ 고민 문구와 무료 사주 PDF 내용은 자동 저장하지
               않습니다. 카카오톡·당근 등 인앱 브라우저에서도 저장을 시도할 수 있으나, 앱 종료·정책에 따라 유지되지
               않거나 삭제될 수 있습니다. 동의 철회·저장정보 삭제·모두 지우기로 언제든 지울 수 있습니다. 유료 심층
-              PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료 요약·무료 PDF와 내용·분량이 다릅니다.
+              PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료 요약·무료 PDF와 내용·분량이 다릅니다. 주문조회용
+              본인 확인 값은 해시로만 저장되며, 조회 API는 본인 주문만 반환합니다.
             </p>
           </section>
           <section id="refund" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-            <h2 className="text-sm text-gold">환불/취소 정책</h2>
+            <h2 className="text-sm text-gold">환불 안내</h2>
             <p className="mt-2">
               이 사이트에서는 카드·간편결제로 유료 PDF를 판매하지 않습니다. 크몽·당근 등 마켓에서 주문·결제한 경우의
               환불·취소는 해당 플랫폼 정책과 상품 안내를 따릅니다. 디지털 콘텐츠 특성상 단순 변심 환불이 제한될 수
@@ -536,8 +543,9 @@ export default function App() {
             </p>
           </section>
           <section id="contact" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-            <h2 className="text-sm text-gold">문의 안내</h2>
-            <p className="mt-2">서비스·리포트 관련 문의는 운영 채널을 통해 남겨 주세요. 천기노트 팀에서 확인 후 안내드립니다.</p>
+            <h2 className="text-sm text-gold">고객 문의처</h2>
+            <p className="mt-2">{BUSINESS_INFO.inquiryChannels}</p>
+            <p className="mt-2">{BUSINESS_INFO.pdfDeliveryNotice}</p>
           </section>
         </div>
       </footer>
