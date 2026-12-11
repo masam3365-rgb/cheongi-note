@@ -155,9 +155,9 @@ export async function chromePrintHtmlToPdf(browser, html) {
  * @param {{ preferMerged?: boolean, preferChromePrint?: boolean }} [pdfOpts]
  */
 export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}, pdfOpts = {}) {
-  // 기본: 논리 .page 1장 = PDF 1쪽(병합). 관리자 브라우저 인쇄와 쪽수를 맞춘다.
-  // preferChromePrint=true 이면 크롬 전체인쇄(브라우저 PDF 저장 재현용).
-  const useMerged = !Boolean(pdfOpts.preferChromePrint);
+  // 기본: 크롬 전체인쇄(용량↓) → 쪽수가 논리 .page와 다르면 페이지별 병합으로 폴백.
+  // preferMerged=true 이면 처음부터 병합(용량↑, 1장=1쪽 강제).
+  const forceMerged = Boolean(pdfOpts.preferMerged);
 
   let html = generateProductReportHtml(reading, htmlOptions);
   html = await refitHtmlPagesForPrint(browser, html);
@@ -170,20 +170,23 @@ export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}
   // 인쇄 맞춤 후 목차·바닥글 쪽수를 논리 장 기준으로 재동기화
   html = restampReportNavigation(html, logicalPageCount(html));
 
-  const renderPdf = (docHtml) =>
-    useMerged ? htmlPagesToMergedPdf(browser, docHtml) : chromePrintHtmlToPdf(browser, docHtml);
-
-  let pdfBytes = await renderPdf(html);
-  if (!useMerged) {
-    pdfBytes = await stripEmptyPdfPages(browser, pdfBytes);
-  }
-  let pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
   let logicalPages = logicalPageCount(html);
+  let pdfBytes;
+  let pdfPages;
+  let renderMode = "chrome";
 
-  // 목차·바닥글·PDF 쪽수 일치를 위해 논리 장과 다르면 1장=1쪽 병합으로 확정
-  if (pdfPages !== logicalPages) {
+  if (forceMerged) {
     pdfBytes = await htmlPagesToMergedPdf(browser, html);
     pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+    renderMode = "merged";
+  } else {
+    pdfBytes = await stripEmptyPdfPages(browser, await chromePrintHtmlToPdf(browser, html));
+    pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+    if (pdfPages !== logicalPages) {
+      pdfBytes = await htmlPagesToMergedPdf(browser, html);
+      pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+      renderMode = "merged-fallback";
+    }
   }
 
   html = restampReportNavigation(html, pdfPages);
@@ -197,11 +200,12 @@ export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}
     logicalPages = logicalPageCount(html);
     pdfBytes = await htmlPagesToMergedPdf(browser, html);
     pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
+    renderMode = "merged-resync";
     html = restampReportNavigation(html, pdfPages);
     html = stampTotalPages(html, pdfPages);
     shown = shownTotalPages(html);
     synced = shown === pdfPages;
   }
 
-  return { html, pdfBytes, pdfPages, logicalPages, synced, shownTotal: shown };
+  return { html, pdfBytes, pdfPages, logicalPages, synced, shownTotal: shown, renderMode };
 }

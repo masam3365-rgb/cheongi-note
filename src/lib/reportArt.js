@@ -263,7 +263,10 @@ const cache = new Map();
 
 function loadDataUri(filename) {
   if (cache.has(filename)) return cache.get(filename);
+  // PDF·인쇄용 최적화본(pdf/) 우선 — 원본보다 용량↓, 선명도는 A4 인쇄에 맞춤
   const candidates = [
+    resolve(__dirname, "../../public/report-art/pdf", filename),
+    resolve(__dirname, "../assets/report-art/pdf", filename),
     resolve(__dirname, "../../public/report-art", filename),
     resolve(__dirname, "../assets/report-art", filename),
   ];

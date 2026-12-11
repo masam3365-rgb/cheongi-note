@@ -698,5 +698,6 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
     await page.close();
     await probe.close();
   }
-  return merged.save();
+  // object streams로 병합 PDF 용량을 소폭 줄임(내용·쪽수 불변)
+  return merged.save({ useObjectStreams: true });
 }

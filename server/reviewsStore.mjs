@@ -103,8 +103,12 @@ export async function listAllReviews() {
   return data.reviews.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
+function mutateReviews(mutator) {
+  return mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, mutator, { itemKey: "reviews" });
+}
+
 export async function createReview(body) {
-  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { result, persist } = await mutateReviews((store) => {
     const review = normalizeReviewInput(body);
     store.reviews.unshift(review);
     return review;
@@ -113,7 +117,7 @@ export async function createReview(body) {
 }
 
 export async function updateReview(id, body) {
-  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { result, persist } = await mutateReviews((store) => {
     const idx = store.reviews.findIndex((item) => item.id === id);
     if (idx < 0) {
       const err = new Error("후기를 찾을 수 없습니다.");
@@ -128,7 +132,7 @@ export async function updateReview(id, body) {
 }
 
 export async function deleteReview(id) {
-  const { persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { persist } = await mutateReviews((store) => {
     const before = store.reviews.length;
     store.reviews = store.reviews.filter((item) => item.id !== id);
     if (store.reviews.length === before) {

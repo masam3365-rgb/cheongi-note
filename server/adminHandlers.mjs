@@ -352,6 +352,46 @@ export async function handleAdminOrders(req, res) {
   }
 }
 
+export async function handleOrderApply(req, res) {
+  if (req.method !== "POST") {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  try {
+    const { checkLookupRateLimit } = await import("./lookupRateLimit.mjs");
+    const limited = checkLookupRateLimit(req);
+    if (!limited.ok) {
+      sendJson(
+        res,
+        429,
+        {
+          ok: false,
+          error: `신청 시도가 너무 많습니다. ${limited.retryAfterSec}초 후 다시 시도해 주세요.`,
+        },
+        { "Retry-After": String(limited.retryAfterSec) },
+      );
+      return;
+    }
+    const body = await readJsonBody(req);
+    const { createCustomerApplication } = await import("./ordersStore.mjs");
+    const result = await createCustomerApplication(body);
+    sendJson(res, 201, {
+      ok: true,
+      order: result.order,
+      persist: result.persist,
+      message:
+        "신청이 접수되었습니다. 주문번호와 본인 확인 정보를 보관해 주세요. 결제·PDF는 기존처럼 크몽·당근 안내에 따라 진행됩니다.",
+    });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, {
+      ok: false,
+      error: cause instanceof Error ? cause.message : "신청 실패",
+      existingOrderNumber: cause?.existingOrderNumber || undefined,
+    });
+  }
+}
+
 export async function handleOrderLookup(req, res) {
   if (req.method !== "POST") {
     sendJson(res, 405, { ok: false, error: "Method not allowed" });
@@ -397,4 +437,17 @@ export async function routeAdminApi(req, res, pathname) {
   if (path === "/api/admin/reviews") return handleAdminReviews(req, res);
   if (path === "/api/admin/orders") return handleAdminOrders(req, res);
   sendJson(res, 404, { ok: false, error: "Not found" });
+}
+
+export async function routePublicOrderApi(req, res, pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/api/orders/apply") {
+    await handleOrderApply(req, res);
+    return true;
+  }
+  if (path === "/api/orders/lookup") {
+    await handleOrderLookup(req, res);
+    return true;
+  }
+  return false;
 }

@@ -206,8 +206,8 @@ export default function AdminOrdersPanel({ authed }) {
       </div>
       {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
       <p className="mt-2 text-xs leading-5 text-mist/70">
-        사이트 「신청하기」는 마켓 안내이며, 주문번호는 관리자가 여기서 등록한 뒤 고객에게 안내합니다. 영구 저장소가
-        없는 운영 환경에서는 접수가 거부됩니다.
+        홈페이지 고객 신청은 주문번호가 자동 발급되어 이 목록에 등록됩니다. 크몽·당근 등 외부 주문은 아래에서 수동
+        등록하세요. 영구 저장소(Blob)가 없는 운영 환경에서는 접수가 거부됩니다.
       </p>
 
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -336,6 +336,7 @@ export default function AdminOrdersPanel({ authed }) {
                   </p>
                   <p className="mt-1 text-xs text-mist/70">
                     신청 {String(item.appliedAt || "").slice(0, 16).replace("T", " ")}
+                    {item.source ? ` · ${item.source === "customer" ? "사이트신청" : "수동"}` : ""}
                     {item.channel ? ` · ${item.channel}` : ""}
                   </p>
                 </div>

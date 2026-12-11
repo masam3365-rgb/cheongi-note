@@ -41,6 +41,17 @@ function hashIdentity(orderNumber, identity) {
   return createHash("sha256").update(material, "utf8").digest("hex");
 }
 
+/** 중복 신청 판별용 — 주문번호와 무관한 본인+상품 키(원문 신원 저장 안 함) */
+function hashDedupe(identity, productId) {
+  const day = new Date().toISOString().slice(0, 10);
+  const material = `${normalizeIdentity(identity)}|${String(productId || "").trim()}|${day}`;
+  return createHash("sha256").update(material, "utf8").digest("hex");
+}
+
+function mutateOrders(mutator) {
+  return mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, mutator, { itemKey: "orders" });
+}
+
 function safeEqualHex(a, b) {
   const left = Buffer.from(String(a || ""), "utf8");
   const right = Buffer.from(String(b || ""), "utf8");
@@ -79,6 +90,7 @@ function adminOrderView(order) {
     customerName: order.customerName,
     note: order.note || "",
     channel: order.channel || "",
+    source: order.source || "",
   };
 }
 
@@ -141,7 +153,7 @@ export async function createOrder(body) {
     throw err;
   }
 
-  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { result, persist } = await mutateOrders((store) => {
     let orderNumber = normalizeOrderNumber(body.orderNumber) || generateOrderNumber();
     if (store.orders.some((item) => normalizeOrderNumber(item.orderNumber) === orderNumber)) {
       const err = new Error("이미 사용 중인 주문번호입니다.");
@@ -163,6 +175,7 @@ export async function createOrder(body) {
       orderNumber,
       customerName,
       identityHash: hashIdentity(orderNumber, identity),
+      dedupeHash: hashDedupe(identity, productId),
       productId,
       productLabel,
       amount: Number.isFinite(amount) ? amount : 0,
@@ -170,7 +183,8 @@ export async function createOrder(body) {
       appliedAt: body.appliedAt ? new Date(body.appliedAt).toISOString() : now,
       updatedAt: now,
       note: String(body.note || "").trim().slice(0, 500),
-      channel: String(body.channel || "").trim().slice(0, 40),
+      channel: String(body.channel || "manual").trim().slice(0, 40),
+      source: String(body.source || "admin").trim().slice(0, 20),
     };
     store.orders.unshift(order);
     return adminOrderView(order);
@@ -179,8 +193,87 @@ export async function createOrder(body) {
   return { order: result, persist };
 }
 
+/**
+ * 홈페이지 고객 신청 — 주문번호 자동 발급 + 관리자 목록 등록.
+ * 본인확인 원문은 저장하지 않고 해시만 보관. 당일 동일 본인+상품 중복 신청 거부.
+ */
+export async function createCustomerApplication(body) {
+  const customerName = String(body.customerName || "").trim().slice(0, 40);
+  const identity = String(body.identity || body.identitySecret || "").trim();
+  const productId = String(body.productId || "full").trim();
+  if (!customerName) {
+    const err = new Error("신청자 이름을 입력해 주세요.");
+    err.status = 400;
+    throw err;
+  }
+  if (!identity || normalizeIdentity(identity).length < 4) {
+    const err = new Error("본인 확인 정보(연락처 끝자리·생년월일 등)를 4자 이상 입력해 주세요. 주문조회에 사용됩니다.");
+    err.status = 400;
+    throw err;
+  }
+  if (!productPriceLabel(productId) && !["single", "triple", "full", "dual"].includes(productId)) {
+    const err = new Error("상품을 선택해 주세요.");
+    err.status = 400;
+    throw err;
+  }
+
+  const dedupe = hashDedupe(identity, productId);
+  const { result, persist } = await mutateOrders((store) => {
+    const dup = store.orders.find(
+      (item) =>
+        item.dedupeHash === dedupe &&
+        item.status !== "cancelled_refund" &&
+        String(item.appliedAt || "").slice(0, 10) === new Date().toISOString().slice(0, 10),
+    );
+    if (dup) {
+      const err = new Error(
+        `오늘 이미 같은 상품으로 신청된 주문이 있습니다. 주문번호 ${dup.orderNumber} 로 주문조회해 주세요.`,
+      );
+      err.status = 409;
+      err.existingOrderNumber = dup.orderNumber;
+      throw err;
+    }
+
+    const orderNumber = generateOrderNumber();
+    const priced = productPriceLabel(productId);
+    const productLabel =
+      String(body.productLabel || "").trim() ||
+      (priced ? `${priced.label}(${priced.amount.toLocaleString("ko-KR")}원)` : productId);
+    const amount = Number(body.amount ?? priced?.amount ?? 0);
+    const now = new Date().toISOString();
+    const topics = Array.isArray(body.selected)
+      ? body.selected.map((t) => String(t).trim()).filter(Boolean).slice(0, 20)
+      : [];
+
+    const order = {
+      id: randomUUID(),
+      orderNumber,
+      customerName,
+      identityHash: hashIdentity(orderNumber, identity),
+      dedupeHash: dedupe,
+      productId,
+      productLabel,
+      amount: Number.isFinite(amount) ? amount : 0,
+      status: "received",
+      appliedAt: now,
+      updatedAt: now,
+      note: topics.length ? `선택주제: ${topics.join(",")}` : String(body.note || "").trim().slice(0, 500),
+      channel: "site",
+      source: "customer",
+    };
+    store.orders.unshift(order);
+    return {
+      ...publicOrderView(order),
+      // 신청 직후에만 본인확인 안내 — 이후 조회 API에는 없음
+      identityHint: "신청 시 입력한 본인 확인 정보로 주문조회하세요. 확인 값은 서버에 저장되지 않습니다.",
+    };
+  });
+
+  return { order: result, persist };
+}
+
 export async function updateOrder(id, body) {
-  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { result, persist } = await mutateOrders((store) => {
     const idx = store.orders.findIndex((item) => item.id === id);
     if (idx < 0) {
       const err = new Error("주문을 찾을 수 없습니다.");
@@ -240,7 +333,7 @@ export async function updateOrder(id, body) {
 }
 
 export async function deleteOrder(id) {
-  const { persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+  const { persist } = await mutateOrders((store) => {
     const before = store.orders.length;
     store.orders = store.orders.filter((item) => item.id !== id);
     if (store.orders.length === before) {

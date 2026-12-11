@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { handleOrderLookup, routeAdminApi } from './server/adminHandlers.mjs'
+import { routeAdminApi, routePublicOrderApi } from './server/adminHandlers.mjs'
 import { listPublishedReviews } from './server/reviewsStore.mjs'
 
 async function handlePublicReviews(req, res) {
@@ -23,10 +23,7 @@ async function routePublicApi(req, res, pathname) {
     await handlePublicReviews(req, res)
     return true
   }
-  if (pathname === '/api/orders/lookup') {
-    await handleOrderLookup(req, res)
-    return true
-  }
+  if (await routePublicOrderApi(req, res, pathname)) return true
   return false
 }
 
