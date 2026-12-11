@@ -5,6 +5,7 @@
 
 import { formatWon, PLANS } from "./customFortune.js";
 import { easeSentence } from "./plainTerms.js";
+import { guestHonorific, plainGuestName } from "./guestName.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -134,7 +135,7 @@ export function generateFreeSixPageHtml(reading, options = {}) {
     coverPage(`
       <span class="badge">무료 사주 PDF · 약 6페이지</span>
       <h1>천기노트</h1>
-      <h2>${esc(reading.displayName)}님의 기본 명식</h2>
+      <h2>${esc(guestHonorific(reading.displayName))}의 기본 명식</h2>
       <p>${esc(chart.genderLabel)} · ${esc(profile?.statusLabel || "")} · ${esc(profile?.roleLabel || "")}</p>
       <p>양력 ${esc(chart.solarText)} · ${esc(chart.lunarText)} · ${esc(chart.clock)}</p>
       <p class="pillars">${esc(pillars)}</p>
@@ -295,7 +296,7 @@ export function generateFreeSixPageHtml(reading, options = {}) {
     ),
   );
 
-  const title = `${reading.displayName} · 천기노트 무료 사주 PDF`;
+  const title = `${plainGuestName(reading.displayName)} · 천기노트 무료 사주 PDF`;
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -305,7 +306,7 @@ export function generateFreeSixPageHtml(reading, options = {}) {
   <style>${STYLES}</style>
 </head>
 <body>
-<div class="print-hint">천기노트 무료 사주 PDF (약 6페이지) · ${esc(reading.displayName)}님
+<div class="print-hint">천기노트 무료 사주 PDF (약 6페이지) · ${esc(guestHonorific(reading.displayName))}
 <button type="button" onclick="window.print()">인쇄 · PDF로 저장</button>
 <p style="margin:8px 0 0;font-size:12px;color:#d8c7a0;">회원가입·이메일 없이 브라우저에서 저장할 수 있습니다. 유료 심층 PDF와는 내용·분량이 다릅니다.</p>
 </div>

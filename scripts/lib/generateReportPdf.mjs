@@ -8,6 +8,7 @@
 import { PDFDocument } from "pdf-lib";
 import { generateProductReportHtml, restampReportNavigation } from "../../src/lib/productReportHtml.js";
 import { htmlPagesToMergedPdf, refitHtmlPagesForPrint } from "./htmlPagesToPdf.mjs";
+import { fitReportArtHeights } from "./fitReportArtHeights.mjs";
 
 function shownTotalPages(html) {
   const m =
@@ -163,6 +164,9 @@ export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}
   // refit이 이미 zoom을 심음 — 추가 inject는 이중 zoom 방지로 생략
   // (잔여 초과만 보완)
   html = await injectPrintFitZoom(browser, html);
+  // 실제 렌더 높이로 삽화 여백 보정·미배치 장 보강 (페이지 추가 없이 크기만 조정)
+  const artFit = await fitReportArtHeights(browser, html);
+  html = artFit.html;
   // 인쇄 맞춤 후 목차·바닥글 쪽수를 논리 장 기준으로 재동기화
   html = restampReportNavigation(html, logicalPageCount(html));
 

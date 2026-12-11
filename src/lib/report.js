@@ -1,6 +1,7 @@
 import { MONTH_BASIS_NOTE } from "./monthLabel.js";
 import { buildAptitudeJobFreeLines, buildCareerGuideFreeLines } from "./careerFreeSummary.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
+import { guestHonorific } from "./guestName.js";
 
 function page(title, paragraphs, options) {
   return { title, paragraphs: paragraphs.filter(Boolean).map((line) => easeSentence(line, options)) };
@@ -24,7 +25,7 @@ export function buildReport(reading) {
   const bestMarriage = taegil.picks.marriage[0];
   const pages = [
     page("표지, 이 사람을 한 장으로", [
-      `${reading.displayName}${reading.hanja ? ` ${reading.hanja}` : ""} 님은 ${chart.genderLabel}, ${profile.statusLabel}, ${profile.roleLabel}입니다.`,
+      `${guestHonorific(reading.displayName)}${reading.hanja ? ` (${reading.hanja})` : ""}은 ${chart.genderLabel}, ${profile.statusLabel}, ${profile.roleLabel}입니다.`,
       `양력 ${chart.solarText} ${chart.clock}, ${chart.lunarText}. 네 기둥은 ${chart.pillars.map((pillar) => pillar.gzKo).join(" ")}입니다.`,
       reading.bridge,
       "이 리포트는 사주, 방위 렌즈, 풍수, 성명, 토정을 한 사람의 생활 문장으로 잇고, 관상·진로지침서·택일로 오늘과 날짜를 더합니다.",
@@ -117,7 +118,7 @@ export function buildReport(reading) {
     page("닫는 글", [
       "이 글은 명식과 시반, 진로지침서와 택일을 겹친 참고입니다. 진료, 투자, 법률, 혼인 신고를 대신하지 않습니다.",
       "좋은 날은 기다리는 날이 아니라, 문서와 체력과 관계를 미리 맞춰 둔 날입니다.",
-      `${reading.displayName} 님의 다음 행동은 하나입니다. 진로지침서에서 직종 하나를 고르고, 택일 달력에서 가장 가까운 길한 날에 그 일만 적으세요.`,
+      `${guestHonorific(reading.displayName)}의 다음 행동은 하나입니다. 진로지침서에서 직종 하나를 고르고, 택일 달력에서 가장 가까운 길한 날에 그 일만 적으세요.`,
     ]),
   ];
   return { title: "심층 리포트", pages: pages.map((item, index) => ({ ...item, no: index + 1, total: pages.length })) };

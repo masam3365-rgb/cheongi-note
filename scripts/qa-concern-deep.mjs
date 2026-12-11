@@ -19,7 +19,7 @@ mkdirSync(outDir, { recursive: true });
 
 const CONCERN = "사업이 언제 풀리고 직업의 안정이 이루어지나요?";
 const analysisYear = 2027;
-const TITLE = "가장 궁금한 한 가지 – 개인 맞춤 심층 분석";
+const TITLE = "가장 궁금한 질문에 대한 맞춤 풀이";
 
 const form = {
   surname: "김",
@@ -68,11 +68,13 @@ const checks = {
   htmlHasTitle: htmlWith.includes(TITLE),
   htmlHasQuestion: htmlWith.includes(CONCERN),
   htmlHas2027: /2027/.test(htmlWith),
-  htmlHasToc: htmlWith.includes("개인 맞춤 심층 분석"),
-  htmlHasYeonhwa: htmlWith.includes("연화선생"),
-  htmlHasCoreHeading: htmlWith.includes("질문에 대한 핵심 답변"),
-  htmlHasMonthHeading: htmlWith.includes("월별 흐름"),
-  htmlHasCaution: htmlWith.includes("주의해야 할 시기"),
+  htmlHasToc: htmlWith.includes(TITLE),
+  htmlHasYeonhwa: htmlWith.includes("따뜻한 조언") || htmlWith.includes("연화선생"),
+  htmlHasCoreHeading: htmlWith.includes("질문의 핵심 내용"),
+  htmlHasEight: (deep?.eight || []).length === 8,
+  htmlHasSection3: htmlWith.includes("관련 사주 원국"),
+  htmlHasCaution: htmlWith.includes("주의해야 할 부분"),
+  htmlHasPractice: htmlWith.includes("현실적으로 실천할 수 있는 방법"),
   htmlWithoutOmits: !htmlWithout.includes(TITLE),
   closingAfterConcern: (() => {
     const iConcern = htmlWith.indexOf(TITLE);
@@ -139,9 +141,13 @@ try {
       const compact = all.replace(/\s+/g, "");
       return {
         pages: doc.numPages,
-        hasTitle: compact.includes("가장궁금한한가지") || compact.includes("개인맞춤심층분석"),
+        hasTitle:
+          compact.includes("가장궁금한질문에대한맞춤풀이") ||
+          compact.includes("가장궁금한한가지") ||
+          compact.includes("개인맞춤심층분석") ||
+          compact.includes("맞춤풀이"),
         hasQuestion: compact.includes("사업이언제풀리고") || compact.includes("직업의안정"),
-        hasYeonhwa: compact.includes("연화선생"),
+        hasYeonhwa: compact.includes("연화선생") || compact.includes("따뜻한조언"),
         has2027: compact.includes("2027"),
       };
     }, b64);

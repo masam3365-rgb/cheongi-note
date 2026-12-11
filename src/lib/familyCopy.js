@@ -81,10 +81,12 @@ function actionByYong(chart, married, topic) {
   return "지금 실천할 일 한 가지: 이번 주 가까운 사람과 나눌 시간 한 칸만 달력에 비워 두세요.";
 }
 
-/** @param {"marriage"|"children"|"compatibility"} topic */
+/** @param {"marriage"|"children"|"compatibility"|"family"} topic */
 export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
   const married = Boolean(options.married);
   const hasCompat = Boolean(options.hasCompat);
+  const status = String(options.status || (married ? "married" : "single"));
+  const children = String(options.children || "");
   const lines = [];
 
   lines.push(stemLine(chart));
@@ -100,6 +102,36 @@ export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
       lines.push(
         "대화 방법: ‘당신이 틀렸다’보다 ‘나는 이렇게 느꼈다’로 시작하면 말이 부드러워집니다. 돈·일정은 감정보다 날짜와 금액으로 짧게 적어두세요.",
       );
+    } else if (status === "dating") {
+      lines.push(
+        "관계의 강점: 연애 중으로 입력하셨습니다. 지금 곁의 사람과 다음 약속·생활 리듬을 맞추는 힘이 신뢰를 만듭니다. 결혼·이별을 단정하지 않습니다.",
+      );
+      lines.push("주의할 점: 비교·추궁보다 사실 확인을 먼저 하세요. 여러 대화를 동시에 끌지 마세요.");
+      lines.push("대화 방법: 둘만의 짧은 일정(식사·산책)을 먼저 잡고, 중요한 이야기는 하루를 자고 하세요.");
+    } else if (status === "divorced" || status === "separated") {
+      lines.push(
+        "관계의 강점: 관계 변화·재출발 상황을 입력하셨습니다. 경계·생활 리듬 회복이 우선이며, 새 만남은 서두르지 않아도 됩니다. 이혼·별거 결과를 예언하지 않습니다.",
+      );
+      lines.push("주의할 점: 감정으로 큰 합의·연락을 몰아넣지 마세요. 서류·일정·생활비 중 하나만 먼저 정리하세요.");
+      lines.push("대화 방법: 필요한 이야기는 낮에, 금액·날짜는 문장으로 남기면 오해가 줄어듭니다.");
+    } else if (status === "widowed") {
+      lines.push(
+        "관계의 강점: 사별로 입력하셨습니다. 정서적 안정과 일상의 리듬이 먼저입니다. 무리한 만남을 재촉하지 않으며, 앞날을 단정하지 않습니다.",
+      );
+      lines.push("주의할 점: 혼자 큰 결정을 밤중에 내리지 마세요. 가까운 지지 관계를 짧게라도 유지하세요.");
+      lines.push("대화 방법: 편안한 사람과 짧은 안부·산책을 두는 편이 마음이 놓이기 쉽습니다.");
+    } else if (status === "solo") {
+      lines.push(
+        "관계의 강점: 독신 생활로 입력하셨습니다. 독립 루틴·가까운 인간관계·노후 준비가 중심입니다. 결혼 여부를 단정하거나 압박하지 않습니다.",
+      );
+      lines.push("주의할 점: 비교·압박 대화에 흔들리지 말고, 나만의 규칙을 지키세요.");
+      lines.push("대화 방법: 가벼운 모임과 혼자 쉬는 칸을 달력에 같이 두세요.");
+    } else if (status === "undisclosed" || status === "other" || !status) {
+      lines.push(
+        "관계의 강점: 혼인 상태를 특정하지 않았습니다. 미혼·연애·기혼·재출발 가능성을 조건부로만 참고합니다. 사주로 실제 혼인 여부를 추정하지 않습니다.",
+      );
+      lines.push("주의할 점: 한 가지 시나리오만으로 단정하지 말고, 이번 주 관계 일정 하나만 달력에 남기세요.");
+      lines.push("대화 방법: ‘시간·연락·돈’ 중 하나만 맞춰 보면 어떤 관계에서도 도움이 됩니다.");
     } else {
       lines.push(
         "관계의 강점: 입력하신 기준으로는 미혼이십니다. 새 만남에서는 속도보다 ‘세 번째 약속을 지키는 태도’가 신뢰를 만듭니다. 결혼 여부나 시기를 단정하지는 않습니다.",
@@ -112,9 +144,19 @@ export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
       );
     }
   } else if (topic === "children") {
-    lines.push(
-      "자녀·양육을 주제로 볼 때의 강점: 짧은 칭찬과 함께하는 시간이 관계를 부드럽게 만듭니다. 입력만으로 자녀 유무를 알 수 없으므로, 아이가 있는 경우와 양육을 준비·고민하는 경우 모두 참고로만 읽어 주세요.",
-    );
+    if (children === "yes") {
+      lines.push(
+        "자녀·양육을 주제로 볼 때의 강점: 자녀 있음으로 선택하셨습니다. 짧은 칭찬과 함께하는 시간이 관계를 부드럽게 만듭니다. 자녀의 앞날을 단정하지 않습니다.",
+      );
+    } else if (children === "no") {
+      lines.push(
+        "자녀·양육을 주제로 볼 때의 강점: 자녀 없음으로 선택하셨습니다. 조카·동생·가까운 가족과의 짧은 약속으로 바꿔 읽어도 됩니다. 사주로 자녀 유무를 추정하지 않습니다.",
+      );
+    } else {
+      lines.push(
+        "자녀·양육을 주제로 볼 때의 강점: 짧은 칭찬과 함께하는 시간이 관계를 부드럽게 만듭니다. 입력만으로 자녀 유무를 알 수 없으므로, 아이가 있는 경우와 양육을 준비·고민하는 경우 모두 참고로만 읽어 주세요.",
+      );
+    }
     lines.push(
       "주의할 점: 긴 훈계보다 양육자(또는 돌보는 분)의 수면·식사가 먼저입니다. 아이나 가족 사이의 불화·운명을 단정하지 않습니다.",
     );
@@ -160,7 +202,7 @@ export function buildFamilyLifePlain(topic, chart, guide, options = {}) {
   lines.push(decadeLine(guide));
   lines.push(actionByYong(chart, married, topic));
   lines.push(
-    "이 안내는 생활 습관과 대화를 돕는 참고이며, 배우자·자녀의 앞날이나 관계의 끝을 예고하거나 단정하지 않습니다.",
+    "이 안내는 생활 습관과 대화를 돕는 참고이며, 배우자·자녀의 앞날이나 관계의 끝(이혼·사별·외도 등)을 예고하거나 단정하지 않습니다.",
   );
 
   const seen = new Set();

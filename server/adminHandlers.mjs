@@ -10,6 +10,13 @@ import {
 import { buildPaidReport, renderReportPdfBuffer } from "./buildPaidReport.mjs";
 import { refreshAdminEnvFromDotenv } from "./loadLocalEnv.mjs";
 import { checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from "./loginRateLimit.mjs";
+import {
+  createReview,
+  deleteReview,
+  listAllReviews,
+  productLabels,
+  updateReview,
+} from "./reviewsStore.mjs";
 
 /** Vite/Vercel에서는 브라우저 인쇄·PDF 저장이 기본. 서버 Puppeteer는 명시적 옵트인만 */
 function serverPdfAllowed() {
@@ -234,11 +241,58 @@ export async function handleAdminReport(req, res) {
   }
 }
 
+export async function handleAdminReviews(req, res) {
+  refreshAdminEnvFromDotenv();
+  if (!requireAdmin(req, res)) return;
+
+  try {
+    if (req.method === "GET") {
+      const reviews = await listAllReviews();
+      sendJson(res, 200, { ok: true, reviews, productLabels: productLabels() });
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    if (req.method === "POST") {
+      const result = await createReview(body);
+      sendJson(res, 201, { ok: true, review: result.review, persist: result.persist });
+      return;
+    }
+
+    const id = String(body.id || "").trim();
+    if (!id) {
+      sendJson(res, 400, { ok: false, error: "후기 id가 필요합니다." });
+      return;
+    }
+
+    if (req.method === "PUT" || req.method === "PATCH") {
+      const result = await updateReview(id, body);
+      sendJson(res, 200, { ok: true, review: result.review, persist: result.persist });
+      return;
+    }
+
+    if (req.method === "DELETE") {
+      const result = await deleteReview(id);
+      sendJson(res, 200, { ok: true, ...result });
+      return;
+    }
+
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, {
+      ok: false,
+      error: cause instanceof Error ? cause.message : "후기 처리 실패",
+    });
+  }
+}
+
 export async function routeAdminApi(req, res, pathname) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/api/admin/session") return handleAdminSession(req, res);
   if (path === "/api/admin/login") return handleAdminLogin(req, res);
   if (path === "/api/admin/logout") return handleAdminLogout(req, res);
   if (path === "/api/admin/report") return handleAdminReport(req, res);
+  if (path === "/api/admin/reviews") return handleAdminReviews(req, res);
   sendJson(res, 404, { ok: false, error: "Not found" });
 }

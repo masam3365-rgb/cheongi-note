@@ -20,21 +20,34 @@ import {
   svgWuxingBalance,
   svgYearThemeFlow,
 } from "./reportVisuals.js";
+import { artSizeForWeight, pickReportArt } from "./reportArt.js";
 
 export function estimateBodyWeight(html) {
   const raw = String(html || "");
   const cards = (raw.match(/class="card"/g) || []).length;
   const paras = (raw.match(/<p[\s>]/g) || []).length;
   const visuals = (raw.match(/data-visual=/g) || []).length;
-  const ornaments = (raw.match(/data-ornament=/g) || []).length + (raw.match(/data-art=/g) || []).length;
+  const ornaments = (raw.match(/data-ornament=/g) || []).length;
+  const arts = (raw.match(/data-art=/g) || []).length;
+  const artHero = (raw.match(/data-art-size="hero"/g) || []).length;
+  const artLarge = (raw.match(/data-art-size="large"/g) || []).length;
+  const artMedium = (raw.match(/data-art-size="medium"/g) || []).length;
+  const artRoomy = (raw.match(/data-art-size="roomy"/g) || []).length;
+  const artSmall = (raw.match(/data-art-size="small"/g) || []).length;
   const tables = (raw.match(/<table[\s>]/g) || []).length;
   const text = raw.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
   // 본문 길이를 자르지 않음 — A4 한 장(~1000px) 초과 과밀을 조기에 감지
   return (
     cards * 36 +
     paras * 16 +
-    visuals * 150 +
+    visuals * 200 +
     ornaments * 44 +
+    arts * 40 +
+    artHero * 160 +
+    artLarge * 120 +
+    artMedium * 75 +
+    artRoomy * 90 +
+    artSmall * 36 +
     tables * 130 +
     Math.min(text.length, 2200) * 0.55
   );
@@ -57,6 +70,8 @@ function topicHint(html) {
   if (/제\d+부[^<]{0,40}(결혼|자녀|가족|궁합)/.test(t)) return "family";
   if (/건강|체력|질병/.test(t)) return "health";
   if (/이사|여행|이동/.test(t)) return "move";
+  if (/주의할 점|주의·위험|관재|갈등 예방/.test(t)) return "caution";
+  if (/맞춤[123]|궁금한 질문|개인 맞춤/.test(t)) return "concern";
   if (/오행|지장간|본원|本性|십성|십신/.test(t)) return "origin";
   return "general";
 }
@@ -204,7 +219,15 @@ export function createVisualBank(reading) {
 
   const usedData = new Set();
   const usedOrnament = new Set();
+  const usedArt = new Set();
+  const recentArtElements = [];
+  const recentArtKinds = [];
   let ornamentReuseIdx = 0;
+  const chartCtx = {
+    dayElement: chart.dayElement || "",
+    favorable: chart.strength?.favorable || [],
+    count: chart.count || {},
+  };
 
   function usageKey(item, forYear) {
     if (item.yearScoped) {
@@ -254,11 +277,39 @@ export function createVisualBank(reading) {
     return "";
   }
 
+  /**
+   * 여백 크기에 맞는 오행 산수 삽화 1장.
+   * 연속 동일 그림·동일 오행 연속을 피함. 치료·개운 주장 문구는 넣지 않음.
+   */
+  function takeArt(hint, weight) {
+    const size = artSizeForWeight(weight, PRINT_FIT);
+    if (!size) return "";
+    const picked = pickReportArt(
+      hint || "general",
+      size,
+      usedArt,
+      chartCtx,
+      recentArtElements,
+      recentArtKinds,
+    );
+    if (!picked) return "";
+    usedArt.add(picked.kind);
+    recentArtKinds.unshift(picked.kind);
+    if (recentArtKinds.length > 6) recentArtKinds.length = 6;
+    if (picked.element) {
+      recentArtElements.unshift(picked.element);
+      if (recentArtElements.length > 4) recentArtElements.length = 4;
+    }
+    return picked.html;
+  }
+
   return {
     usedData,
     usedOrnament,
+    usedArt,
     takeData,
     takeOrnament,
+    takeArt,
     /** 이미 HTML에 등장한 시각 id를 소모 처리(본문에 직접 넣은 것) */
     markUsedFromHtml(html) {
       const raw = String(html || "");
@@ -296,6 +347,9 @@ export function createVisualBank(reading) {
       }
       for (const m of raw.matchAll(/data-ornament="([^"]+)"/g)) {
         usedOrnament.add(m[1]);
+      }
+      for (const m of raw.matchAll(/data-art="([^"]+)"/g)) {
+        usedArt.add(m[1]);
       }
     },
   };
@@ -613,8 +667,7 @@ function appendFillers(html, fillers) {
  */
 export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = TARGET_FILL } = {}) {
   if (!html || !bank) return html;
-  // 맞춤 심층 장은 질문 직답 구성 유지 — 타 주제 도표 채움으로 페이지가 갈라지지 않게 함
-  if (/맞춤[123]|개인 맞춤 심층|연화선생의 따뜻한/.test(html)) return html;
+  const isConcernDeep = /맞춤[123]|개인 맞춤 심층|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(html);
   bank.markUsedFromHtml(html);
   let out = html;
   let w = estimateBodyWeight(out);
@@ -622,22 +675,30 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
 
   const hint = topicHint(out);
   const forYear = extractContextYear(out);
-  // 도표 우선 — 인쇄 한도를 넘기지 않음(페이지 팽창 방지)
-  // 세운 연도가 있으면 그 해 월 실데이터만 사용
-  while (estimateBodyWeight(out) < target) {
-    const before = estimateBodyWeight(out);
-    const chart = bank.takeData(hint, { forYear });
-    if (!chart) break;
-    const next = appendFillers(out, [chart]);
-    if (estimateBodyWeight(next) > PRINT_FIT - 30) break;
-    out = next;
-    if (estimateBodyWeight(out) <= before) break;
+  // 맞춤 심층: 도표 채움으로 구성이 갈라지지 않게 — 오행 삽화만 여백 보완
+  if (!isConcernDeep) {
+    // 도표 우선 — 인쇄 한도를 넘기지 않음(페이지 팽창 방지)
+    while (estimateBodyWeight(out) < target) {
+      const before = estimateBodyWeight(out);
+      const chart = bank.takeData(hint, { forYear });
+      if (!chart) break;
+      const next = appendFillers(out, [chart]);
+      if (estimateBodyWeight(next) > PRINT_FIT - 30) break;
+      out = next;
+      if (estimateBodyWeight(out) <= before) break;
+    }
   }
-  // 여전히 얇으면 미사용 삽화 1개 — 주의·실천·노후·신년 단독 장은 장식 그림으로 채우지 않음
-  const skipOrnament =
-    /주의할 점|생활 속 실천|노후|신년|월별 리듬|월별 생활 리듬|대운 상세|핵심 요약/.test(out) &&
-    !/data-visual=/.test(out);
-  if (!skipOrnament && estimateBodyWeight(out) < Math.min(minWeight + 80, 640)) {
+  // 여전히 얇으면 오행 산수 삽화(여백 비율별 크기) — 본문 밀림·페이지 추가 방지
+  if (!/data-art=/.test(out) && estimateBodyWeight(out) < minWeight) {
+    const art = bank.takeArt?.(hint, estimateBodyWeight(out));
+    if (art) {
+      const next = appendFillers(out, [art]);
+      // 삽화 weight는 크게 잡히지 않으므로 PRINT_FIT 여유를 두고 삽입
+      if (estimateBodyWeight(next) <= PRINT_FIT + 40) out = next;
+    }
+  }
+  // 극희소만 소형 SVG 장식(삽화가 없을 때)
+  if (!/data-art=/.test(out) && !/data-ornament=/.test(out) && estimateBodyWeight(out) < 360) {
     const orn = bank.takeOrnament();
     if (orn) {
       const next = appendFillers(out, [orn]);
@@ -662,11 +723,14 @@ function rebuildPage(shellHtml, body) {
   const header = (shellHtml.match(/<div class="report-header">[\s\S]*?<\/div>/) || [""])[0];
   const footer = (shellHtml.match(/<div class="footer">[\s\S]*?<\/div>/) || [""])[0];
   const dense = ensureBalancedDivs(body);
-  return `<div class="page${cls}">${header}<div class="dense">${dense}</div>${footer}</div>`;
+  const denseCls = /data-art=/.test(dense) ? "dense has-report-art" : "dense";
+  return `<div class="page${cls}">${header}<div class="${denseCls}">${dense}</div>${footer}</div>`;
 }
 
 function extractDense(html) {
-  const m = String(html || "").match(/<div class="dense">([\s\S]*)<\/div>\s*<div class="footer">/);
+  const m = String(html || "").match(
+    /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+  );
   return m ? m[1] : null;
 }
 
@@ -978,20 +1042,21 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (/cover-page|toc-page|目次/.test(cur)) continue;
     const body = extractDense(cur);
     if (body == null) continue;
-    if (/맞춤[123]|개인 맞춤 심층|연화선생의 따뜻한/.test(body)) continue;
+    const isConcernDeep = /맞춤[123]|개인 맞춤 심층|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(body);
     const w = estimateBodyWeight(body);
     const chapterish = /\bchapter\b|keep-apart|month-flow|用語/.test(cur) || /month-flow|제\d+부/.test(body);
-    // 이미 도표+장식이면 스킵. 희소·장 시작만 보완
-    if (/data-art=/.test(body)) continue; // 지정 전통 삽화가 있으면 추가 장식 금지
-    if (/data-visual=/.test(body) && /data-ornament=/.test(body)) continue;
+    // 이미 오행 삽화가 있으면 추가 장식 금지
+    if (/data-art=/.test(body)) continue;
+    if (/data-visual=/.test(body) && /data-ornament=/.test(body) && w >= SPARSE_SOFT) continue;
     if (!chapterish && w >= SPARSE_SOFT) continue;
     if (chapterish && w >= TARGET_FILL) continue;
     let next = body;
     const hint = topicHint(next);
-    // 월운·짧은 잔여: 주제 맞는 도표 1회만, allowReuse로 대운/오행을 반복하지 않음
+    // 월운·짧은 잔여: 주제 맞는 도표 1회만 (맞춤 심층은 도표 생략)
     const isMonthish = /월운|month-pack|month-flow|\d+\s*~\s*\d+\s*월/.test(next);
     const isDayunish = /대운|生涯|大運/.test(next) && !/월운/.test(next);
     if (
+      !isConcernDeep &&
       !/data-visual=/.test(next) &&
       !isMonthish &&
       !isDayunish &&
@@ -1007,10 +1072,33 @@ export function balanceWrappedPages(pageHtmlList, bank) {
         if (estimateBodyWeight(trial) <= PRINT_FIT) next = trial;
       }
     }
-    // 극희소만 소형 장식 1회 — 주의·실천·신년·노후·대운 상세는 장식 그림으로 채우지 않음
-    const skipSparseOrnament = /주의할 점|생활 속 실천|노후|신년|월별 리듬|대운 상세/.test(next);
+    // 희소·도표 여백 장: 오행 산수 삽화로 하단 여백 균형 (본문 삭제·축소 없음)
+    const chartish =
+      /data-visual="(wuxing|shishen|dayun|tenyear)"/.test(next) ||
+      /오행 분포|오행 균형|십성 분포|십신 분포|대운 타임|평생 대운/.test(next);
+    // 도표가 있어도 하단 여백이 크면 삽화 배치 (십성·대운 타임라인 등)
+    const artBudget = chartish ? PRINT_FIT + 20 : SPARSE_SOFT;
+    if (!/data-art=/.test(next) && estimateBodyWeight(next) < artBudget) {
+      const artHint =
+        /오행|wuxing/.test(next)
+          ? "origin"
+          : /십성|십신|shishen/.test(next)
+            ? "origin"
+            : /대운|dayun/.test(next)
+              ? "dayun-only"
+              : hint;
+      const weightForSize = chartish
+        ? Math.max(80, estimateBodyWeight(next) - 120)
+        : estimateBodyWeight(next);
+      const art = bank.takeArt?.(artHint, weightForSize);
+      if (art) {
+        const trial = `${next}\n${art}`;
+        if (estimateBodyWeight(trial) <= PRINT_FIT + 100) next = trial;
+      }
+    }
+    // 극희소만 소형 SVG 장식 1회(삽화 미삽입 시)
     if (
-      !skipSparseOrnament &&
+      !/data-art=/.test(next) &&
       !/data-ornament=/.test(next) &&
       !/data-visual=/.test(next) &&
       estimateBodyWeight(next) < 360

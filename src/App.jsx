@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
+import ProductCompareTable from "./components/ProductCompareTable";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
+import ReviewsSection from "./components/ReviewsSection";
+import SamplePreviewGallery from "./components/SamplePreviewGallery";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
 import {
   clearBirthMemory,
@@ -24,6 +27,19 @@ const SCHOOLS = [
   ["풍수지리", "생문·개문·사문의 배치"],
   ["성명학", "한글·한자 오격과 81수리"],
   ["토정비결", "음력 세수·월·일의 괘"],
+];
+
+/** 첫 화면 안내 항목 — 보장 표현 없이 제공 범위만 안내 */
+const SERVICE_OFFERS = [
+  ["평생 종합운세", "초년·중년·말년의 인생 흐름을 한 권으로", "#reading", "shop"],
+  ["2027년 신년운세", "한 해 핵심과 월별 흐름을 먼저 살펴보기", "#year-fortune", "year"],
+  ["앞으로 10년간의 운세", "세운의 온도로 준비할 시기 참고", "#reading", "ten"],
+  ["재물운과 사업운", "모으고 쓰는 리듬·사업 페이스 안내", "#reading", "shop"],
+  ["직업과 적성", "일의 성향과 맞는 환경 요약", "#reading", "career"],
+  ["결혼운과 배우자운", "인연·결혼 성향과 생활 리듬", "#reading", "shop"],
+  ["가족과 자녀운", "부모·형제·자녀와의 관계 성향", "#reading", "shop"],
+  ["개인 맞춤 심층 풀이", "궁금한 한 가지를 중심으로 깊게", "#reading", null],
+  ["두 사람의 종합운세와 궁합", "각자 풀이 + 정밀 궁합 구성", "#reading", "shop"],
 ];
 
 const LEGACY_STORAGE_KEY = "dalbit-sajugwan-form";
@@ -187,78 +203,121 @@ export default function App() {
     openTab(event, "career", "생년월일을 먼저 풀면, 적성·직업 무료 요약이 열립니다.");
   }
 
+  function handleOfferClick(event, tab) {
+    if (!tab) return;
+    if (tab === "year") openYear(event);
+    else if (tab === "ten") openTen(event);
+    else if (tab === "shop") openShop(event);
+    else if (tab === "career") openAptitudeCareer(event);
+    else if (tab === "today") openToday(event);
+  }
+
   return (
-    <div id="top" className="stars min-h-svh">
+    <div id="top" className="stars has-mobile-cta min-h-svh">
       <header className="sticky top-0 z-20 border-b border-white/10 bg-night/80 backdrop-blur-md">
-        <div className="safe-px mx-auto flex max-w-6xl min-w-0 items-center justify-between gap-3 py-3 sm:py-4">
-          <a href="#top" className="min-w-0 shrink font-serif text-base tracking-wide text-cream sm:text-lg">
-            천기노트
-          </a>
-          <div className="flex shrink-0 gap-2">
-            <a
-              href="#today"
-              onClick={openToday}
-              className="touch-target inline-flex items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
-            >
-              오늘
+        <div className="safe-px mx-auto flex max-w-6xl min-w-0 flex-col gap-2 py-3 sm:py-4">
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <a href="#top" className="min-w-0 shrink font-serif text-base tracking-wide text-cream sm:text-lg">
+              천기노트
             </a>
-            <a
-              href="#year-fortune"
-              onClick={openYear}
-              className="touch-target hidden items-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold sm:inline-flex"
-            >
-              연도·월별
-            </a>
-            <a
-              href="#reading"
-              className="touch-target inline-flex items-center rounded-full bg-gold px-3 py-2 text-xs font-medium text-night sm:px-4 sm:text-sm"
-            >
-              무료 요약
-            </a>
+            <div className="flex shrink-0 gap-2">
+              <a
+                href="#today"
+                onClick={openToday}
+                className="touch-target inline-flex items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
+              >
+                오늘
+              </a>
+              <a
+                href="#year-fortune"
+                onClick={openYear}
+                className="touch-target hidden items-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold sm:inline-flex"
+              >
+                연도·월별
+              </a>
+              <a
+                href="#reading"
+                className="touch-target inline-flex items-center rounded-full bg-gold px-3 py-2 text-xs font-medium text-night sm:px-4 sm:text-sm"
+              >
+                무료 요약
+              </a>
+            </div>
           </div>
+          <nav
+            className="tab-scroll flex min-w-0 gap-2 overflow-x-auto pb-0.5 text-xs sm:text-sm"
+            aria-label="주요 메뉴"
+          >
+            {[
+              ["#details", "상세정보"],
+              ["#compare", "상품비교"],
+              ["#samples", "견본"],
+              ["#reading", "신청하기"],
+              ["#reviews", "이용후기"],
+              ["#orders", "주문조회"],
+            ].map(([href, label]) => (
+              <a
+                key={href}
+                href={href}
+                className="nav-chip touch-target inline-flex shrink-0 items-center rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-mist transition hover:border-gold/40 hover:text-gold"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
       </header>
       <main className="page-shell mx-auto flex max-w-6xl min-w-0 flex-col gap-10 px-4 py-8 sm:gap-14 sm:px-5 sm:py-12">
         <section className="grid min-w-0 items-center gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-10">
           <div className="min-w-0">
-            <p className="text-xs tracking-[0.32em] text-gold">CHEONGI NOTE</p>
-            <h1 className="mt-4 break-words-tight font-serif text-[2rem] leading-tight text-cream sm:text-5xl lg:text-6xl">
+            <p className="text-xs tracking-[0.32em] text-gold">CHEONGI NOTE · 연화 선생</p>
+            <h1 className="mt-4 break-words-tight font-serif text-[2.15rem] leading-tight text-cream sm:text-5xl lg:text-6xl">
               천기노트
             </h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-mist sm:mt-6 sm:text-base sm:leading-8">
-              생년월일과 현재 고민을 바탕으로 흐름과 선택지를 차분히 풀어보는 맞춤형 명리 노트
+            <p className="lead-copy mt-5 max-w-xl text-base leading-8 text-cream sm:mt-6 sm:text-lg sm:leading-9">
+              당신의 인생을 이해하고 앞으로의 방향을 찾아가는 평생 인생 지침서
             </p>
-            <ul className="mt-6 max-w-xl space-y-3 text-sm leading-7 text-cream/90">
+            <p className="section-copy mt-4 max-w-xl text-sm leading-7 text-mist sm:text-base sm:leading-8">
+              동양 9대 역학과 서양 점성술을 바탕으로 재물, 직업, 인연, 가족, 건강관리, 인생의 흐름을 알기 쉽게
+              풀어드립니다. 참고용 안내이며 특정 결과나 미래를 보장하지 않습니다.
+            </p>
+            <ul className="mt-6 max-w-xl space-y-3 text-sm leading-7 text-cream/90 sm:text-[0.95rem] sm:leading-8">
               <li>
-                <span className="text-gold">· 쉬운 생활 풀이</span> — 어려운 용어 대신 직장·관계·돈·생활 행동으로 이어지는
-                현실적인 조언 제공
+                <span className="text-gold">· 보름달 · 금빛 연꽃</span> — 차분한 남색·금색·아이보리 톤으로 흐름을
+                기록합니다
               </li>
               <li>
-                <span className="text-gold">· 맞춤형 리포트</span> — 선택한 구성에 맞춘 상세 풀이와 PDF/인쇄용 리포트 제공
+                <span className="text-gold">· 무료 요약 + 유료 심층 PDF</span> — 화면에서 먼저 살펴보고, 상세는 마켓
+                주문 후 전달됩니다
               </li>
               <li>
-                <span className="text-gold">· 차분한 기록 형태</span> — 한 번에 훑어보기 쉬운 구성으로 내 흐름과 점검 포인트를
-                정리
+                <span className="text-gold">· 생활 중심 풀이</span> — 어려운 용어보다 일정·관계·돈·습관으로 이어지는
+                점검 포인트를 남깁니다
               </li>
             </ul>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
                 href="#reading"
-                className="inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night"
+                className="inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night sm:text-base"
               >
-                내 흐름 무료 요약 보기
+                무료운세 보기
+              </a>
+              <a
+                href="#reading"
+                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15 sm:text-base"
+              >
+                맞춤운세 신청하기
               </a>
               <button
                 type="button"
                 onClick={openQuickToday}
-                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15"
+                className="inline-flex touch-target items-center rounded-full border border-white/20 px-5 py-3 text-sm text-mist transition hover:border-gold/40 hover:text-gold"
               >
-                오늘의 무료 운세 바로 보기
+                오늘의 운세 바로 보기
               </button>
               <YeonhwaGuideVideo videoId="welcome" />
             </div>
             {canQuickToday ? (
-              <p className="mt-3 max-w-xl text-xs leading-5 text-mist/80 break-keep">
+              <p className="mt-3 max-w-xl text-xs leading-5 text-mist/80 break-keep sm:text-sm sm:leading-6">
                 이 기기에 기억해 둔 성명·출생정보가 있으면 재입력 없이 당일 운세를 새로 계산합니다. 서버에는
                 저장되지 않습니다.
               </p>
@@ -267,30 +326,46 @@ export default function App() {
           <div className="moon-drift relative mx-auto grid h-48 w-48 place-items-center sm:h-64 sm:w-64">
             <span className="absolute inset-6 rounded-full bg-gold/20 blur-2xl" />
             <span className="relative h-32 w-32 rounded-full bg-gradient-to-br from-cream via-gold to-gold-deep shadow-[0_0_80px_rgba(230,203,140,0.35)] sm:h-40 sm:w-40" />
+            <span className="pointer-events-none absolute -bottom-1 text-[0.65rem] tracking-[0.2em] text-gold/80 sm:text-xs">
+              보름달 · 금빛
+            </span>
           </div>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <section id="details" className="scroll-mt-28" aria-label="제공 운세 안내">
+          <p className="text-xs tracking-[0.28em] text-gold">천기노트가 다루는 흐름</p>
+          <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">쉽게 확인하는 운세 구성</h2>
+          <p className="section-copy mt-3 max-w-3xl text-sm leading-7 text-mist sm:text-base sm:leading-8">
+            아래에서 관심 있는 항목을 고르면 무료 입력·요약으로 이어집니다. 상세 심층 PDF는 결제·주문 후
+            전달되며, 운세가 실제 미래나 특정 결과를 보장한다는 뜻은 아닙니다.
+          </p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {SERVICE_OFFERS.map(([name, copy, href, tab]) => (
+              <a
+                key={name}
+                href={href}
+                onClick={(event) => handleOfferClick(event, tab)}
+                className="offer-card rounded-2xl border border-gold/30 bg-gold/10 px-4 py-4 transition hover:border-gold"
+              >
+                <h2 className="font-serif text-lg text-gold">{name}</h2>
+                <p className="mt-1 text-sm text-mist">{copy}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="무료 바로가기">
           {[
-            ["오늘의 운세", "매일 바뀌는 일진과 한 주", "#today", openToday],
-            ["맞춤 요금제", "8,000·19,000·29,000원 · 마켓 주문", "#reading", openShop],
-            ["10년 세운", "무료 흐름 요약 · 상세는 PDF", "#reading", openTen],
-            ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
-            ["2027 신년", "무료 요약으로 먼저 살펴보기", "#year-fortune", openYear],
-            ["재물운", "하는 일에 맞춘 돈의 흐름", "#reading", null],
-            ["애정운", "혼인 상태에 맞춘 관계", "#reading", null],
-            ["종합운", "초년, 중년, 말년", "#reading", null],
-            ["적성·직업", "지금 일의 성향 · 무료 요약", "#reading", openAptitudeCareer],
-            ["심층 리포트", "스무 쪽을 잇는 한 권", "#reading", null],
-            ["관상", "오행이 남긴 인상과 습관", "#reading", null],
-            ["진로지침서", "진로 방향 · 무료 요약", "#reading", openCareerGuide],
-            ["택일", "이사·계약·결혼의 길한 날", "#reading", null],
+            ["오늘의 운세", "한국 표준시 기준 일진", "#today", openToday],
+            ["연도·월별 운세", "원하는 해의 무료 요약", "#year-fortune", openYear],
+            ["10년 세운", "무료 흐름 요약", "#reading", openTen],
+            ["맞춤 요금제", "8,000·19,000·29,000·55,000원", "#reading", openShop],
           ].map(([name, copy, href, handler]) => (
             <a
               key={name}
               href={href}
               onClick={handler || undefined}
-              className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-4 transition hover:border-gold"
+              className="offer-card rounded-2xl border border-white/10 bg-white/5 px-4 py-4 transition hover:border-gold/40"
             >
               <h2 className="font-serif text-lg text-gold">{name}</h2>
               <p className="mt-1 text-sm text-mist">{copy}</p>
@@ -337,6 +412,9 @@ export default function App() {
           ))}
         </section>
 
+        <ProductCompareTable />
+        <SamplePreviewGallery />
+
         {hint ? <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold break-keep">{hint}</p> : null}
         <ReadingForm
           key={formKey}
@@ -374,8 +452,46 @@ export default function App() {
             </div>
           </section>
         ) : null}
+
+        <ReviewsSection />
+
+        <section
+          id="orders"
+          className="scroll-mt-28 rounded-3xl border border-gold/25 bg-white/5 p-5 sm:p-7"
+          aria-label="주문조회"
+        >
+          <p className="text-xs tracking-[0.28em] text-gold">신청·주문 상태</p>
+          <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">주문조회</h2>
+          <p className="section-copy mt-3 max-w-3xl text-sm leading-7 text-mist sm:text-base sm:leading-8">
+            주문번호와 신청자 인증으로 본인 주문만 조회할 수 있도록 구성할 예정입니다. 다른 고객 정보는 노출되지
+            않습니다.
+          </p>
+          <div className="mt-5 rounded-2xl border border-dashed border-gold/35 bg-night/40 px-4 py-8 text-center">
+            <p className="font-serif text-lg text-gold">주문조회 준비 중</p>
+            <p className="mt-2 text-sm leading-7 text-mist">
+              현재는 크몽·당근 주문 채널에서 진행 상태를 안내받고 있습니다. 사이트 내 조회는 이후 단계에서
+              제공합니다.
+            </p>
+          </div>
+        </section>
       </main>
-      <footer className="border-t border-white/10 px-5 py-8 text-center text-xs leading-6 text-mist">
+
+      <div className="mobile-cta-bar no-print" role="navigation" aria-label="모바일 바로가기">
+        <a
+          href="#reading"
+          className="inline-flex items-center justify-center rounded-full border border-gold/45 bg-gold/10 px-3 text-gold"
+        >
+          무료운세 보기
+        </a>
+        <a
+          href="#reading"
+          className="inline-flex items-center justify-center rounded-full bg-gold px-3 text-night"
+        >
+          맞춤운세 신청하기
+        </a>
+      </div>
+
+      <footer className="border-t border-white/10 px-5 py-8 text-center text-xs leading-6 text-mist safe-pb">
         <p>본 서비스의 풀이는 참고용 안내이며, 의료·투자·법률 판단을 대신하지 않습니다.</p>
         <nav className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-gold/90" aria-label="정책 안내">
           <a href="#terms" className="hover:text-gold">

@@ -2,6 +2,21 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { routeAdminApi } from './server/adminHandlers.mjs'
+import { listPublishedReviews } from './server/reviewsStore.mjs'
+
+async function handlePublicReviews(req, res) {
+  if (req.method !== 'GET') {
+    res.statusCode = 405
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.end(JSON.stringify({ ok: false, error: 'Method not allowed' }))
+    return
+  }
+  const reviews = await listPublishedReviews()
+  res.statusCode = 200
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-store')
+  res.end(JSON.stringify({ ok: true, reviews }))
+}
 
 function adminApiPlugin() {
   return {
@@ -10,8 +25,12 @@ function adminApiPlugin() {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || ''
         const pathname = url.split('?')[0]
-        if (!pathname.startsWith('/api/admin')) return next()
         try {
+          if (pathname === '/api/reviews') {
+            await handlePublicReviews(req, res)
+            return
+          }
+          if (!pathname.startsWith('/api/admin')) return next()
           await routeAdminApi(req, res, pathname)
         } catch (cause) {
           if (!res.headersSent) {
@@ -26,8 +45,12 @@ function adminApiPlugin() {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || ''
         const pathname = url.split('?')[0]
-        if (!pathname.startsWith('/api/admin')) return next()
         try {
+          if (pathname === '/api/reviews') {
+            await handlePublicReviews(req, res)
+            return
+          }
+          if (!pathname.startsWith('/api/admin')) return next()
           await routeAdminApi(req, res, pathname)
         } catch (cause) {
           if (!res.headersSent) {

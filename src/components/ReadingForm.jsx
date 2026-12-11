@@ -6,7 +6,13 @@ import {
   loadBirthMemory,
   storageCautionMessage,
 } from "../lib/birthMemory.js";
-import { ROLE_OPTIONS, STATUS_OPTIONS } from "../lib/profile.js";
+import {
+  CHILDREN_OPTIONS,
+  MONEY_FOCUS_OPTIONS,
+  RELATION_FOCUS_OPTIONS,
+  ROLE_OPTIONS,
+  STATUS_OPTIONS,
+} from "../lib/profile.js";
 import PersonFields from "./PersonFields";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
@@ -28,6 +34,11 @@ export function emptyPerson() {
     status: "",
     role: "",
     birthPlaceId: "",
+    children: "",
+    relationFocus: "",
+    relationFocusNote: "",
+    moneyFocus: "",
+    moneyFocusNote: "",
   };
 }
 
@@ -97,7 +108,7 @@ export default function ReadingForm({
   }
 
   return (
-    <form id="reading" onSubmit={submit} className="min-w-0 scroll-mt-24 rounded-3xl border border-white/10 bg-ink/80 p-4 shadow-2xl shadow-black/30 sm:p-8">
+    <form id="reading" onSubmit={submit} className="min-w-0 scroll-mt-28 rounded-3xl border border-white/10 bg-ink/80 p-4 shadow-2xl shadow-black/30 sm:p-8 sm:scroll-mt-24">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs tracking-[0.28em] text-gold/80">명식 입력</p>
@@ -136,6 +147,7 @@ export default function ReadingForm({
       </details>
       <fieldset className="mt-6 space-y-3">
         <legend className="text-sm text-gold">운세 보기 전, 지금의 자리</legend>
+        <p className="text-xs text-mist break-keep">현재 혼인 및 관계 상태 (선택 · 응답하지 않음 가능)</p>
         <div className="flex flex-wrap gap-2">
           {STATUS_OPTIONS.map(([id, label]) => (
             <button
@@ -149,10 +161,13 @@ export default function ReadingForm({
             </button>
           ))}
         </div>
+        <p className="pt-1 text-xs text-mist break-keep">
+          현재 직업 및 경제활동 상태 <span className="text-mist/80">(선택)</span>
+        </p>
         <div className="flex flex-wrap gap-2">
           {ROLE_OPTIONS.map(([id, label]) => (
             <button
-              key={id}
+              key={id || "general"}
               type="button"
               aria-pressed={self.role === id}
               className={`touch-target rounded-full px-4 py-2.5 text-sm ${self.role === id ? "bg-gold text-night" : "border border-white/15 text-mist"}`}
@@ -162,6 +177,119 @@ export default function ReadingForm({
             </button>
           ))}
         </div>
+        <p className="text-[11px] leading-5 text-mist/80 break-keep">
+          필수가 아닙니다. 선택하면 재물·직업 풀이 문장에만 반영됩니다.
+        </p>
+      </fieldset>
+
+      <fieldset className="mt-6 space-y-3">
+        <legend className="text-sm text-gold">
+          현재 경제적 관심사 <span className="font-normal text-mist/80">(선택)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {MONEY_FOCUS_OPTIONS.filter(([id]) => id !== "").map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={self.moneyFocus === id}
+              className={`touch-target rounded-full px-4 py-2.5 text-sm ${self.moneyFocus === id ? "bg-gold text-night" : "border border-white/15 text-mist"}`}
+              onClick={() => {
+                const next = self.moneyFocus === id ? "" : id;
+                setSelf({
+                  ...self,
+                  moneyFocus: next,
+                  moneyFocusNote: next === "other" ? self.moneyFocusNote : "",
+                });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {self.moneyFocus === "other" ? (
+          <label className="block space-y-2 text-sm text-mist">
+            <span className="text-xs text-mist/90">기타 직접 입력 (최대 200자 · 저장 안 함)</span>
+            <input
+              type="text"
+              className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-base text-cream sm:text-sm"
+              maxLength={200}
+              value={self.moneyFocusNote || ""}
+              onChange={(event) =>
+                setSelf({ ...self, moneyFocusNote: event.target.value.slice(0, 200) })
+              }
+              placeholder="예: 가족 생활비 정리, 세금 일정 등"
+            />
+          </label>
+        ) : null}
+        <p className="text-[11px] leading-5 text-mist/80 break-keep">
+          필수가 아닙니다. 선택하면 재물 풀이 문장에만 반영되며, 기기·서버에 저장하지 않습니다.
+        </p>
+      </fieldset>
+
+      <fieldset className="mt-6 space-y-3">
+        <legend className="text-sm text-gold">
+          자녀 유무 <span className="font-normal text-mist/80">(선택)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {CHILDREN_OPTIONS.filter(([id]) => id !== "").map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={self.children === id}
+              className={`touch-target rounded-full px-4 py-2.5 text-sm ${self.children === id ? "bg-gold text-night" : "border border-white/15 text-mist"}`}
+              onClick={() => setSelf({ ...self, children: self.children === id ? "" : id })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] leading-5 text-mist/80 break-keep">
+          필수가 아닙니다. 선택하지 않으면 자녀 유무를 추정하지 않습니다. 이 항목은 기기에 저장하지 않습니다.
+        </p>
+      </fieldset>
+
+      <fieldset className="mt-6 space-y-3">
+        <legend className="text-sm text-gold">
+          현재 가장 궁금한 사항 <span className="font-normal text-mist/80">(선택 · 인연·가족)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {RELATION_FOCUS_OPTIONS.filter(([id]) => id !== "").map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={self.relationFocus === id}
+              className={`touch-target rounded-full px-4 py-2.5 text-sm ${self.relationFocus === id ? "bg-gold text-night" : "border border-white/15 text-mist"}`}
+              onClick={() => {
+                const next = self.relationFocus === id ? "" : id;
+                setSelf({
+                  ...self,
+                  relationFocus: next,
+                  relationFocusNote: next === "other" ? self.relationFocusNote : "",
+                });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {self.relationFocus === "other" ? (
+          <label className="block space-y-2 text-sm text-mist">
+            <span className="text-xs text-mist/90">기타 직접 입력 (최대 200자 · 저장 안 함)</span>
+            <input
+              type="text"
+              className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-base text-cream sm:text-sm"
+              maxLength={200}
+              value={self.relationFocusNote || ""}
+              onChange={(event) =>
+                setSelf({ ...self, relationFocusNote: event.target.value.slice(0, 200) })
+              }
+              placeholder="예: 시댁과의 거리, 재혼 후 호칭 등"
+            />
+          </label>
+        ) : null}
+        <p className="text-[11px] leading-5 text-mist/80 break-keep">
+          필수가 아닙니다. 선택하면 결혼·가족 풀이 문장에만 반영되며, 기기·서버에 저장하지 않습니다.
+        </p>
       </fieldset>
 
       <label className="mt-6 block space-y-2 text-sm text-mist">
@@ -202,9 +330,9 @@ export default function ReadingForm({
           <span className="break-keep">
             이 기기에 내 정보 기억하기
             <span className="mt-1 block text-xs text-mist">
-              기본은 미선택입니다. 동의하면 한글·한자 성명과 생년월일·생시·성별·생활환경을 이 기기
-              브라우저(localStorage)에만 저장합니다. 서버로는 전송·저장되지 않으며, 오늘·1년·10년 운세에 같은 본인
-              정보로 불러옵니다.
+              기본은 미선택입니다. 동의하면 한글·한자 성명과 생년월일·생시·성별·혼인 상태·역할을 이 기기
+              브라우저(localStorage)에만 저장합니다. 자녀 유무·인연 궁금점·고민 문구는 저장하지 않습니다. 서버로는
+              전송·저장되지 않으며, 오늘·1년·10년 운세에 같은 본인 정보로 불러옵니다.
             </span>
           </span>
         </label>

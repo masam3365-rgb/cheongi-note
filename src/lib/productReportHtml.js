@@ -37,6 +37,11 @@ import {
   mergeSparseBodies as mergeSparseBodyList,
 } from "./pageBalance.js";
 import {
+  coverGuestNameBlock,
+  guestHonorific,
+  plainGuestName,
+} from "./guestName.js";
+import {
   svgDaYunTimeline,
   svgMonthFlowBars,
   svgMonthThemeBars,
@@ -45,9 +50,26 @@ import {
   svgShiShenBars,
   svgTenYearFlow,
   svgWuxingBalance,
+  svgWuxingCycle,
+  svgWuxingRelations,
 } from "./reportVisuals.js";
-import { reportArtBlock } from "./reportArt.js";
-import { buildConcernDeepContent, hasConcernDeepSection } from "./concernDeepReport.js";
+import {
+  buildGlyphInterpretationBlocks,
+  renderGrandMyeongsikBoard,
+  renderHiddenStemsTable,
+  renderPillarDetailTable,
+} from "./myeongsikBoard.js";
+import {
+  REPORT_ART_CATALOG,
+  artSizeForWeight,
+  pickReportArt,
+  reportArtBlock,
+} from "./reportArt.js";
+import {
+  CONCERN_CUSTOM_TITLE,
+  buildConcernDeepContent,
+  hasConcernDeepSection,
+} from "./concernDeepReport.js";
 import { escapeConcernHtml } from "./concernAdvice.js";
 
 function fortunePack(reading) {
@@ -294,9 +316,13 @@ function stampDynamicToc(pageHtmlList) {
       return;
     }
     // fallback: 맞춤·맺음
-    if (/개인 맞춤 심층 분석/.test(html) && /맞춤1/.test(html) && !seen.has("concern")) {
+    if (
+      (/개인 맞춤 심층 분석|가장 궁금한 질문에 대한 맞춤 풀이/.test(html) || /맞춤1/.test(html)) &&
+      /맞춤1/.test(html) &&
+      !seen.has("concern")
+    ) {
       seen.add("concern");
-      entries.push({ part: "맞춤", title: "가장 궁금한 한 가지 – 개인 맞춤 심층 분석", page: idx + 1 });
+      entries.push({ part: "맞춤", title: CONCERN_CUSTOM_TITLE, page: idx + 1 });
     }
     if (/>\s*맺음\s*</.test(html) && /맺음/.test(html) && !seen.has("closing")) {
       seen.add("closing");
@@ -356,7 +382,7 @@ function markFirstToc(pageHtml, part, title) {
 }
 
 function reportHeader(reading) {
-  return `<div class="report-header">천기노트 | ${esc(reading.displayName)}님 맞춤 리포트</div>`;
+  return `<div class="report-header">천기노트 | ${esc(guestHonorific(reading.displayName))} 맞춤 리포트</div>`;
 }
 
 function formatReportDate(date = new Date()) {
@@ -547,6 +573,8 @@ h3 {
   columns: 1;
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .dense .card { margin-bottom: 8px; }
 .report-header {
@@ -561,8 +589,9 @@ h3 {
   flex: 0 0 auto;
 }
 .footer {
+  /* margin-top:auto 제거 — dense flex:1이 여백을 먹고 삽화가 하단 밀착되도록 */
   flex: 0 0 auto;
-  margin-top: auto;
+  margin-top: 0;
   text-align: center;
   font-size: 9pt;
   color: #8c857b;
@@ -600,10 +629,14 @@ h3 {
   page-break-after: avoid;
 }
 
-/* —— 선장본 표지(표준) — 붉은 전통 책표지. 금색 연꽃(chapter-cover)와 구분 —— */
+/* —— 선장본 표지(표준) — 붉은 전통 책표지. flex로 이름·원국·작성일 겹침 방지 —— */
 .book-cover {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   min-height: calc(297mm - 32mm);
+  padding: 40px 92px 28px 70px;
   background:
     linear-gradient(165deg, #f6eee0 0%, #ebe0c8 42%, #dfd0b0 100%);
   border: 12px double #5c1a1a;
@@ -616,6 +649,8 @@ h3 {
   position: absolute; left: 0; top: 0; bottom: 0; width: 42px;
   background: linear-gradient(90deg, #3d0f0f 0%, #6b1818 40%, #8b1e1e 70%, #5c1a1a 100%);
   box-shadow: inset -4px 0 8px rgba(0,0,0,.25);
+  z-index: 2;
+  pointer-events: none;
 }
 .binding-stitch {
   position: absolute; left: 14px; width: 14px; height: 14px;
@@ -626,7 +661,7 @@ h3 {
   content: ""; position: absolute; left: 5px; top: -18px; width: 2px; height: 18px; background: #f0d78c;
 }
 .vert-title {
-  position: absolute; right: 28px; top: 36px;
+  position: absolute; right: 22px; top: 36px;
   writing-mode: vertical-rl;
   text-orientation: upright;
   border: 2px solid #5c1a1a;
@@ -637,14 +672,27 @@ h3 {
   font-weight: 700;
   color: #1a2e22;
   box-shadow: 3px 3px 0 rgba(92,26,26,.15);
+  z-index: 2;
 }
 .vert-title small {
   display: block; margin-top: 14px; font-size: 12px; font-weight: 500;
   letter-spacing: .2em; color: #8b1e1e;
 }
 .cover-center {
-  position: absolute; left: 64px; right: 96px; top: 26%;
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   text-align: center;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  padding: 8px 0 28px;
+  gap: 0;
+  box-sizing: border-box;
 }
 .cover-center .brand {
   font-size: 13px; letter-spacing: .42em; color: #8b1e1e; margin-bottom: 14px;
@@ -654,36 +702,108 @@ h3 {
   border: none; font-weight: 700; letter-spacing: .04em;
 }
 .cover-center .guest-name {
-  display: inline-block; margin-top: 22px; padding: 12px 28px;
-  min-width: 52%;
-  font-size: 26px; font-weight: 700; color: #1a120c; letter-spacing: .16em;
+  display: block;
+  margin-top: 20px;
+  padding: 12px 18px 14px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: clamp(18px, 2.6vw, 26px);
+  font-weight: 700;
+  color: #1a120c;
+  letter-spacing: .04em;
+  line-height: 1.4;
   border-top: 1px solid rgba(139,30,30,.45);
   border-bottom: 1px solid rgba(139,30,30,.45);
-  background: rgba(255,253,248,.55);
+  background: rgba(255,253,248,.9);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .cover-center .guest-name em {
   font-style: normal; font-size: 14px; letter-spacing: .28em;
-  color: #8b1e1e; display: block; margin-bottom: 4px; font-weight: 600;
+  color: #8b1e1e; display: block; margin-bottom: 8px; font-weight: 600;
+}
+.cover-center .guest-name .guest-name-text {
+  display: block;
+  line-height: 1.4;
+}
+.cover-center .guest-name .guest-name-text.is-dual {
+  display: inline;
+}
+.cover-center .guest-name .guest-name-person {
+  display: inline-block;
+  vertical-align: top;
+  max-width: 46%;
+}
+.cover-center .guest-name .guest-name-sep {
+  display: inline-block;
+  margin: 0 .35em;
+  color: #8b1e1e;
+  font-weight: 600;
+}
+.cover-center .guest-name .guest-hanja {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(13px, 1.7vw, 16px);
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: #5a4a3a;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cover-center .guest-name .guest-hanja.is-dual {
+  font-size: clamp(11px, 1.4vw, 14px);
+  margin-top: 4px;
 }
 .cover-center .sub {
-  margin-top: 16px; font-size: 12.5px; color: #5a4a3a; letter-spacing: .08em; line-height: 1.55;
+  margin-top: 14px; font-size: 12.5px; color: #5a4a3a; letter-spacing: .08em; line-height: 1.55;
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .cover-center .cover-product {
   margin-top: 10px; font-size: 14px; letter-spacing: .14em; color: #8b1e1e; font-weight: 700; line-height: 1.5;
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .cover-center .cover-meta-lines {
   margin-top: 14px; font-size: 12px; color: #5a4a3a; letter-spacing: .06em; line-height: 1.65;
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .cover-foot {
-  position: absolute; left: 64px; right: 32px; bottom: 32px;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(92,26,26,.18);
+  box-sizing: border-box;
 }
-.cover-meta { text-align: left; max-width: 78%; }
+.cover-meta { text-align: left; flex: 1 1 auto; min-width: 0; max-width: calc(100% - 76px); }
 .cover-meta .gz {
-  font-size: 17px; letter-spacing: .16em; color: #3a2a1a;
+  font-size: clamp(13px, 1.8vw, 17px);
+  letter-spacing: .12em;
+  color: #3a2a1a;
   font-family: 'Batang', 'Malgun Gothic', serif;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-.cover-meta .note { margin-top: 6px; font-size: 11px; color: #6a5a4a; line-height: 1.5; }
+.cover-meta .note {
+  margin-top: 6px; font-size: 11px; color: #6a5a4a; line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .seal {
   width: 64px; height: 64px; border: 2px solid #b71c1c; border-radius: 6px;
   color: #b71c1c; display: grid; place-items: center;
@@ -720,6 +840,110 @@ h3 {
   min-height: 40px;
 }
 .cell .sub { font-size: 9.5px; opacity: .85; margin-top: 1px; }
+
+/* —— 대형 사주팔자 명식표 —— */
+.myeong-board {
+  border: 2px solid #c9a227;
+  background: linear-gradient(180deg, #fffdf8 0%, #f7f1e6 100%);
+  padding: 12px 14px 14px;
+  box-shadow: inset 0 0 0 1px rgba(139, 30, 30, 0.12);
+}
+.myeong-board-title { text-align: center; margin-bottom: 8px; }
+.myeong-board-title h2 {
+  margin: 0; font-size: 20pt; color: #5c1a1a; letter-spacing: 0.06em;
+  font-family: 'Batang', 'Malgun Gothic', serif;
+}
+.myeong-board-title .myeong-hanja { font-size: 14pt; color: #8b1e1e; margin-left: 4px; }
+.myeong-guest { margin: 4px 0 0; font-size: 12pt; color: #2a2420; }
+.myeong-caption { margin: 2px 0 0; font-size: 9.5pt; color: #6a5a4a; }
+.myeong-note {
+  margin: 0 0 8px; padding: 6px 10px; font-size: 10.5pt;
+  border: 1px solid #c45c4a; background: rgba(196,92,74,0.08); color: #8a2e22;
+}
+.myeong-grid {
+  display: grid;
+  grid-template-columns: 48px repeat(4, 1fr);
+  gap: 6px;
+  align-items: stretch;
+}
+.myeong-lab {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #5c1a1a; background: #f0e6d4;
+  border: 1px solid #c4a574; writing-mode: horizontal-tb;
+}
+.myeong-col-head {
+  text-align: center; padding: 6px 2px; border: 1px solid #c4a574; background: #fff;
+  position: relative;
+}
+.myeong-col-head.is-day { border-color: #8b1e1e; box-shadow: inset 0 0 0 2px rgba(139,30,30,0.35); }
+.myeong-ptime { font-size: 12px; font-weight: 700; color: #8b1e1e; letter-spacing: 0.12em; }
+.myeong-day-tag {
+  display: inline-block; margin-left: 4px; padding: 1px 6px;
+  font-size: 10px; color: #fff; background: #8b1e1e; border-radius: 2px;
+}
+.myeong-cell {
+  border: 1px solid #d0c0a4; border-radius: 4px; padding: 10px 4px 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 72px; gap: 2px;
+}
+.myeong-han-cell.is-day-master,
+.myeong-han-cell.is-day-branch {
+  border-width: 2px; box-shadow: 0 0 0 2px rgba(139,30,30,0.45);
+}
+.myeong-han {
+  font-size: 36px; font-weight: 700; line-height: 1.1;
+  font-family: 'Batang', 'Nanum Myeongjo', 'Malgun Gothic', serif;
+}
+.myeong-sub { font-size: 11px; opacity: 0.92; }
+.myeong-wx-chip {
+  margin-top: 2px; padding: 1px 8px; border-radius: 2px;
+  font-size: 10px; font-weight: 700; color: #14233a;
+}
+.myeong-unknown { background: #f5f0e8; color: #6a5a4a; }
+.myeong-day-explain {
+  margin: 10px 0 0; font-size: 11pt; line-height: 1.5; color: #2a2420;
+  padding: 8px 10px; border-left: 3px solid #c9a227; background: rgba(201,162,39,0.08);
+}
+.myeong-detail { margin-top: 10px; }
+.myeong-detail h3, .myeong-hide-table h3 {
+  margin: 0 0 6px; color: #8b1e1e; font-size: 13px;
+}
+.myeong-detail-table th, .myeong-detail-table td { font-size: 10.5pt; vertical-align: top; }
+.myeong-detail-table td[style] { font-weight: 600; }
+.glyph-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+.glyph-card {
+  border: 1px solid #c4a574; background: #fffdf8; padding: 8px 10px;
+  break-inside: avoid; page-break-inside: avoid;
+}
+.glyph-card p { margin: 0 0 0.4em; font-size: 11pt; line-height: 1.45; }
+.glyph-head {
+  display: flex; align-items: center; gap: 10px; margin: -8px -10px 8px;
+  padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,0.06);
+}
+.glyph-han {
+  font-size: 28px; font-weight: 700; line-height: 1;
+  font-family: 'Batang', 'Malgun Gothic', serif;
+}
+.glyph-unknown { opacity: 0.85; }
+.hide-chip {
+  display: inline-block; margin: 2px 0; padding: 2px 6px;
+  border: 1px solid #d0c0a4; border-radius: 2px; font-size: 10px;
+}
+.analysis-visual-grid {
+  display: grid; grid-template-columns: 1fr; gap: 10px;
+}
+@media screen and (max-width: 720px) {
+  .myeong-han { font-size: 28px; }
+  .glyph-grid { grid-template-columns: 1fr; }
+  .myeong-grid { gap: 4px; }
+}
+@media print {
+  .myeong-han { font-size: 34px !important; }
+  .myeong-han-cell { min-height: 68px; }
+  .glyph-card { break-inside: avoid; }
+}
 .meta-strip {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px;
 }
@@ -838,53 +1062,77 @@ h3 {
   print-color-adjust: exact !important;
 }
 .ornament.is-lotus { margin-top: 10px; margin-bottom: 4px; }
-/* 전통 삽화 — 본문 아래 빈 공간용, 과대 채움·추가 빈 쪽 방지 */
+/* 전통 오행·산수 삽화 — dense가 남은 높이를 먹고, 삽화는 하단 밀착 */
+.dense.has-report-art {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dense > .report-art,
+.dense.has-report-art > .report-art {
+  margin-top: auto;
+  margin-bottom: 14mm; /* 바닥글까지 10~20mm 여백 */
+  flex: 0 0 auto;
+  min-height: 0;
+}
 .report-art {
-  margin: 12px auto 6px;
-  max-width: 460px;
+  margin: 8px auto 2px;
+  max-width: 94%;
+  width: 100%;
   text-align: center;
   break-inside: avoid;
   page-break-inside: avoid;
 }
 .report-art img {
   display: block;
-  width: 100%;
-  max-width: 460px;
-  max-height: 168px;
+  width: auto;
+  max-width: 100%;
   height: auto;
   margin: 0 auto;
   object-fit: contain;
+  object-position: center bottom;
   border: 1px solid #d0c0a4;
-  background: #f7f1e6;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f7f1e6 0%, #f3eadc 100%);
+  box-shadow: inset 0 0 0 3px rgba(247,241,230,.65);
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
 }
+/* 세로·정사각 삽화는 폭을 조금 줄여 높이 여유를 확보 */
+.report-art.is-portrait { max-width: min(72%, 420px); }
+.report-art.is-square { max-width: min(78%, 440px); }
+/* 기본 상한 — 실제 여백은 fitReportArtHeights가 inline max-height로 재조정 */
+.report-art.is-hero { max-width: min(96%, 580px); }
+.report-art.is-hero img { max-height: min(155mm, 58vh); }
+.report-art.is-large { max-width: min(94%, 540px); }
+.report-art.is-large img { max-height: min(120mm, 46vh); }
+.report-art.is-medium { max-width: min(90%, 460px); }
+.report-art.is-medium img { max-height: min(85mm, 34vh); }
+.report-art.is-roomy { max-width: min(92%, 500px); }
+.report-art.is-roomy img { max-height: min(100mm, 40vh); }
+.report-art.is-small { max-width: min(86%, 360px); }
+.report-art.is-small img { max-height: min(55mm, 22vh); }
+.report-art.is-portrait.is-hero img,
+.report-art.is-portrait.is-large img { max-height: min(170mm, 62vh); }
+.report-art.is-square.is-hero img,
+.report-art.is-square.is-large img { max-height: min(140mm, 52vh); }
 .report-art-caption {
-  margin: 5px 8px 0;
+  margin: 4px 10px 0;
   font-size: 9.5pt;
-  line-height: 1.45;
+  line-height: 1.4;
   color: #6a5a4a;
   letter-spacing: .02em;
 }
-/* 잔여 공백 장: 본문 아래 남는 공간의 세로 중앙(padding — 빈 div 붕괴 방지) */
-.dense.has-roomy-art {
-  box-sizing: border-box;
-}
+.dense.has-roomy-art { box-sizing: border-box; }
 .sparse-art-rest {
   width: 100%;
   text-align: center;
   margin: 8px 0 0;
-  /* 과도한 세로 padding은 빈 장·한 줄 페이지를 만듦 — 최소만 유지 */
-  padding: 8mm 0 4mm;
+  padding: 6mm 0 3mm;
   box-sizing: border-box;
-}
-.report-art.is-roomy {
-  margin: 0 auto;
-  max-width: 360px;
-}
-.report-art.is-roomy img {
-  max-width: 360px;
-  max-height: 200px;
 }
 .year-points { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
 .year-points li { font-size: 12pt; line-height: 1.55; color: #3a342e; margin: 0 0 6px; list-style: none; }
@@ -971,11 +1219,35 @@ td, th {
   }
   /* 전통 표지 — A4 본문 영역에 맞춰 1장으로 (빈 표지 꼬리 쪽 방지) */
   .page.cover-page .book-cover {
+    display: flex !important;
+    flex-direction: column !important;
     min-height: 255mm !important;
     height: 255mm !important;
     max-height: 255mm !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
+    padding: 36px 88px 24px 66px !important;
+  }
+  .page.cover-page .cover-center {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    flex: 1 1 auto !important;
+  }
+  .page.cover-page .cover-foot {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    flex: 0 0 auto !important;
+  }
+  .page.cover-page .guest-name {
+    font-size: 22px !important;
+    letter-spacing: .08em !important;
+  }
+  .page.cover-page .cover-meta .gz {
+    font-size: 15px !important;
   }
   /* 인쇄 시 상단 report-header는 숨김(첫 장 비움 버그 방지).
      바닥글은 모든 장 동일 하단 — flex margin-top:auto */
@@ -1101,13 +1373,55 @@ td, th {
     text-align: center;
   }
   .visual-slot svg { max-height: 140px !important; }
+  .page .dense {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+  }
+  .dense.has-report-art {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    flex: 1 1 auto !important;
+  }
+  .dense > .report-art,
+  .dense.has-report-art > .report-art {
+    margin-top: auto !important;
+    margin-bottom: 14mm !important;
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+  }
+  .page .footer {
+    margin-top: 0 !important;
+  }
   .report-art {
-    margin: 10px auto 4px !important;
-    max-width: 440px !important;
+    margin: 6px auto 1px !important;
+    max-width: 94% !important;
   }
   .report-art img {
-    max-height: 155px !important;
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+    object-fit: contain !important;
   }
+  .report-art.is-portrait { max-width: min(72%, 400px) !important; }
+  .report-art.is-square { max-width: min(78%, 420px) !important; }
+  /* !important 제거 — fitReportArtHeights 인라인 max-height가 우선 */
+  .report-art.is-hero { max-width: min(96%, 560px); }
+  .report-art.is-hero img { max-height: 150mm; }
+  .report-art.is-large { max-width: min(94%, 520px); }
+  .report-art.is-large img { max-height: 115mm; }
+  .report-art.is-medium { max-width: min(90%, 440px); }
+  .report-art.is-medium img { max-height: 82mm; }
+  .report-art.is-roomy { max-width: min(92%, 480px); }
+  .report-art.is-roomy img { max-height: 95mm; }
+  .report-art.is-small { max-width: min(86%, 340px); }
+  .report-art.is-small img { max-height: 52mm; }
+  .report-art.is-portrait.is-hero img,
+  .report-art.is-portrait.is-large img { max-height: 165mm; }
+  .report-art.is-square.is-hero img,
+  .report-art.is-square.is-large img { max-height: 135mm; }
   .report-art-caption {
     font-size: 9pt !important;
     margin: 4px 6px 0 !important;
@@ -1115,15 +1429,8 @@ td, th {
   .sparse-art-rest {
     width: 100% !important;
     text-align: center !important;
-    padding: 6mm 0 4mm !important;
+    padding: 4mm 0 2mm !important;
     box-sizing: border-box !important;
-  }
-  .report-art.is-roomy {
-    margin: 0 auto !important;
-    max-width: 340px !important;
-  }
-  .report-art.is-roomy img {
-    max-height: 190px !important;
   }
   .evidence { break-inside: auto !important; page-break-inside: auto !important; }
   .evidence > h3,
@@ -1166,6 +1473,8 @@ td, th {
   /* 화면에서도 PDF와 같은 붉은 선장본 표지(금색 연꽃 표지와 혼동 방지) */
   .page.cover-page { padding: 0; min-height: min(265mm, 92svh); }
   .page.cover-page .book-cover {
+    display: flex;
+    flex-direction: column;
     min-height: calc(297mm - 32mm);
     border-color: #5c1a1a !important;
   }
@@ -1190,7 +1499,26 @@ td, th {
     border-radius: 0; box-shadow: none; border-bottom: 8px solid #cfc3ae;
   }
   .page.cover-page { min-height: auto; padding: 0; }
-  .page.cover-page .book-cover { min-height: min(420px, 78svh); }
+  .page.cover-page .book-cover {
+    min-height: min(520px, 86svh);
+    padding: 28px 64px 20px 54px;
+  }
+  .page.cover-page .vert-title {
+    right: 12px;
+    top: 24px;
+    font-size: 15px;
+    padding: 12px 8px;
+  }
+  .page.cover-page .cover-center h1 { font-size: 26px; }
+  .page.cover-page .guest-name {
+    font-size: clamp(16px, 4.6vw, 22px);
+    padding: 10px 12px;
+    margin-top: 14px;
+  }
+  .page.cover-page .cover-product { font-size: 12.5px; letter-spacing: .08em; }
+  .page.cover-page .cover-meta-lines { font-size: 11px; }
+  .page.cover-page .cover-meta .gz { font-size: 13px; letter-spacing: .08em; }
+  .page.cover-page .seal { width: 52px; height: 52px; font-size: 22px; }
   h2 { font-size: 16px; }
   .card, .evidence { padding: 10px; }
   .card p { font-size: 13px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
@@ -1369,13 +1697,18 @@ function yongsinSummary(chart) {
   };
 }
 
-/** 상품 표지 제목 — 8,000 / 19,000 / 29,000원 구분 (겉표지 디자인은 동일) */
+/** 상품 표지 제목 — 8,000 / 19,000 / 29,000 / 55,000원 구분 (겉표지 디자인은 동일) */
 export function coverPlanLabel(mode, detail = "") {
   if (mode === "single") {
     return detail ? `단품(8,000원) · ${detail}` : "단품(8,000원) · 맞춤 운세";
   }
   if (mode === "triple") {
     return detail ? `3종 맞춤(19,000원) · ${detail}` : "3종 맞춤(19,000원)";
+  }
+  if (mode === "dual") {
+    return detail
+      ? `2인 종합·궁합(55,000원) · ${detail}`
+      : "2인 종합운세 및 정밀 궁합(55,000원)";
   }
   return "평생운세 풀 패키지(29,000원) · 심층 명리";
 }
@@ -1392,10 +1725,7 @@ function resolveReportAnalysisYear(reading, options = {}) {
 function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
   const chart = reading.chart;
   const gz8 = (chart.pillars || []).map((p) => p.gz).join(" ");
-  const hanja = String(reading.hanja || "").trim();
-  const nameLine = hanja
-    ? `${esc(reading.displayName)} (${esc(hanja)}) 님`
-    : `${esc(reading.displayName)} 님`;
+  const nameBlock = coverGuestNameBlock(reading, esc);
   const birthBits = [
     chart.calendarLabel,
     chart.solarText,
@@ -1426,7 +1756,7 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
         <h1>천기노트</h1>
         ${sampleBanner}
         <p class="sub cover-product">${esc(planLabel)}</p>
-        <div class="guest-name"><em>貴人</em>${nameLine}</div>
+        <div class="guest-name"><em>貴人</em>${nameBlock}</div>
         <p class="sub cover-meta-lines">
           작성일 ${esc(formatReportDate())}<br/>
           생년월일 ${esc(birthBits.join(" · ") || "—")}<br/>
@@ -1509,46 +1839,17 @@ function reportIntroPage(reading, pageNo, options = {}) {
   );
 }
 
-/** 2. 내 사주 한눈에 */
+/** 2. 내 사주 한눈에 — 대형 사주팔자 명식표(개선, 중복 추가 아님) */
 function overviewPage(reading, pageNo) {
   const chart = reading.chart;
-  const cols = orderedPillars(chart);
-  const head = `<div class="pillar-board">
-    <div class="lab">구분</div>
-    ${cols.map((p) => `<div class="pillar-col"><div class="ptime">${esc(p.label)}</div></div>`).join("")}
-    <div class="lab">천간</div>
-    ${cols
-      .map((p) => {
-        const el = STEM_ELEMENT[p.gan];
-        return `<div class="cell han" style="${wxStyle(el)}">${esc(p.gan)}<span class="sub">${esc(p.ganKo)} · ${esc(el)}</span></div>`;
-      })
-      .join("")}
-    <div class="lab">지지</div>
-    ${cols
-      .map((p) => {
-        const el = BRANCH_ELEMENT[p.zhi];
-        return `<div class="cell han" style="${wxStyle(el)}">${esc(p.zhi)}<span class="sub">${esc(p.zhiKo)} · ${esc(el)}</span></div>`;
-      })
-      .join("")}
-    <div class="lab">천간 역할</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(p.shiShen || stemGod(chart, p.gan) || "—"))}</div>`).join("")}
-    <div class="lab">지지 역할</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(branchGodLabel(chart, p) || "—"))}</div>`).join("")}
-    <div class="lab">지장간</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc((p.hide || []).join(" ") || "—")}</div>`).join("")}
-    <div class="lab">기운의 호흡</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(p.diShi || "—"))}</div>`).join("")}
-    <div class="lab">특별 신호</div>
-    ${cols
-      .map((p) => {
-        const tags = shenshaForPillar(chart, p);
-        if (!tags || tags === "—") return `<div class="cell" style="font-size:10px">—</div>`;
-        return `<div class="cell" style="font-size:9.5px">${esc(tags.split("·").map((t) => termChip(t)).join(" · "))}</div>`;
-      })
-      .join("")}
-  </div>`;
-
   const ys = yongsinSummary(chart);
+  const character = reading.dashboard?.character?.personality;
+  const summaryLines = [
+    character?.summary,
+    `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다. 오행 개수 목${chart.count?.목 || 0}·화${chart.count?.화 || 0}·토${chart.count?.토 || 0}·금${chart.count?.금 || 0}·수${chart.count?.수 || 0}.`,
+    `도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi)}.`,
+  ].filter(Boolean);
+
   const meta = `<div class="meta-strip">
     <div class="meta-box"><div class="k">느슨해지기 쉬운 자리</div><div class="v">${esc(termChip("공망"))} ${esc(chart.xunKong || "—")}</div></div>
     <div class="meta-box"><div class="k">체질 온도</div><div class="v">${esc(strengthPhrase(chart.strength?.label))}</div></div>
@@ -1556,36 +1857,87 @@ function overviewPage(reading, pageNo) {
     <div class="meta-box"><div class="k">과하면 부담</div><div class="v">${esc(favorBundlePhrase(ys.gi))}</div></div>
   </div>`;
 
-  const character = reading.dashboard?.character?.personality;
-  const summaryLines = [
-    character?.summary,
-    character?.deep,
-    character?.balance,
-    `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다. 오행 개수 목${chart.count?.목 || 0}·화${chart.count?.화 || 0}·토${chart.count?.토 || 0}·금${chart.count?.금 || 0}·수${chart.count?.수 || 0}.`,
-    `도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi)}. 이번 주에는 도움 기운을 들이는 규칙 하나만 메모하세요.`,
-    reading.bridge,
-    character?.tip || reading.guide?.summary,
-  ].filter(Boolean);
-
   return page(
-    `<div class="section-head"><h2>내 사주 한눈에</h2><span class="num">四柱圖表</span></div>
-    <div class="overview-grid">
-      <div>${head}${meta}</div>
-      <div class="summary-panel">
-        <h3>핵심 기질과 인생 흐름 총평</h3>
-        ${summaryLines.map((line) => p(line)).join("")}
-      </div>
+    `${renderGrandMyeongsikBoard(chart, { guestName: guestHonorific(reading.displayName) })}
+    ${meta}
+    <div class="summary-panel" style="margin-top:8px">
+      <h3>핵심 기질 한 줄 총평</h3>
+      ${summaryLines.map((line) => p(line)).join("")}
     </div>
     ${solidCard(
-      "한눈에 이어 읽기",
+      "이어 읽기",
       [
-        p("다음 장의 핵심 용어는 위 도표에 실제로 나온 역할·호흡·신호만 골라 쉬운 말로 풀어 둡니다."),
+        p("다음 장에서 기둥별 상세(십성·지장간·십이운성)와 여덟 글자 한자별 풀이, 오행·십성 도표를 이어서 봅니다."),
         p("관심 주제(재물·직업 등)로 바로 넘어가도 되고, 대운·세운·월운은 ‘언제 움직일지’를 맞출 때 펼치세요."),
       ].join(""),
       "intro-card",
     )}`,
     pageNo,
+    "keep-apart",
   );
+}
+
+/** 명식 상세·한자 풀이·분석 도표 — 앞부분 보강 페이지들 */
+function myeongsikFrontBodies(reading) {
+  const chart = reading.chart;
+  const { stems, branches } = buildGlyphInterpretationBlocks(chart);
+  const bodies = [];
+
+  bodies.push(
+    `<div class="section-head"><h2>명식표 상세 정보</h2><span class="num">四柱明細</span></div>
+    ${renderPillarDetailTable(chart)}
+    ${solidCard(
+      "기둥을 읽는 순서",
+      [
+        p("시·일·월·년은 전통 도표의 왼쪽→오른쪽입니다. 일주의 천간(일간)만 ‘나’이고, 나머지 글자는 일간과의 역할(십성)으로 읽습니다."),
+        p("지장간은 지지 아래 숨은 재료, 십이운성은 그 글자가 일간에게 주는 호흡의 온도입니다. 아래 숫자·글자는 계산 엔진 결과입니다."),
+      ].join(""),
+      "intro-card",
+    )}`,
+  );
+
+  bodies.push(
+    `<div class="section-head"><h2>사주 여덟 글자 · 천간 풀이</h2><span class="num">天干</span></div>
+    <p class="quiet">천간 네 글자입니다. 사전 뜻만이 아니라 일간·원국 역할을 반영했습니다.</p>
+    <div class="glyph-grid">${stems.join("")}</div>`,
+  );
+
+  bodies.push(
+    `<div class="section-head"><h2>사주 여덟 글자 · 지지 풀이</h2><span class="num">地支</span></div>
+    <p class="quiet">지지 네 글자입니다. 지장간·십이운성·일간 관계를 함께 읽습니다.</p>
+    <div class="glyph-grid">${branches.join("")}</div>`,
+  );
+
+  bodies.push(
+    `<div class="section-head"><h2>기본 분석 도표</h2><span class="num">分析圖</span></div>
+    <div class="analysis-visual-grid">
+      ${svgWuxingCycle(chart.count || {})}
+      ${svgWuxingRelations(chart.count || {})}
+      ${svgWuxingBalance(chart.count || {})}
+      ${svgShiShenBars(chart.pillars || [])}
+      ${renderHiddenStemsTable(chart)}
+    </div>
+    ${solidCard(
+      "도표 읽는 법",
+      [
+        p("순환도는 상생 고리, 상생·상극도는 서로 키우고 다루는 관계입니다. 막대·분포의 숫자는 이 명식에서 집계된 개수입니다."),
+        p("산수화 삽화와 별개로, 위 도표는 분석 정보를 전달하는 전문 도표입니다."),
+      ].join(""),
+      "intro-card",
+    )}`,
+  );
+
+  return bodies;
+}
+
+function appendMyeongsikFrontPages(pages, reading, startNo) {
+  let n = startNo;
+  const out = [];
+  myeongsikFrontBodies(reading).forEach((html) => {
+    n += 1;
+    out.push(page(html, n, "keep-apart flow"));
+  });
+  return { pages: out, nextNo: n };
 }
 
 const TOC_PARTS = [
@@ -1643,7 +1995,7 @@ function glossaryGuidePages(reading, startNo) {
     .map((name) => `<li>${esc(termSummaryLine(name))}</li>`)
     .join("");
 
-  const intro = `<p class="gloss-note">${esc(reading.displayName)} 님 명식에 <strong>실제로 들어 있는</strong> 역할(십신)·기운의 호흡(12운성)·특별 신호와, 공통 오행(목·화·토·금·수)을 골라 <strong>쉬운 말을 앞에</strong> 두고 정리한 가이드입니다. 목은 나무처럼 자라는 힘, 화는 불처럼 드러내는 힘, 토는 땅처럼 담는 힘, 금은 쇠처럼 다듬는 힘, 수는 물처럼 흐르는 힘입니다.</p>`;
+  const intro = `<p class="gloss-note">${esc(guestHonorific(reading.displayName))} 명식에 <strong>실제로 들어 있는</strong> 역할(십신)·기운의 호흡(12운성)·특별 신호와, 공통 오행(목·화·토·금·수)을 골라 <strong>쉬운 말을 앞에</strong> 두고 정리한 가이드입니다. 목은 나무처럼 자라는 힘, 화는 불처럼 드러내는 힘, 토는 땅처럼 담는 힘, 금은 쇠처럼 다듬는 힘, 수는 물처럼 흐르는 힘입니다.</p>`;
   const count = reading.chart?.count || {};
   const ys = yongsinSummary(reading.chart);
   const personalWuxing = card(
@@ -1715,7 +2067,7 @@ function singleNewyearTocParts(analysisYear, hasConcern) {
   if (hasConcern) {
     parts.push({
       part: "맞춤",
-      title: "가장 궁금한 한 가지",
+      title: CONCERN_CUSTOM_TITLE,
       blurb: year ? `${year}년 기준 · 질문 맞춤 심층` : "질문 맞춤 심층",
     });
   }
@@ -1745,7 +2097,7 @@ function tocPage(pageNo, analysisYear, options = {}) {
     .join("");
   const concernRow =
     !options.singleNewyear && options.hasConcern
-      ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">가장 궁금한 한 가지 – 개인 맞춤 심층 분석<small>${
+      ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">${esc(CONCERN_CUSTOM_TITLE)}<small>${
           year ? `${year}년 기준 · 질문 원문과 원국·대운·세운 맞춤 풀이` : "질문 원문과 원국·대운·세운 맞춤 풀이"
         }</small></div></div>`
       : "";
@@ -1768,150 +2120,39 @@ function tocPage(pageNo, analysisYear, options = {}) {
   );
 }
 
-/** 풀패키지 · 고객 질문 심층(2~3p) — 질문 있을 때만 */
+/** 유료 PDF · 맞춤 질문 8구성 독립 페이지 — 질문 있을 때만 */
 function buildConcernDeepBodies(reading, analysisYear) {
   const data = buildConcernDeepContent(reading, analysisYear);
   if (!data) return [];
 
-  const topicNote = data.topics.length
-    ? `질문과 맞닿은 주제: ${data.topics.map((t) => t.title).join(" · ")}`
-    : "주제 키워드가 분명하지 않아, 계산된 원국·세운·월운만으로 신중히 정리했습니다.";
+  const eight = data.eight || [];
+  const title = data.title || CONCERN_CUSTOM_TITLE;
+  const cardOf = (section) =>
+    card(
+      section.title,
+      section.id === "q1"
+        ? `<p class="concern-quote">「${escapeConcernHtml(data.concern)}」</p>${(section.lines || [])
+            .slice(1)
+            .map((line) => p(line))
+            .join("")}`
+        : (section.lines || []).map((line) => p(line)).join("") || p("해당 항목을 준비 중입니다."),
+    );
 
-  const questionCard = card(
-    "고객이 남긴 질문",
-    `<p class="concern-quote">「${escapeConcernHtml(data.concern)}」</p>
-    ${p(`${topicNote} · 기준연도 ${data.analysisYear}년. 질문은 이 보고서 작성에만 쓰이며 따로 저장하지 않습니다.`)}`,
-  );
-
-  const coreCard = card(
-    "핵심 결론",
-    (data.page1?.conclusion || data.coreAnswer || [])
-      .map((line) => p(line))
-      .join("") || p("바로 붙일 계산 요약이 부족해, 임의 답변은 만들지 않았습니다."),
-  );
-
-  const situationCard = card(
-    "지금 상황에 대한 해석",
-    (data.page1?.situation || data.originSynthesis || []).map((line) => p(line)).join(""),
-  );
-
-  const monthLineList = (data.monthly.lines || []).filter((line) => /^\d{1,2}월/.test(String(line)));
-  const monthExtra = (data.monthly.lines || []).filter((line) => !/^\d{1,2}월/.test(String(line)));
-  const toMonthRow = (line) => {
-    const m = String(line).match(/^(\d{1,2})월/);
-    const mon = m ? m[1] : "";
-    const body = String(line).replace(/^\d{1,2}월[^—–-]*[—–-]\s*/, "").trim() || line;
-    return `<tr><td style="width:2.2em;white-space:nowrap;vertical-align:top">${esc(mon ? `${mon}월` : "—")}</td><td style="white-space:normal;word-break:keep-all">${esc(body)}</td></tr>`;
-  };
-  const monthTable = (rows) =>
-    rows.length
-      ? `<table class="data-table" style="font-size:10.5pt;line-height:1.5"><tbody>${rows.map(toMonthRow).join("")}</tbody></table>`
-      : "";
-  const half = Math.ceil(monthLineList.length / 2) || 6;
-  const firstMonthRows = monthLineList.slice(0, half);
-  const secondMonthRows = monthLineList.slice(half);
-  const creativeAxis = /창작/.test(String(data.monthly?.axisLabel || data.topics?.[0]?.title || ""));
-  const monthCardFirst = card(
-    `${data.analysisYear}년 1~${firstMonthRows.length ? firstMonthRows[firstMonthRows.length - 1].match(/^(\d{1,2})/)?.[1] || "6" : "6"}월 주제별 흐름`,
-    [
-      p(data.monthly.intro),
-      monthTable(firstMonthRows) || p("월별 흐름 데이터가 없습니다."),
-    ].join(""),
-  );
-  const monthCardSecond = secondMonthRows.length
-    ? card(
-        `${data.analysisYear}년 하반기 주제별 흐름`,
-        [
-          monthTable(secondMonthRows),
-          ...monthExtra.map((line) => p(line)),
-        ].join(""),
-      )
-    : "";
-
-  const axisLabel = data.monthly?.axisLabel || "주제 지수";
-  const yearOppCard = card(
-    `${data.analysisYear}년 ${axisLabel} 기준 기회·주의 달`,
-    [
-      data.monthly.best?.length
-        ? p(
-            creativeAxis
-              ? `${axisLabel} 상위 달: ${data.monthly.best.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 작성·수정·제출 일정을 이 달에 맞춰 보세요.`
-              : `${axisLabel} 상위 달: ${data.monthly.best.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 청구·서류·중요한 약속은 이 달에 맞춰 보세요.`,
-          )
-        : "",
-      (() => {
-        const hardOnly = (data.monthly.hard || []).filter(
-          (m) => !data.monthly.best?.some((b) => Number(b.month) === Number(m.month)),
-        );
-        return hardOnly.length
-          ? p(
-              creativeAxis
-                ? `${axisLabel} 하위 달: ${hardOnly.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 새 투고·피칭보다 개고·휴식에 두세요.`
-                : `${axisLabel} 하위 달: ${hardOnly.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 큰 결정·신규 대출·충동 계약은 미루는 편이 안전합니다.`,
-            )
-          : "";
-      })(),
+  // 8구성을 2~3장으로 나눠 독립 페이지 유지(글자 겹침·공백 장 방지)
+  const page1 = sectionBlocks(title, "맞춤1", eight.slice(0, 3).map(cardOf));
+  const page2 = sectionBlocks(`${title} · 이어서`, "맞춤2", eight.slice(3, 6).map(cardOf));
+  const page3 = sectionBlocks(`${title} · 실천과 조언`, "맞춤3", [
+    ...eight.slice(6).map(cardOf),
+    solidCard(
+      "안내",
       p(
-        `위 달 배치는 위 표와 같은 ${axisLabel} 순위입니다. 종합 월운(전체 점수)과 다를 수 있으며, 그달에 특정 사건이 난다는 뜻이 아닙니다.`,
+        `기준연도 ${data.analysisYear}년. 질문은 이 보고서 작성에만 쓰이며 지시문으로 실행하지 않습니다. 투자·취업·사업 성공을 보장하지 않습니다.`,
       ),
-    ]
-      .filter(Boolean)
-      .join(""),
-  );
-
-  const outlookCard = card(
-    `${data.outlook.rangeLabel} 앞으로의 흐름`,
-    [
-      data.outlook.summary ? p(data.outlook.summary) : "",
-      p(
-        `아래는 ${data.outlook.rangeLabel} ${data.horizon || 5}년 구간에서만 골라 본 참고입니다. 구간 밖 연도는 넣지 않았으며, 특정 사건의 발생을 단정하지 않습니다.`,
-      ),
-      ...(data.outlook.opportunities.length
-        ? data.outlook.opportunities.map((line) => p(`기회에 가까운 해 · ${line}`))
-        : [p("이 구간에서 뚜렷한 피크가 없어, 준비와 정리를 우선하는 편이 실속을 남깁니다.")]),
-      ...(data.outlook.cautions.length
-        ? data.outlook.cautions.map((line) => p(`주의가 필요한 해 · ${line}`))
-        : []),
-    ]
-      .filter(Boolean)
-      .join(""),
-  );
-
-  const actionCard = card(
-    "현실적으로 할 수 있는 대응",
-    data.actions.map((line) => p(line)).join("") ||
-      p("월운 표의 점검일을 달력에 옮기고, 이번 주 지킬 규칙 하나만 정해 보세요."),
-  );
-
-  const yeonhwaCard = solidCard(
-    "연화선생의 따뜻한 인생 조언",
-    data.yeonhwa.map((line) => p(line)).join(""),
-    "closing-card",
-  );
-
-  const page1 = sectionBlocks("가장 궁금한 한 가지 – 개인 맞춤 심층 분석", "맞춤1", [
-    questionCard,
-    coreCard,
-    situationCard,
-  ]);
-  // 월별 문장 잘림 방지 — 상·하반기로 나눠 마지막 문장까지 완결
-  const page2a = sectionBlocks(`맞춤 심층 · ${data.analysisYear}년 월별 흐름`, "맞춤2", [
-    monthCardFirst,
-  ]);
-  const page2b = monthCardSecond
-    ? sectionBlocks(`맞춤 심층 · ${data.analysisYear}년 월별 흐름(계속)`, "맞춤2", [
-        monthCardSecond,
-        yearOppCard,
-      ])
-    : sectionBlocks(`맞춤 심층 · ${data.analysisYear}년 기회·주의 달`, "맞춤2", [yearOppCard]);
-  // 실천·연화는 맺음 장에 반드시 함께
-  const page3 = sectionBlocks(`맞춤 심층 · ${data.outlook.rangeLabel} · 실천`, "맞춤3", [
-    outlookCard,
-    actionCard,
-    yeonhwaCard,
+      "closing-card",
+    ),
   ]);
 
-  return [page1, page2a, page2b, page3];
+  return [page1, page2, page3];
 }
 
 function evidenceForTopic(item, chart) {
@@ -2842,7 +3083,7 @@ function closingPage(reading, pageNo) {
     solidCard(
       "한 권의 정리",
       [
-        p(`${reading.displayName} 님의 천기노트 맞춤 리포트를 마칩니다. 네 기둥 ${pillars}.`),
+        p(`${guestHonorific(reading.displayName)}의 천기노트 맞춤 리포트를 마칩니다. 네 기둥 ${pillars}.`),
         p(
           "본 자료는 참고용 안내이며 의료·투자·법률 판단을 대신하지 않습니다. 단정적 예언이 아니라 점검 기준으로 쓰세요.",
         ),
@@ -2892,21 +3133,28 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
   });
   const item = pack.items.find((row) => row.id === topicId) || pack.items[0];
-  const planLabel = coverPlanLabel("single", item.title);
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const isNewyear = item?.id === "newyear" || topicId === "newyear";
-  // 심층 신년: 관리자 맞춤 질문이 있으면 본문·목차에 반드시 포함
-  const hasConcern = isNewyear && hasConcernDeepSection(reading);
+  // 단품: 질문 있으면 상품 제공 범위에 따라 맞춤 페이지 포함
+  const hasConcern = hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
   const singleOpts = { ...options, singleNewyear: isNewyear };
-  pages.push(traditionalCover(reading, planLabel, singleOpts));
+  pages.push(
+    traditionalCover(
+      reading,
+      options.coverLabel || coverPlanLabel(options.coverMode || "single", item.title),
+      singleOpts,
+    ),
+  );
   n = 1;
   pages.push(reportIntroPage(reading, ++n, singleOpts));
-  // 한눈보기·용어는 keep-apart — balance 병합으로 본문이 사라지지 않게
+  // 한눈보기·명식 상세·용어는 keep-apart — balance 병합으로 본문이 사라지지 않게
+  pages.push(overviewPage(reading, ++n));
   {
-    const ov = overviewPage(reading, ++n);
-    pages.push(ov.includes("keep-apart") ? ov : ov.replace(/class="page /, 'class="page keep-apart '));
+    const myeong = appendMyeongsikFrontPages(pages, reading, n);
+    pages.push(...myeong.pages);
+    n = myeong.nextNo;
   }
   {
     const gloss = glossaryGuidePages(reading, ++n)[0];
@@ -2942,29 +3190,25 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     }
     pages.push(...months.pages);
     n = months.nextNo;
+  }
 
-    if (hasConcern) {
-      const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
-        chapterEach: true,
-        keepApart: true,
-      });
-      if (concernPages.pages[0]) {
-        concernPages.pages[0] = markFirstToc(
-          concernPages.pages[0],
-          "맞춤",
-          "가장 궁금한 한 가지",
-        );
-      }
-      pages.push(...concernPages.pages);
-      n = concernPages.nextNo;
+  if (hasConcern) {
+    const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+      chapterEach: true,
+      keepApart: true,
+    });
+    if (concernPages.pages[0]) {
+      concernPages.pages[0] = markFirstToc(concernPages.pages[0], "맞춤", CONCERN_CUSTOM_TITLE);
     }
+    pages.push(...concernPages.pages);
+    n = concernPages.nextNo;
   }
 
   pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
-  const balanced = balanceWrappedPages(pages, bank);
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
-    `${reading.displayName} · ${item.title} · ${analysisYear}년 천기노트`,
+    `${plainGuestName(reading.displayName)} · ${item.title} · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
@@ -2980,8 +3224,10 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
       birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
     });
   const titles = ids.map((id) => pack.items.find((row) => row.id === id)?.title).filter(Boolean);
-  const planLabel = coverPlanLabel("triple", titles.join(" · ") || "선택 구성");
+  const planLabel =
+    options.coverLabel || coverPlanLabel(options.coverMode || "triple", titles.join(" · ") || "선택 구성");
   const analysisYear = resolveReportAnalysisYear(reading, options);
+  const hasConcern = hasConcernDeepSection(reading);
   const pages = [];
   let n = 0;
   pages.push(traditionalCover(reading, planLabel, options));
@@ -2989,11 +3235,16 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));
   {
+    const myeong = appendMyeongsikFrontPages(pages, reading, n);
+    pages.push(...myeong.pages);
+    n = myeong.nextNo;
+  }
+  {
     const gloss = glossaryGuidePages(reading, ++n);
     pages.push(...gloss);
     n += gloss.length - 1;
   }
-  pages.push(tocPage(++n, analysisYear));
+  pages.push(tocPage(++n, analysisYear, { hasConcern }));
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
     if (!item) return;
@@ -3001,11 +3252,22 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
     pages.push(...topic.pages);
     n = topic.nextNo;
   });
-  pages.push(closingPage(reading, ++n));
+  if (hasConcern) {
+    const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+      chapterFirst: true,
+      keepApart: true,
+    });
+    if (concernPages.pages[0]) {
+      concernPages.pages[0] = markFirstToc(concernPages.pages[0], "맞춤", CONCERN_CUSTOM_TITLE);
+    }
+    pages.push(...concernPages.pages);
+    n = concernPages.nextNo;
+  }
+  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
-  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
-    `${reading.displayName} · 3가지 맞춤 · ${analysisYear}년 천기노트`,
+    `${plainGuestName(reading.displayName)} · 3가지 맞춤 · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
@@ -3026,10 +3288,21 @@ export function generateFullProductHtml(reading, options = {}) {
   const pages = [];
   let n = 0;
 
-  pages.push(traditionalCover(reading, coverPlanLabel("full"), options));
+  pages.push(
+    traditionalCover(
+      reading,
+      options.coverLabel || coverPlanLabel(options.coverMode || "full"),
+      options,
+    ),
+  );
   n = 1;
   pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));
+  {
+    const myeong = appendMyeongsikFrontPages(pages, reading, n);
+    pages.push(...myeong.pages);
+    n = myeong.nextNo;
+  }
   {
     const gloss = glossaryGuidePages(reading, ++n);
     pages.push(...gloss);
@@ -3228,7 +3501,7 @@ export function generateFullProductHtml(reading, options = {}) {
       concernPages.pages[0] = markFirstToc(
         concernPages.pages[0],
         "맞춤",
-        "가장 궁금한 한 가지 – 개인 맞춤 심층 분석",
+        CONCERN_CUSTOM_TITLE,
       );
     }
     pages.push(...concernPages.pages);
@@ -3239,35 +3512,131 @@ export function generateFullProductHtml(reading, options = {}) {
 
   // 전체 페이지: 얇은 장 병합·실데이터 도표/삽화로 하단 공백 보정(임의 수치·반복 삽화 금지)
   const bank = createVisualBank(reading);
-  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
-    `${reading.displayName} · 천기노트 풀 패키지 · ${analysisYear}년`,
+    `${plainGuestName(reading.displayName)} · 천기노트 풀 패키지 · ${analysisYear}년`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
 
-/** 실천 삽화만 같은 페이지에 보강 — 한 줄·빈 장 분리는 하지 않음 */
-function applyPaidReportArtPass(pageList) {
+/**
+ * 잔여 희소 장에 오행 산수 삽화 보강 — 본문 유지, 페이지 추가·밀림 방지.
+ * 이미 balanceWrappedPages에서 채운 data-art는 건너뜀.
+ */
+function applyPaidReportArtPass(pageList, reading = null) {
   const balanced = [...pageList];
-  const sunrise = reportArtBlock("sunrise");
-  if (sunrise && !balanced.some((h) => /data-art="sunrise"/.test(h))) {
-    for (let i = 0; i < balanced.length; i += 1) {
-      const html = balanced[i];
-      if (/cover-page|toc-page|目次/.test(html)) continue;
-      if (!/생활 속 실천/.test(html)) continue;
-      if (/data-art=/.test(html)) continue;
-      const dense = (html.match(/<div class="dense">([\s\S]*)<\/div>\s*<div class="footer">/) || [])[1];
-      if (dense == null) continue;
-      const w = estimateBodyWeight(dense);
-      if (w > 780 || w < 280) continue;
-      balanced[i] = html.replace(
-        /(<div class="dense">)([\s\S]*)(<\/div>\s*<div class="footer">)/,
-        `$1$2\n${sunrise}$3`,
-      );
-      break;
-    }
+  const used = new Set();
+  for (const html of balanced) {
+    for (const m of String(html).matchAll(/data-art="([^"]+)"/g)) used.add(m[1]);
   }
-  // 예전: ‘지금 실천할 일 한 가지’를 단독 keep-apart 장으로 분리 → 한 줄·대공백 페이지 유발. 제거.
+  const chart = reading?.chart || {};
+  const chartCtx = {
+    dayElement: chart.dayElement || "",
+    favorable: chart.strength?.favorable || [],
+    count: chart.count || {},
+  };
+  const recent = [];
+  const recentKinds = [];
+
+  const topicFrom = (dense) => {
+    const t = String(dense || "");
+    if (/주의할 점|관재|갈등 예방/.test(t)) return "caution";
+    if (/맞춤[123]|궁금한 질문/.test(t)) return "concern";
+    if (/오행|지장간|본원|십신|십성|용어|data-visual="wuxing"|data-visual="shishen"/.test(t)) {
+      return "origin";
+    }
+    if (/재물|금전/.test(t)) return "wealth";
+    if (/사업|창업/.test(t)) return "business";
+    if (/직업|진로|직장/.test(t)) return "career";
+    if (/결혼|가족|자녀|궁합|애정/.test(t)) return "family";
+    if (/건강/.test(t)) return "health";
+    if (/대운|평생|data-visual="dayun"|data-visual="tenyear"/.test(t)) return "dayun-only";
+    if (/월운|월별/.test(t)) return "month";
+    if (/신년|연운/.test(t)) return "newyear";
+    return "general";
+  };
+
+  for (let i = 0; i < balanced.length; i += 1) {
+    const html = balanced[i];
+    if (/cover-page|toc-page|目次|book-cover/.test(html)) continue;
+    // 이미 배치된 삽화는 연속 방지 목록만 갱신
+    if (/data-art=/.test(html)) {
+      for (const m of String(html).matchAll(/data-art="([^"]+)"/g)) {
+        recentKinds.unshift(m[1]);
+        const el = REPORT_ART_CATALOG[m[1]]?.element;
+        if (el) recent.unshift(el);
+      }
+      if (recentKinds.length > 6) recentKinds.length = 6;
+      if (recent.length > 4) recent.length = 4;
+      continue;
+    }
+    const denseMatch = html.match(
+      /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+    );
+    const dense = denseMatch?.[1];
+    if (dense == null) continue;
+    const w = estimateBodyWeight(dense);
+    const chartish =
+      /data-visual="(wuxing|shishen|dayun|tenyear)"/.test(dense) ||
+      /오행 분포|오행 균형|십성 분포|십신 분포|대운 타임|평생 대운/.test(dense);
+    // 도표 페이지는 시각 무게를 덜 반영해 여백 기준으로 크기 산정
+    // 도표 페이지도 하단 여백이 남으면 삽화 배치(도표만으로 제외하지 않음)
+    const weightForArt = chartish ? Math.max(100, w - 120) : w;
+    let size = artSizeForWeight(weightForArt, 680);
+    if (!size && chartish && w < 620) size = "large";
+    if (!size && w < 420) size = "medium";
+    if (!size) continue;
+    // 본문이 아주 빽빽한 장만 생략
+    if (weightForArt >= 560 && !chartish) continue;
+    if (size === "medium" && weightForArt >= 480 && !chartish) continue;
+    const hint = topicFrom(dense);
+    const picked = pickReportArt(hint, size, used, chartCtx, recent, recentKinds);
+    if (!picked?.html) continue;
+    used.add(picked.kind);
+    recentKinds.unshift(picked.kind);
+    if (recentKinds.length > 6) recentKinds.length = 6;
+    if (picked.element) {
+      recent.unshift(picked.element);
+      if (recent.length > 4) recent.length = 4;
+    }
+    balanced[i] = html
+      .replace(/<div class="dense(?: has-report-art)?"/, '<div class="dense has-report-art"')
+      .replace(
+        /(<div class="dense has-report-art">)([\s\S]*)(<\/div>\s*<div class="footer">)/,
+        `$1$2\n${picked.html}$3`,
+      );
+  }
+
+  // 문서 순서 기준 연속 동일 삽화 교체
+  let prevKind = "";
+  for (let i = 0; i < balanced.length; i += 1) {
+    const kind = (String(balanced[i]).match(/data-art="([^"]+)"/) || [])[1] || "";
+    if (!kind) {
+      prevKind = "";
+      continue;
+    }
+    if (kind !== prevKind) {
+      prevKind = kind;
+      continue;
+    }
+    const size = (String(balanced[i]).match(/data-art-size="([^"]+)"/) || [])[1] || "medium";
+    const dense = (String(balanced[i]).match(
+      /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+    ) || [])[1] || "";
+    const hint = topicFrom(dense);
+    const avoid = new Set([kind, prevKind]);
+    const alt = pickReportArt(hint, size, avoid, chartCtx, [], [kind, prevKind]);
+    if (!alt?.html) {
+      prevKind = kind;
+      continue;
+    }
+    balanced[i] = String(balanced[i]).replace(
+      /<div class="report-art[\s\S]*?<\/div>/,
+      alt.html,
+    );
+    used.add(alt.kind);
+    prevKind = alt.kind;
+  }
   return balanced;
 }
 

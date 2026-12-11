@@ -61,15 +61,10 @@ export default function PaidPdfCta({ context = "detail" }) {
         <li>판매자가 주문을 확인한 뒤 심층 PDF를 전달합니다.</li>
       </ol>
       <p className="mt-4 text-sm leading-7 text-mist">
-        <a
-          href="/samples/paid-report-sample.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-gold underline-offset-2 hover:underline"
-        >
-          유료 보고서 샘플 미리보기
+        <a href="#samples" className="text-gold underline-offset-2 hover:underline">
+          재물·직업·결혼·2027·맞춤 풀이 견본 보기
         </a>
-        <span className="text-mist"> (가상 인물 · 표지에 샘플 표시 · 실제 고객 명식 아님)</span>
+        <span className="text-mist"> (가상 인물 · 실제 고객 명식 아님 · 견본에는 인쇄 버튼 없음)</span>
       </p>
       <div className="mt-4">
         <YeonhwaGuideVideo videoId="payment" />

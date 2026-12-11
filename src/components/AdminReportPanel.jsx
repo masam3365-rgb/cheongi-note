@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHanjaNameFields from "./AdminHanjaNameFields.jsx";
+import AdminReviewsPanel from "./AdminReviewsPanel.jsx";
 import {
   emptyAdminDraft,
   isAdminDraftReady,
@@ -516,22 +517,75 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 야자시 적용
               </label>
               <label className="text-xs text-mist">
-                혼인
+                혼인·관계 (선택)
                 <select
                   className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
-                  value={draft.status}
+                  value={draft.status || "undisclosed"}
                   onChange={(e) => patchDraft({ status: e.target.value })}
                 >
                   <option value="single">미혼</option>
                   <option value="dating">연애 중</option>
                   <option value="married">기혼</option>
+                  <option value="separated">별거 중</option>
                   <option value="divorced">이혼</option>
-                  <option value="widowed">사별</option>
                   <option value="remarried">재혼</option>
+                  <option value="widowed">사별</option>
+                  <option value="solo">독신 생활 중</option>
+                  <option value="other">기타</option>
+                  <option value="undisclosed">응답하지 않음</option>
                 </select>
               </label>
               <label className="text-xs text-mist">
-                역할
+                자녀 유무 (선택·미저장)
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                  value={draft.children || ""}
+                  onChange={(e) => patchDraft({ children: e.target.value })}
+                >
+                  <option value="">선택 안 함</option>
+                  <option value="yes">자녀 있음</option>
+                  <option value="no">자녀 없음</option>
+                  <option value="undisclosed">응답하지 않음</option>
+                </select>
+              </label>
+              <label className="text-xs text-mist sm:col-span-2">
+                인연·가족 궁금점 (선택·미저장)
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                  value={draft.relationFocus || ""}
+                  onChange={(e) =>
+                    patchDraft({
+                      relationFocus: e.target.value,
+                      relationFocusNote: e.target.value === "other" ? draft.relationFocusNote : "",
+                    })
+                  }
+                >
+                  <option value="">선택 안 함</option>
+                  <option value="timing">결혼 시기</option>
+                  <option value="meeting">좋은 인연과 만남</option>
+                  <option value="spouse">배우자와의 관계</option>
+                  <option value="conflict">부부 갈등</option>
+                  <option value="separation">이혼 및 관계 변화 고민</option>
+                  <option value="remarriage">재혼과 새로운 인연</option>
+                  <option value="solo_life">독신 생활</option>
+                  <option value="family">자녀 및 가족 관계</option>
+                  <option value="other">기타 직접 입력</option>
+                </select>
+              </label>
+              {draft.relationFocus === "other" ? (
+                <label className="text-xs text-mist sm:col-span-2">
+                  기타 직접 입력
+                  <input
+                    type="text"
+                    maxLength={200}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={draft.relationFocusNote || ""}
+                    onChange={(e) => patchDraft({ relationFocusNote: e.target.value.slice(0, 200) })}
+                  />
+                </label>
+              ) : null}
+              <label className="text-xs text-mist">
+                직업·경제활동 (선택)
                 <select
                   className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
                   value={draft.role || ""}
@@ -539,12 +593,54 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 >
                   <option value="">미입력(일반 생활)</option>
                   <option value="employee">직장인</option>
+                  <option value="self_employed">자영업자</option>
                   <option value="owner">사업가</option>
-                  <option value="student">학생</option>
-                  <option value="seeker">취업준비생</option>
-                  <option value="retiree">은퇴자</option>
+                  <option value="freelance">프리랜서</option>
+                  <option value="seeker">취업 준비 중</option>
+                  <option value="job_change">이직 준비 중</option>
+                  <option value="homemaker">전업주부</option>
+                  <option value="retiree">은퇴 및 퇴직</option>
+                  <option value="other">기타</option>
+                  <option value="undisclosed">응답하지 않음</option>
                 </select>
               </label>
+              <label className="text-xs text-mist sm:col-span-2">
+                경제적 관심사 (선택·미저장)
+                <select
+                  className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                  value={draft.moneyFocus || ""}
+                  onChange={(e) =>
+                    patchDraft({
+                      moneyFocus: e.target.value,
+                      moneyFocusNote: e.target.value === "other" ? draft.moneyFocusNote : "",
+                    })
+                  }
+                >
+                  <option value="">선택 안 함</option>
+                  <option value="save">재물 축적</option>
+                  <option value="expand">사업 확장</option>
+                  <option value="startup">창업</option>
+                  <option value="job">취업 및 이직</option>
+                  <option value="side">부업 및 추가 수입</option>
+                  <option value="debt">부채 및 지출 관리</option>
+                  <option value="estate">부동산</option>
+                  <option value="invest">주식 및 투자</option>
+                  <option value="retire">은퇴 및 노후 준비</option>
+                  <option value="other">기타</option>
+                </select>
+              </label>
+              {draft.moneyFocus === "other" ? (
+                <label className="text-xs text-mist sm:col-span-2">
+                  경제 관심 기타 입력
+                  <input
+                    type="text"
+                    maxLength={200}
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={draft.moneyFocusNote || ""}
+                    onChange={(e) => patchDraft({ moneyFocusNote: e.target.value.slice(0, 200) })}
+                  />
+                </label>
+              ) : null}
               <label className="text-xs text-mist sm:col-span-2">
                 출생지역 (서양 점성술·상승궁)
                 <select
@@ -666,18 +762,22 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                   </select>
                 </label>
                 <label className="text-xs text-mist">
-                  혼인
+                  혼인·관계
                   <select
                     className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
-                    value={partnerDraft.status}
+                    value={partnerDraft.status || "undisclosed"}
                     onChange={(e) => patchPartnerDraft({ status: e.target.value })}
                   >
                     <option value="single">미혼</option>
                     <option value="dating">연애 중</option>
                     <option value="married">기혼</option>
+                    <option value="separated">별거 중</option>
                     <option value="divorced">이혼</option>
-                    <option value="widowed">사별</option>
                     <option value="remarried">재혼</option>
+                    <option value="widowed">사별</option>
+                    <option value="solo">독신 생활 중</option>
+                    <option value="other">기타</option>
+                    <option value="undisclosed">응답하지 않음</option>
                   </select>
                 </label>
                 <label className="text-xs text-mist">
@@ -906,6 +1006,8 @@ export default function AdminReportPanel({ form = null, reading = null }) {
           />
         </div>
       ) : null}
+
+      <AdminReviewsPanel authed={authed} />
     </section>
   );
 }

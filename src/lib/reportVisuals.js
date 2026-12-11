@@ -20,6 +20,113 @@ const WX_STYLE = {
   수: { fill: "#64b5f6", stroke: "#0d47a1", han: "水" },
 };
 
+/** 오행 순환도(상생 고리) — 개인 분포 count를 노드 크기에 반영 */
+export function svgWuxingCycle(count = {}) {
+  const values = WX_ORDER.map((k) => ({ key: k, n: Number(count[k]) || 0, ...WX_STYLE[k] }));
+  const w = 420;
+  const h = 300;
+  const cx = 210;
+  const cy = 150;
+  const r = 100;
+  const nodes = values.map((v, i) => {
+    const ang = (-Math.PI / 2) + (i * 2 * Math.PI) / 5;
+    return { ...v, x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) };
+  });
+  const max = Math.max(1, ...nodes.map((n) => n.n));
+  const arcs = nodes
+    .map((n, i) => {
+      const next = nodes[(i + 1) % nodes.length];
+      return `<path d="M${n.x.toFixed(1)} ${n.y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${next.x.toFixed(1)} ${next.y.toFixed(1)}" fill="none" stroke="#c9a227" stroke-width="1.4" marker-end="url(#wxArrow)"/>`;
+    })
+    .join("");
+  const dots = nodes
+    .map((n) => {
+      const rr = 14 + (n.n / max) * 10;
+      return `<circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${rr.toFixed(1)}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="1.2"/>
+        <text x="${n.x.toFixed(1)}" y="${(n.y + 4).toFixed(1)}" text-anchor="middle" font-size="13" fill="#14233a" font-family="Batang, serif">${esc(n.han)}</text>
+        <text x="${n.x.toFixed(1)}" y="${(n.y + rr + 14).toFixed(1)}" text-anchor="middle" font-size="11" fill="#4a3f32">${esc(n.key)} ${n.n}</text>`;
+    })
+    .join("");
+  return `<div class="visual-slot" data-visual="wuxing-cycle">
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="오행 순환도">
+      <defs>
+        <marker id="wxArrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#c9a227"/>
+        </marker>
+      </defs>
+      <rect width="${w}" height="${h}" fill="#fffdf8"/>
+      <text x="${cx}" y="22" text-anchor="middle" font-size="13" fill="#5c1a1a" font-family="Batang, serif">오행 순환 · 상생(목→화→토→금→수→목)</text>
+      ${arcs}${dots}
+      <text x="${cx}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#6a5a4a">노드 크기 = 명식 오행 개수</text>
+    </svg>
+    <p class="visual-caption">오행 순환도 · 상생 고리와 개인 분포(임의 수치 아님)</p>
+  </div>`;
+}
+
+/** 오행 상생·상극 관계도 */
+export function svgWuxingRelations(count = {}) {
+  const w = 560;
+  const h = 220;
+  const order = WX_ORDER;
+  const x0 = 48;
+  const gap = 100;
+  const yGen = 70;
+  const yCtrl = 160;
+  const nodes = order.map((k, i) => ({
+    key: k,
+    n: Number(count[k]) || 0,
+    ...WX_STYLE[k],
+    x: x0 + i * gap,
+  }));
+  const gen = nodes
+    .map((n, i) => {
+      const next = nodes[(i + 1) % nodes.length];
+      if (i === nodes.length - 1) {
+        return `<path d="M${n.x + 18} ${yGen} C${n.x + 40} ${yGen - 36}, ${next.x - 40} ${yGen - 36}, ${next.x - 18} ${yGen}" fill="none" stroke="#2e7d32" stroke-width="1.5" stroke-dasharray="4 2"/>`;
+      }
+      return `<line x1="${n.x + 18}" y1="${yGen}" x2="${next.x - 18}" y2="${yGen}" stroke="#2e7d32" stroke-width="1.5" marker-end="url(#relGen)"/>`;
+    })
+    .join("");
+  // 상극: 목→토, 화→금, 토→수, 금→목, 수→화 (i → i+2)
+  const ctrl = nodes
+    .map((n, i) => {
+      const tgt = nodes[(i + 2) % nodes.length];
+      const midX = (n.x + tgt.x) / 2;
+      const midY = yCtrl + (i % 2 === 0 ? 28 : -8);
+      return `<path d="M${n.x} ${yCtrl - 8} Q${midX} ${midY} ${tgt.x} ${yCtrl - 8}" fill="none" stroke="#8b1e1e" stroke-width="1.2" opacity="0.85"/>`;
+    })
+    .join("");
+  const dotsGen = nodes
+    .map(
+      (n) =>
+        `<circle cx="${n.x}" cy="${yGen}" r="16" fill="${n.fill}" stroke="${n.stroke}" stroke-width="1"/>
+         <text x="${n.x}" y="${yGen + 5}" text-anchor="middle" font-size="14" fill="#14233a">${esc(n.han)}</text>
+         <text x="${n.x}" y="${yGen + 32}" text-anchor="middle" font-size="10" fill="#4a3f32">${esc(n.key)} ${n.n}</text>`,
+    )
+    .join("");
+  const dotsCtrl = nodes
+    .map(
+      (n) =>
+        `<circle cx="${n.x}" cy="${yCtrl}" r="12" fill="${n.fill}" stroke="${n.stroke}" stroke-width="1" opacity="0.95"/>
+         <text x="${n.x}" y="${yCtrl + 4}" text-anchor="middle" font-size="11" fill="#14233a">${esc(n.han)}</text>`,
+    )
+    .join("");
+  return `<div class="visual-slot" data-visual="wuxing-relations">
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="오행 상생 상극">
+      <defs>
+        <marker id="relGen" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#2e7d32"/>
+        </marker>
+      </defs>
+      <rect width="${w}" height="${h}" fill="#fffdf8"/>
+      <text x="16" y="24" font-size="12" fill="#1b5e20">상생(生) · 서로 키움</text>
+      <text x="16" y="118" font-size="12" fill="#8b1e1e">상극(克) · 서로 다룸</text>
+      ${gen}${dotsGen}${ctrl}${dotsCtrl}
+    </svg>
+    <p class="visual-caption">오행 상생·상극 관계도 · 개인 분포 수치 반영</p>
+  </div>`;
+}
+
 /** 오행 균형 막대 — chart.count 실수치 */
 export function svgWuxingBalance(count = {}) {
   const values = WX_ORDER.map((k) => ({ key: k, n: Number(count[k]) || 0, ...WX_STYLE[k] }));

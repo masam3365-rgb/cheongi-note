@@ -149,7 +149,7 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
         <div className="min-w-0">
           <p className="text-xs tracking-[0.28em] text-gold/80">천기노트</p>
           <h2 className="mt-2 break-words-tight font-serif text-2xl text-cream sm:text-3xl">
-            {reading.displayName}님의 천기노트 요약
+            {reading.displayName} 님의 천기노트 요약
             {reading.hanja ? <span className="ml-2 text-lg text-gold sm:text-xl">{reading.hanja}</span> : null}
           </h2>
           <p className="mt-2 break-words-tight text-sm leading-6 text-mist">

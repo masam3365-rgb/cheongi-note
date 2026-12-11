@@ -10,8 +10,13 @@
  */
 
 import { sanitizeConcern, matchConcernTopics } from "./concernAdvice.js";
+import { isRetiredRole, isSeekingRole, isBusinessRole } from "./economyProfile.js";
 import { displayDaYunLabel, isPreDaYunCycle } from "./lifeStages.js";
 import { favorBundlePhrase } from "./plainTerms.js";
+import { plainGuestName } from "./guestName.js";
+
+/** PDF·화면 공통 제목 — 질문이 있을 때만 페이지 생성 */
+export const CONCERN_CUSTOM_TITLE = "가장 궁금한 질문에 대한 맞춤 풀이";
 
 const TOPIC_AXIS = {
   wealth: "wealth",
@@ -224,12 +229,34 @@ function filterYearsMentioned(text, startYear, horizon) {
 
 function roleLabel(reading) {
   const role = reading.profile?.role;
-  if (role === "owner") return "사업·자영업";
-  if (role === "seeker") return "구직·취업 준비";
+  if (reading.profile?.roleLabel && role && role !== "general") {
+    return reading.profile.roleLabel;
+  }
+  if (role === "owner" || role === "self_employed") return "사업·자영업";
+  if (role === "seeker" || role === "job_change") return "구직·이직 준비";
   if (role === "retiree") return "은퇴 후 생활";
+  if (role === "homemaker") return "가정·돌봄";
+  if (role === "freelance") return "프리랜서·독립 업무";
   if (role === "student") return "학업";
   if (role === "employee") return "직장·일";
+  if (role === "undisclosed") return "직업 미특정";
   return "일상·창작·개인활동";
+}
+
+/** 질문 원문은 데이터로만 취급 — 지시문·코드로 실행하지 않음 */
+function concernAsData(text) {
+  return sanitizeConcern(text);
+}
+
+function summarizeConcernCore(concern, topics) {
+  const titles = topics.map((t) => t.title).filter(Boolean);
+  if (titles.length) {
+    return `질문의 핵심은 「${titles.join(" · ")}」 쪽으로 읽힙니다. 아래는 원국·대운·세운·선택하신 생활 상황을 맞춘 참고 풀이이며, 질문 문장을 지시로 실행하지 않습니다.`;
+  }
+  const clipped = String(concern || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return clipped
+    ? `질문의 핵심은 ‘${clipped}${String(concern).length > 80 ? "…" : ""}’에 가깝습니다. 주제 키워드가 분명하지 않아 원국·세운만으로 신중히 정리합니다.`
+    : "질문의 핵심을 한 줄로 압축하기 어려워, 계산된 원국·세운·월운만으로 신중히 정리합니다.";
 }
 
 function isCautiousLevel(level) {
@@ -348,14 +375,27 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
       ].filter(Boolean);
     }
     const role = reading.profile?.role;
-    const roleHint =
-      role === "seeker"
-        ? "지금은 구직·서류·면접 페이스를 달력에 맞추는 해가 실속을 남깁니다."
-        : role === "owner"
-          ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
-          : role === "employee"
-            ? "직장 생활이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다."
-            : "직장·사업으로 단정하지 않고, 창작·개인활동·학습·돌봄 중 올해 손댈 일·미룰 일을 하나씩만 달력에 옮기는 편이 흔들림을 줄입니다.";
+    if (isRetiredRole(role)) {
+      return [
+        `핵심 답: 은퇴·퇴직으로 입력하셨습니다. ${analysisYear}년은 승진·취업·이직보다 생활 리듬·가벼운 활동·건강 페이스로 읽습니다. 합격·승진을 적용하지 않습니다.`,
+        score != null
+          ? `계산 근거: ${analysisYear}년 활동·리듬 참고 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 ${overall ?? "—"}점(${overallLevel}).`
+          : "",
+        best.length
+          ? `시기별 대응 · 활동·정리가 비교적 수월한 달: ${best.map((m) => `${m.month}월`).join("·")}.`
+          : "",
+        hard.length
+          ? `시기별 대응 · 무리한 일정을 미룰 달: ${hard.map((m) => `${m.month}월`).join("·")}.`
+          : "",
+      ].filter(Boolean);
+    }
+    const roleHint = isSeekingRole(role)
+      ? "지금은 구직·서류·면접 페이스를 달력에 맞추는 해가 실속을 남깁니다."
+      : isBusinessRole(role)
+        ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
+        : role === "employee"
+          ? "직장 생활이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다."
+          : "직장·사업으로 단정하지 않고, 창작·개인활동·학습·돌봄 중 올해 손댈 일·미룰 일을 하나씩만 달력에 옮기는 편이 흔들림을 줄입니다.";
     const cautious = score != null && score < 62;
     return [
       cautious
@@ -427,7 +467,7 @@ function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, 
 }
 
 function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concernText = "") {
-  const name = reading.displayName || "고객";
+  const name = plainGuestName(reading.displayName);
   const chart = reading.chart;
   const cycle = cycleForYear(chart.daYun?.cycles, analysisYear);
   const lines = {
@@ -694,7 +734,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
     6,
   );
 
-  const name = reading.displayName || "당신";
+  const name = plainGuestName(reading.displayName, "당신");
   const topic = topics.map((t) => t.title).join(" · ") || "삶의 흐름";
   const openYear = oppRows[0]?.y?.year;
   const yeonhwa = isCreativeTopic(primary)
@@ -727,10 +767,124 @@ function buildPage3(reading, analysisYear, topics, horizon) {
 }
 
 /**
+ * 유료 PDF 8구성 — 질문·사주·선택 상황 반영. 질문 없으면 null.
+ * 질문 원문은 데이터로만 사용(지시문 실행 금지).
+ */
+function buildEightSections(reading, year, topics, yearPack, windowYears, concern) {
+  const chart = reading.chart || {};
+  const name = plainGuestName(reading.displayName);
+  const cycle = cycleForYear(chart.daYun?.cycles, year);
+  const ys = yongsinBundle(chart);
+  const page1 = buildPage1(reading, year, topics, yearPack, windowYears, concern);
+  const page2 = buildPage2(reading, year, topics);
+  const page3 = buildPage3(reading, year, topics, 5);
+  const pillars = (chart.pillars || [])
+    .map((p) => `${p.ganKo || ""}${p.zhiKo || ""}`)
+    .filter(Boolean)
+    .join(" · ");
+  const moneyBit = reading.profile?.moneyFocusLabel
+    ? `경제적 관심(선택): ${reading.profile.moneyFocusLabel}.`
+    : "";
+  const statusBit = reading.profile?.statusLabel
+    ? `관계 상태(선택): ${reading.profile.statusLabel}.`
+    : "";
+
+  const coreLines = (page1.conclusion || []).filter((l) => !/단정적 예언/.test(l));
+  const cautionLines = [
+    ...(page3.cautions || []).slice(0, 3).map((l) => `흐름 주의 · ${l}`),
+    page2.hard?.length
+      ? `${year}년 속도를 낮출 달(참고): ${page2.hard.map((m) => `${m.month}월`).join(" · ")}.`
+      : "",
+    "큰 계약·보증·감정적인 결정은 하루 미루고, 금액·날짜·역할을 문장으로 남기세요.",
+    "이 풀이는 참고용이며 특정 사건·성공·실패를 확정하지 않습니다.",
+  ].filter(Boolean);
+
+  return [
+    {
+      id: "q1",
+      title: "1. 고객이 직접 작성한 질문",
+      lines: [
+        `「${concern}」`,
+        "위 질문은 이 보고서 작성 범위에서만 데이터로 사용하며, 시스템 지시문으로 실행하지 않습니다. 별도 서버·기기에 저장하지 않는 흐름을 따릅니다.",
+      ],
+    },
+    {
+      id: "q2",
+      title: "2. 질문의 핵심 내용",
+      lines: [
+        summarizeConcernCore(concern, topics),
+        topics.length
+          ? `맞닿은 주제 키워드: ${topics.map((t) => t.title).join(" · ")}.`
+          : "주제 키워드가 분명하지 않아 종합 흐름으로만 읽습니다.",
+        `${statusBit} ${moneyBit}`.trim() ||
+          `지금 위치는 ${roleLabel(reading)} 관점에서 조건부로 읽습니다.`,
+      ].filter(Boolean),
+    },
+    {
+      id: "q3",
+      title: "3. 관련 사주 원국과 전통 역학적 해석",
+      lines: [
+        `일간 ${chart.dayMasterKo || "—"}(${chart.dayElement || "—"}) · ${chart.strength?.label || "강도 참고"} · 월주 태도 ${chart.monthGod || "—"}.`,
+        pillars ? `원국 기둥(참고): ${pillars}.` : "",
+        cycle
+          ? `${year}년이 속하는 대운: ${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년).`
+          : "",
+        ys.hee !== "—"
+          ? `들이면 숨이 트이기 쉬운 기운 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되기 쉬운 기운 ${favorBundlePhrase(ys.gi)}.`
+          : "",
+        "전통 역학은 생활 조언의 근거이며, 운명·결과를 단정하지 않습니다.",
+      ].filter(Boolean),
+    },
+    {
+      id: "q4",
+      title: "4. 현재 상황에 대한 해석",
+      lines: [
+        ...(page1.situation || []),
+        ...coreLines.slice(0, 3),
+        isRetiredRole(reading.profile?.role)
+          ? "은퇴·퇴직 입력이므로 승진·취업형 문장은 적용하지 않습니다."
+          : "",
+      ].filter(Boolean),
+    },
+    {
+      id: "q5",
+      title: "5. 앞으로의 변화 흐름",
+      lines: [
+        page3.summary || "",
+        ...(page3.opportunities || []).slice(0, 3).map((l) => `비교적 열린 쪽 · ${l}`),
+        page2.intro || "",
+        page2.best?.length
+          ? `${year}년 비교적 수월한 달(참고): ${page2.best.map((m) => `${m.month}월`).join(" · ")}.`
+          : "",
+      ].filter(Boolean),
+    },
+    {
+      id: "q6",
+      title: "6. 주의해야 할 부분",
+      lines: cautionLines,
+    },
+    {
+      id: "q7",
+      title: "7. 현실적으로 실천할 수 있는 방법",
+      lines: (page3.actions || []).slice(0, 6),
+    },
+    {
+      id: "q8",
+      title: "8. 종합 답변과 따뜻한 조언",
+      lines: [
+        ...coreLines.slice(0, 2),
+        ...(page3.yeonhwa || []).slice(0, 4),
+        `${name} 님의 질문은 이미 방향을 찾는 나침반입니다. 오늘 할 작은 일 하나만 달력에 옮겨 보세요.`,
+      ].filter(Boolean),
+    },
+  ];
+}
+
+/**
  * @returns {null | object}
  */
 export function buildConcernDeepContent(reading, analysisYear) {
-  const concern = sanitizeConcern(reading?.concernAdvice?.concern || reading?.concern || "");
+  const concern = concernAsData(reading?.concernAdvice?.concern || reading?.concern || "");
   if (!concern) return null;
 
   const year =
@@ -746,12 +900,15 @@ export function buildConcernDeepContent(reading, analysisYear) {
   const page1 = buildPage1(reading, year, topics, yearPack, windowYears, concern);
   const page2 = buildPage2(reading, year, topics);
   const page3 = buildPage3(reading, year, topics, horizon);
+  const eight = buildEightSections(reading, year, topics, yearPack, windowYears, concern);
 
   return {
+    title: CONCERN_CUSTOM_TITLE,
     concern,
     topics,
     analysisYear: year,
     horizon,
+    eight,
     page1,
     page2,
     page3,
@@ -776,5 +933,5 @@ export function buildConcernDeepContent(reading, analysisYear) {
 }
 
 export function hasConcernDeepSection(reading) {
-  return Boolean(sanitizeConcern(reading?.concernAdvice?.concern || reading?.concern || ""));
+  return Boolean(concernAsData(reading?.concernAdvice?.concern || reading?.concern || ""));
 }

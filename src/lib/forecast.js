@@ -216,9 +216,21 @@ function opening(category, chart, engines, compat, profile) {
     const match = compat
       ? ` 상대와의 궁합은 내부 해석 지수 ${compat.score}점(${compat.level})입니다. ${compat.lines[0]}`
       : " 상대 생시가 없으면 본인 배우자·인연 성향만 풀이합니다. 두 사람을 겹친 정밀 궁합은 2인 종합·궁합 상품에서 확인할 수 있습니다.";
-    const relation = married
-      ? `${profile?.statusLabel || "기혼"}이라면 새 혼담보다 부부 소통과 가정 화목, 가족 행사·기념일·집안 대소사를 조율하기 좋은 때를 봅니다.`
-      : base;
+    let relation = base;
+    if (married) {
+      relation = `${profile?.statusLabel || "기혼"}이라면 새 혼담보다 부부 소통과 가정 화목, 가족 행사·기념일·집안 대소사를 조율하기 좋은 때를 봅니다.`;
+    } else if (profile?.status === "undisclosed") {
+      relation =
+        "혼인 상태를 특정하지 않았습니다. 새 만남·부부 생활 등 여러 가능성을 조건부로만 참고하며, 사주로 실제 혼인 여부를 추정하지 않습니다.";
+    } else if (profile?.status === "divorced" || profile?.status === "separated") {
+      relation = `${profile.statusLabel}이라면 관계 회복·경계·새로운 인연의 속도를 참고로 봅니다. 이별 결과를 예언하지 않습니다.`;
+    } else if (profile?.status === "widowed") {
+      relation = "사별 이후라면 정서적 안정과 생활 리듬을 우선합니다. 무리한 만남을 재촉하지 않습니다.";
+    } else if (profile?.status === "solo") {
+      relation = "독신 생활이라면 독립 루틴과 가까운 인간관계를 중심으로 인연을 참고합니다.";
+    } else if (profile?.status === "dating") {
+      relation = "연애 중이라면 지금 관계의 약속·속도를 중심으로 보고, 결혼·이별을 단정하지 않습니다.";
+    }
     return `${relation} 사람 운이 살아나기 쉬운 시기와 부부·관계 자리를 함께 보면 흐름이 또렷해집니다.${match}`;
   }
   if (category === "health") {
@@ -265,13 +277,30 @@ function particleEuro(word) {
 function audience(id, profile) {
   if (!profile) return "";
   if (id === "wealth") return `${profile.roleLabel}${particleEuro(profile.roleLabel)} 보면 ${profile.wealth}`;
-  if (id === "love") return `${profile.statusLabel}${particleEuro(profile.statusLabel)} 보면 ${profile.love}`;
+  if (id === "love") {
+    if (profile.status === "undisclosed") {
+      return `혼인 상태를 특정하지 않고 보면 ${profile.love}`;
+    }
+    return `${profile.statusLabel}${particleEuro(profile.statusLabel)} 보면 ${profile.love}`;
+  }
   if (id === "career" || id === "study") return `${profile.roleLabel}에게 ${profile.career}`;
   if (id === "family" && (profile.partnered || profile.status === "married" || profile.status === "remarried")) {
     return `${profile.statusLabel}이라면 배우자와 자녀의 일정을 한 달력에 두세요.`;
   }
   if (id === "family" && profile.status === "dating") {
     return "연애 중이라면 가족운은 양가 일정과 서로의 독립·거리를 같이 봅니다.";
+  }
+  if (id === "family" && profile.status === "undisclosed") {
+    return "혼인 상태를 특정하지 않았으므로, 가족운은 가까운 이들과의 약속·돌봄으로만 참고합니다.";
+  }
+  if (id === "family" && (profile.status === "divorced" || profile.status === "separated")) {
+    return `${profile.statusLabel}이라면 가족운은 생활 리듬 회복과 가까운 지지 관계를 중심으로 봅니다.`;
+  }
+  if (id === "family" && profile.status === "widowed") {
+    return "사별 이후라면 가족운은 정서적 안정과 가까운 이들과의 짧은 돌봄을 중심으로 봅니다.";
+  }
+  if (id === "family" && profile.status === "solo") {
+    return "독신 생활이라면 가족운은 형제·친구·지역 모임 등 가까운 지지망을 중심으로 봅니다.";
   }
   if (id === "family") return `${profile.statusLabel}이라면 가족운은 부모, 형제와의 거리와 독립 시점을 봅니다.`;
   return "";

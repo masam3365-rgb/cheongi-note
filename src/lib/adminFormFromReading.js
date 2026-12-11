@@ -4,7 +4,13 @@
  */
 
 import { sanitizeConcern } from "./concernAdvice.js";
-import { normalizeRole, normalizeStatus } from "./profile.js";
+import {
+  normalizeChildrenFlag,
+  normalizeMoneyFocus,
+  normalizeRelationFocus,
+  normalizeRole,
+  normalizeStatus,
+} from "./profile.js";
 
 function hanjaOnly(value) {
   return [...String(value || "")].filter((ch) => /\p{Script=Han}/u.test(ch)).join("");
@@ -39,8 +45,13 @@ export function emptyAdminDraft() {
     yaja: true,
     gender: "",
     calendar: "solar",
-    status: "single",
+    status: "undisclosed",
     role: "",
+    children: "",
+    relationFocus: "",
+    relationFocusNote: "",
+    moneyFocus: "",
+    moneyFocusNote: "",
     concern: "",
     birthPlaceId: "",
   };
@@ -86,6 +97,11 @@ export function adminFormFromReading(reading) {
     calendar: "solar",
     status: normalizeStatus(reading.profile.status),
     role: normalizeRole(reading.profile.role),
+    children: normalizeChildrenFlag(reading.profile.children),
+    relationFocus: normalizeRelationFocus(reading.profile.relationFocus),
+    relationFocusNote: String(reading.profile.relationFocusNote || "").slice(0, 200),
+    moneyFocus: normalizeMoneyFocus(reading.profile.moneyFocus),
+    moneyFocusNote: String(reading.profile.moneyFocusNote || "").slice(0, 200),
     birthPlaceId: String(reading.birthPlaceId || ""),
     concern: sanitizeConcern(reading.concern || reading.concernAdvice?.concern || ""),
   };
@@ -111,6 +127,11 @@ export function resolveAdminForm(lastForm, reading) {
       calendar: lastForm.calendar === "lunar" ? "lunar" : "solar",
       status: normalizeStatus(lastForm.status),
       role: normalizeRole(lastForm.role),
+      children: normalizeChildrenFlag(lastForm.children),
+      relationFocus: normalizeRelationFocus(lastForm.relationFocus),
+      relationFocusNote: String(lastForm.relationFocusNote || "").slice(0, 200),
+      moneyFocus: normalizeMoneyFocus(lastForm.moneyFocus),
+      moneyFocusNote: String(lastForm.moneyFocusNote || "").slice(0, 200),
       yaja: Boolean(lastForm.yaja),
       birthPlaceId: String(lastForm.birthPlaceId || ""),
       concern: sanitizeConcern(lastForm.concern || reading?.concern || ""),
@@ -160,6 +181,17 @@ function draftToPersonPayload(draft) {
     calendar: draft.calendar === "lunar" ? "lunar" : "solar",
     status: normalizeStatus(draft.status),
     role: normalizeRole(draft.role),
+    children: normalizeChildrenFlag(draft.children),
+    relationFocus: normalizeRelationFocus(draft.relationFocus),
+    relationFocusNote:
+      normalizeRelationFocus(draft.relationFocus) === "other"
+        ? String(draft.relationFocusNote || "").trim().slice(0, 200)
+        : "",
+    moneyFocus: normalizeMoneyFocus(draft.moneyFocus),
+    moneyFocusNote:
+      normalizeMoneyFocus(draft.moneyFocus) === "other"
+        ? String(draft.moneyFocusNote || "").trim().slice(0, 200)
+        : "",
     birthPlaceId: String(draft.birthPlaceId || "").trim(),
   };
 }

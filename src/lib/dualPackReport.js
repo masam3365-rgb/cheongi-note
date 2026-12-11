@@ -7,6 +7,7 @@
 import { createReading } from "./reading.js";
 import { generateProductReportHtml } from "./productReportHtml.js";
 import { clampAnalysisYear, defaultAnalysisYear } from "./analysisYear.js";
+import { plainGuestName } from "./guestName.js";
 
 function personKey(form) {
   return [
@@ -82,7 +83,7 @@ export function buildDualPackReports(formA, formB, options = {}) {
     throw new Error("두 사람 명식이 동일합니다.");
   }
 
-  const htmlOpts = { mode: "full", analysisYear };
+  const htmlOpts = { mode: "full", analysisYear, coverMode: "dual" };
   const htmlA = generateProductReportHtml(readingA, htmlOpts);
   const htmlB = generateProductReportHtml(readingB, htmlOpts);
   const htmlCompat = generateProductReportHtml(readingCompat, {
@@ -90,6 +91,8 @@ export function buildDualPackReports(formA, formB, options = {}) {
     topicId: "compatibility",
     selected: ["compatibility"],
     analysisYear,
+    coverMode: "dual",
+    coverLabel: "2인 종합·궁합(55,000원) · 정밀 궁합",
   });
 
   const countPages = (html) => (html.match(/class="page[\s"]/g) || []).length;
@@ -102,24 +105,24 @@ export function buildDualPackReports(formA, formB, options = {}) {
     reports: [
       {
         key: "personA",
-        label: `${readingA.displayName} 종합(풀 패키지)`,
-        displayName: readingA.displayName,
+        label: `${plainGuestName(readingA.displayName)} 종합(풀 패키지)`,
+        displayName: plainGuestName(readingA.displayName),
         pillars: (readingA.chart?.pillars || []).map((p) => p.gzKo).join("|"),
         html: htmlA,
         pages: countPages(htmlA),
       },
       {
         key: "personB",
-        label: `${readingB.displayName} 종합(풀 패키지)`,
-        displayName: readingB.displayName,
+        label: `${plainGuestName(readingB.displayName)} 종합(풀 패키지)`,
+        displayName: plainGuestName(readingB.displayName),
         pillars: (readingB.chart?.pillars || []).map((p) => p.gzKo).join("|"),
         html: htmlB,
         pages: countPages(htmlB),
       },
       {
         key: "compat",
-        label: `${readingA.displayName}·${readingB.displayName} 정밀 궁합`,
-        displayName: `${readingA.displayName}+${readingB.displayName}`,
+        label: `${plainGuestName(readingA.displayName)}·${plainGuestName(readingB.displayName)} 정밀 궁합`,
+        displayName: `${plainGuestName(readingA.displayName)}·${plainGuestName(readingB.displayName)}`,
         pillars: `${pillarsA}/${pillarsB}`,
         html: htmlCompat,
         pages: countPages(htmlCompat),

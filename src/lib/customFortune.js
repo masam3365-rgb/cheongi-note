@@ -9,7 +9,14 @@ import { buildDaYunLifeFlow } from "./flowCopy.js";
 import { buildHealthLifePlain } from "./healthCopy.js";
 import { buildWealthEastern, buildWealthLifePlain, buildWealthVesselLines } from "./wealthCopy.js";
 import { buildPlanLifePlain } from "./planCopy.js";
-import { isPartneredStatus } from "./profile.js";
+import { isPartneredStatus, isStatusUndisclosed } from "./profile.js";
+import { isRetiredRole } from "./economyProfile.js";
+import { marriageDeepSectionsForPack } from "./marriageDeepReport.js";
+import { wealthDeepSectionsForPack } from "./wealthDeepReport.js";
+import {
+  businessDeepSectionsForPack,
+  careerDeepSectionsForPack,
+} from "./careerDeepReport.js";
 
 /** 원국·신강 리드 문장은 리포트당 1회만 — 이후 주제는 고유 해석만 */
 let easternOriginEmitted = false;
@@ -419,32 +426,55 @@ function buildMarriageTiming(reading) {
 
 function buildMarriage(reading) {
   const married = isMarried(reading);
+  const openStatus = isStatusUndisclosed(reading.profile?.status) || reading.profile?.status === "other";
   const timing = buildMarriageTiming(reading);
   const taegilGuide = buildMarriageTaegilGuide(reading, reading.partner?.chart || null);
   const peaks = loveYearRows(reading.forecast);
-  const summary = married
-    ? peaks.length
-      ? `${reading.profile.statusLabel} 기준입니다. 부부 소통과 가정 화목이 무난한 시기는 ${peaks.map((item) => `${item.year}년`).join(", ")}이며, 가족 행사·기념일·집안 대소사는 그 안에서 나누어 조율하세요.`
-      : `${reading.profile.statusLabel} 기준입니다. 당분간은 큰 행사보다 부부 소통과 가정 화목을 다지는 시기에 가깝습니다.`
-    : peaks.length
-      ? `${reading.profile.statusLabel} 기준 결혼·배우자 흐름입니다. 적기 후보는 ${peaks.map((item) => `${item.year}년`).join(", ")}이며, 날짜는 택일 가이드로 나누어 고르세요.`
-      : `${reading.profile.statusLabel} 기준 결혼·배우자 흐름입니다. 당분간은 새 혼담보다 관계의 뼈대를 다지는 시기에 가깝습니다.`;
+  const statusLabel = reading.profile?.statusLabel || "관계";
+  const focusBit =
+    reading.profile?.relationFocus && reading.profile?.relationFocusLabel
+      ? ` 선택 궁금점: ${reading.profile.relationFocusLabel}.`
+      : "";
+  let summary;
+  if (openStatus) {
+    summary = peaks.length
+      ? `혼인 상태를 특정하지 않은 기준입니다.${focusBit} 인연·가정 조율이 비교적 수월한 해 후보는 ${peaks.map((item) => `${item.year}년`).join(", ")}이며, 미혼·기혼 등 여러 가능성을 조건부로만 참고하세요.`
+      : `혼인 상태를 특정하지 않은 기준입니다.${focusBit} 사주로 실제 혼인 여부를 추정하지 않으며, 관계의 약속·생활 리듬을 먼저 다지는 쪽으로 읽습니다.`;
+  } else if (married) {
+    summary = peaks.length
+      ? `${statusLabel} 기준입니다.${focusBit} 부부 소통과 가정 화목이 무난한 시기는 ${peaks.map((item) => `${item.year}년`).join(", ")}이며, 가족 행사·기념일·집안 대소사는 그 안에서 나누어 조율하세요.`
+      : `${statusLabel} 기준입니다.${focusBit} 당분간은 큰 행사보다 부부 소통과 가정 화목을 다지는 시기에 가깝습니다.`;
+  } else {
+    summary = peaks.length
+      ? `${statusLabel} 기준 결혼·배우자 흐름입니다.${focusBit} 적기·인연 조율 후보는 ${peaks.map((item) => `${item.year}년`).join(", ")}이며, 날짜는 택일 가이드로 나누어 고르세요.`
+      : `${statusLabel} 기준 결혼·배우자 흐름입니다.${focusBit} 당분간은 새 혼담보다 관계의 뼈대를 다지는 시기에 가깝습니다.`;
+  }
+  const spouseLine = married
+    ? "이미 배우자가 있다면, 새 인연보다 생활 달력·돈 이야기·잠자리 리듬을 같이 맞추는 능력이 배우자운을 살립니다."
+    : openStatus
+      ? "혼인 상태가 미입력이면, ‘같이 살 때의 리듬’과 ‘새 만남의 속도’를 모두 조건부로만 참고하세요. 화려한 말보다 세 번째 약속을 지키는 태도가 공통 기준입니다."
+      : "배우자는 화려한 말보다 세 번째 약속의 시간을 지키는 사람 쪽에서 인연이 깊어집니다. ‘재미있는 사람’과 ‘같이 살 사람’을 메모로 나눠 보세요.";
+  const deepSections = marriageDeepSectionsForPack(reading);
   return {
     summary,
     sections: [
       {
         title: "배우자운(어떤 사람과 어떻게 살면 편한가)",
         lines: [
-          isPartneredStatus(reading.profile.status)
-            ? "이미 배우자가 있다면, 새 인연보다 생활 달력·돈 이야기·잠자리 리듬을 같이 맞추는 능력이 배우자운을 살립니다."
-            : "배우자는 화려한 말보다 세 번째 약속의 시간을 지키는 사람 쪽에서 인연이 깊어집니다. ‘재미있는 사람’과 ‘같이 살 사람’을 메모로 나눠 보세요.",
+          spouseLine,
           `사회 태도(월주·십신)는 ${reading.chart.monthGod}에 가깝습니다. 바깥일·집안일·돈 정산의 역할 분담도 이 태도를 닮기 쉽습니다.`,
         ],
       },
+      ...deepSections,
     ],
     timing,
     taegilGuide,
-    lifePlain: buildFamilyLifePlain("marriage", reading.chart, reading.guide, { married }),
+    deepAnalysis: true,
+    lifePlain: buildFamilyLifePlain("marriage", reading.chart, reading.guide, {
+      married,
+      status: reading.profile?.status,
+      children: reading.profile?.children,
+    }),
   };
 }
 
@@ -600,12 +630,20 @@ function buildChildren(reading) {
   const family = byId(reading.forecast, "family");
   const child = reading.dashboard?.character?.children;
   const married = isMarried(reading);
+  const childFlag = reading.profile?.children;
+  const childLead =
+    childFlag === "yes"
+      ? "자녀 있음으로 선택하셨습니다. 짧은 칭찬과 함께하는 시간이 관계 온도를 지킵니다. 자녀의 앞날을 단정하지 않습니다."
+      : childFlag === "no"
+        ? "자녀 없음으로 선택하셨습니다. 조카·동생·가까운 가족과의 돌봄으로 바꿔 읽어도 됩니다. 사주로 자녀 유무를 추정하지 않습니다."
+        : "자녀 유무를 특정하지 않았습니다. 사주로 자녀 유무·출산을 확정하지 않습니다.";
   return {
     summary: child?.summary || family?.summary || "자녀운은 완벽한 훈육법보다, 양육자의 생활 습관과 감정 안정에서 먼저 풀립니다.",
     sections: [
       {
         title: "자녀 인연과 성향",
         lines: [
+          childLead,
           // summary는 주제 요약에만 두고 섹션 본문 중복을 피함
           ...([child?.detail, child?.timing].filter(Boolean)),
           "사주에서 자녀·양육은 ‘키우고 표현하는 기운’과 가족 흐름이 닿는 자리로 봅니다. 시기가 열려도 양육자 본인이 지쳐 있으면 인연의 온도가 먼저 식습니다.",
@@ -620,7 +658,11 @@ function buildChildren(reading) {
         ],
       },
     ],
-    lifePlain: buildFamilyLifePlain("children", reading.chart, reading.guide, { married }),
+    lifePlain: buildFamilyLifePlain("children", reading.chart, reading.guide, {
+      married,
+      status: reading.profile?.status,
+      children: reading.profile?.children,
+    }),
   };
 }
 
@@ -632,8 +674,13 @@ function buildWealth(reading) {
     .map((cycle) => `${cycle.startYear}–${cycle.endYear}년 ${cycle.gzKo}(${cycle.level})`);
   const vessel = buildWealthVesselLines(reading.chart);
   const lifePlain = buildWealthLifePlain(reading.chart, reading.guide);
+  const focusBit =
+    reading.profile?.moneyFocus && reading.profile?.moneyFocusLabel
+      ? ` 선택 관심: ${reading.profile.moneyFocusLabel}.`
+      : "";
+  const deepSections = wealthDeepSectionsForPack(reading);
   return {
-    summary: wealth?.summary || reading.profile.wealth,
+    summary: `${wealth?.summary || reading.profile.wealth}${focusBit}`,
     sections: [
       {
         title: "재물 그릇(돈이 모이는 방식)",
@@ -652,7 +699,9 @@ function buildWealth(reading) {
             "큰돈은 구두 약속이 아니라 문서와 함께 움직이세요. 같이 쓰는 돈일수록 더 그렇습니다.",
         ],
       },
+      ...deepSections,
     ],
+    deepAnalysis: true,
     lifePlain,
   };
 }
@@ -804,13 +853,26 @@ function buildCareerExamTiming(reading) {
 function buildCareer(reading) {
   const career = byId(reading.forecast, "career");
   const nature = reading.dashboard?.cards?.find((card) => card.id === "aptitude")?.nature;
-  const majors = buildCareerMajors(reading);
-  const timing = buildCareerExamTiming(reading);
+  const retired = isRetiredRole(reading.profile?.role);
+  const majors = retired ? null : buildCareerMajors(reading);
+  const timing = retired
+    ? {
+        title: "은퇴 이후 활동·리듬 시기",
+        lines: [
+          "은퇴·퇴직으로 입력하셨습니다. 진학·입시·승진·이직 시기 안내를 적용하지 않습니다.",
+          "활동·모임·가벼운 경제활동은 몸과 마음이 편한 달에 짧게 잡으세요. 합격·취업을 보장하지 않습니다.",
+        ],
+      }
+    : buildCareerExamTiming(reading);
   const peakHint = (career?.years || []).filter((item) => item.score >= 72).slice(0, 2);
-  const summary = peakHint.length
-    ? `${career?.summary || reading.profile.career} 아래 ‘맞춤 학과·전공 추천’과 ‘진학·입시·시험·이직 시기’를 함께 보세요.`
-    : `${career?.summary || reading.profile.career} 아래 학과·전공 추천과 시험·이직 시기를 함께 보세요.`;
+  const roleLabel = reading.profile?.roleLabel || "";
+  const summary = retired
+    ? `${career?.summary || reading.profile.career} 은퇴·퇴직 기준으로 읽으며, 승진·취업형 문장은 생략합니다.`
+    : peakHint.length
+      ? `${career?.summary || reading.profile.career}${roleLabel ? ` (${roleLabel})` : ""} 아래 심층·학과·시기 안내를 함께 보세요.`
+      : `${career?.summary || reading.profile.career}${roleLabel ? ` (${roleLabel})` : ""} 아래 심층 분석을 함께 보세요.`;
   const lifePlain = buildCareerLifePlain(reading.chart, reading.guide, nature);
+  const deepSections = careerDeepSectionsForPack(reading);
   return {
     summary,
     sections: [
@@ -820,15 +882,23 @@ function buildCareer(reading) {
           nature
             ? `잘 맞는 일의 방향은 ${nature.fit}입니다. ${nature.trait}`
             : reading.profile.career,
-          `사회 태도(월주·십신)는 ${reading.chart.monthGod}에 가깝습니다. 상사·동료에게 보이는 인상과 일을 밀어가는 방식이 이 태도를 닮기 쉽습니다.`,
+          `사회 태도(월주·십신)는 ${reading.chart.monthGod}에 가깝습니다. ${
+            retired
+              ? "모임·이웃·가벼운 활동에서도 이 태도가 드러나기 쉽습니다."
+              : "상사·동료에게 보이는 인상과 일을 밀어가는 방식이 이 태도를 닮기 쉽습니다."
+          }`,
           nature?.slip
-            ? `발목을 잡기 쉬운 습관은 ${nature.slip}입니다. 문서로 보완하면 평가가 또렷해집니다.`
-            : "맡은 범위·마감·성과를 짧게 남겨 두면 평가가 선명해집니다.",
+            ? `발목을 잡기 쉬운 습관은 ${nature.slip}입니다. 문서로 보완하면 판단이 또렷해집니다.`
+            : retired
+              ? "오늘 할 일·쉴 일을 짧게 남겨 두면 하루 리듬이 선명해집니다."
+              : "맡은 범위·마감·성과를 짧게 남겨 두면 평가가 선명해집니다.",
         ],
       },
+      ...deepSections,
     ],
     majors,
     timing,
+    deepAnalysis: true,
     lifePlain,
   };
 }
@@ -836,13 +906,14 @@ function buildCareer(reading) {
 function buildBusiness(reading) {
   const wealth = byId(reading.forecast, "wealth");
   const strong = reading.chart.strength.strong;
-  const solo = strong || reading.profile.role === "owner";
+  const solo = strong || reading.profile.role === "owner" || reading.profile.role === "self_employed";
   const analysisStart = reading.yearFortune?.defaultYear || reading.analysisYear || new Date().getFullYear();
   const expandYears = (reading.tenYear?.years || [])
     .filter((item) => Number(item.year) >= analysisStart && Number(item.year) <= analysisStart + 9)
     .filter((item) => item.wealth.score >= 72)
     .slice(0, 3)
     .map((item) => `${item.year}년`);
+  const deepSections = businessDeepSectionsForPack(reading);
   return {
     summary: solo
       ? "단독으로 밀고 나갈 힘이 있는 편입니다. 다만 장부·세무·재고처럼 숫자로 잠그는 부분은 한 사람에게 더 보여 주세요."
@@ -856,7 +927,7 @@ function buildBusiness(reading) {
           expandYears.length
             ? `확장·투자가 비교적 수월한 해: ${expandYears.join(", ")}. 그해에도 점포·채용·광고를 한 번에 늘리기보다 하나만 선택하세요.`
             : "앞으로 몇 해는 판을 키우기보다 현금 흐름과 단골을 남기는 해가 맞습니다.",
-          "새 점포·신규 채용·큰 광고는 한 번에 하나만 여세요. 확장의 해에도 ‘잠그는 장부’가 있어야 돈이 남습니다.",
+          "새 점포·신규 채용·큰 광고는 한 번에 하나만 여세요. 확장의 해에도 ‘잠그는 장부’가 있어야 돈이 남습니다. 사업 성공·매출을 보장하지 않습니다.",
         ],
       },
       {
@@ -868,7 +939,9 @@ function buildBusiness(reading) {
           "친구와의 구두 동업은 손재수의 입구입니다. 사이가 좋을수록 금액·날짜·역할을 문서로 남겨 관계를 지키세요.",
         ],
       },
+      ...deepSections,
     ],
+    deepAnalysis: true,
     lifePlain: buildPlanLifePlain("business", reading),
   };
 }
@@ -1160,13 +1233,25 @@ function buildFamily(reading) {
   const family = byId(reading.forecast, "family");
   const love = byId(reading.forecast, "love");
   const married = isMarried(reading);
+  const openStatus = isStatusUndisclosed(reading.profile?.status);
+  const childLine =
+    reading.profile?.children === "yes"
+      ? "자녀 있음으로 선택하셨습니다. 양육·학교·돌봄 일정은 한 달력에 모으면 말이 줄어듭니다. 자녀의 앞날을 단정하지 않습니다."
+      : reading.profile?.children === "no"
+        ? "자녀 없음으로 선택하셨습니다. 가까운 가족·형제와의 약속으로 가족운을 읽어도 됩니다."
+        : "자녀 유무를 특정하지 않았습니다. 사주로 자녀 유무를 추정하지 않습니다.";
+  const deepTail = marriageDeepSectionsForPack(reading).filter((s) =>
+    /가족|2027|10년|중년|관계 변화/.test(s.title),
+  );
   return {
     summary:
       family?.summary ||
       love?.summary ||
       (married
         ? "부부·가족운은 새 인연보다 일정·돈·말투의 온도로 읽습니다."
-        : "가족운은 부모·형제와의 거리와 독립 시점, 가까운 이들과의 약속으로 읽습니다."),
+        : openStatus
+          ? "가족운은 혼인 상태를 단정하지 않은 채, 가까운 이들과의 약속·돌봄·독립 리듬으로 읽습니다."
+          : "가족운은 부모·형제와의 거리와 독립 시점, 가까운 이들과의 약속으로 읽습니다."),
     sections: [
       {
         title: married ? "부부·가정 화목" : "가족·가까운 관계",
@@ -1177,6 +1262,7 @@ function buildFamily(reading) {
           married
             ? "배우자와 자녀·집안 일정은 한 달력에 두고, 돈 이야기는 둘이 같이 적으세요."
             : "가족 약속은 날짜·역할을 한 줄로 남기면 오해가 줄어듭니다.",
+          childLine,
         ].filter(Boolean),
       },
       {
@@ -1186,8 +1272,13 @@ function buildFamily(reading) {
           ...(love?.timing || []).slice(0, 3).map((t) => `${t.year}년 ${t.level} — ${t.text}`),
         ].filter(Boolean),
       },
+      ...deepTail,
     ],
-    lifePlain: buildFamilyLifePlain(married ? "marriage" : "family", reading.chart, reading.guide, { married }),
+    lifePlain: buildFamilyLifePlain(married ? "marriage" : "family", reading.chart, reading.guide, {
+      married,
+      status: reading.profile?.status,
+      children: reading.profile?.children,
+    }),
   };
 }
 
