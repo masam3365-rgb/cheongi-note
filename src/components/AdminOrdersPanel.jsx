@@ -205,6 +205,10 @@ export default function AdminOrdersPanel({ authed }) {
         </button>
       </div>
       {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
+      <p className="mt-2 text-xs leading-5 text-mist/70">
+        사이트 「신청하기」는 마켓 안내이며, 주문번호는 관리자가 여기서 등록한 뒤 고객에게 안내합니다. 영구 저장소가
+        없는 운영 환경에서는 접수가 거부됩니다.
+      </p>
 
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm text-mist">

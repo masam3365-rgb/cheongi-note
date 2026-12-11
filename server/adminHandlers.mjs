@@ -358,6 +358,20 @@ export async function handleOrderLookup(req, res) {
     return;
   }
   try {
+    const { checkLookupRateLimit } = await import("./lookupRateLimit.mjs");
+    const limited = checkLookupRateLimit(req);
+    if (!limited.ok) {
+      sendJson(
+        res,
+        429,
+        {
+          ok: false,
+          error: `조회 시도가 너무 많습니다. ${limited.retryAfterSec}초 후 다시 시도해 주세요.`,
+        },
+        { "Retry-After": String(limited.retryAfterSec) },
+      );
+      return;
+    }
     const body = await readJsonBody(req);
     const { lookupOrder } = await import("./ordersStore.mjs");
     const order = await lookupOrder({

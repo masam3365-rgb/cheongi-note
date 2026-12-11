@@ -3,12 +3,9 @@
  * 가짜 후기 시드 없음. 실제/무료체험 구분 유지.
  */
 import { randomUUID } from "node:crypto";
-import { loadJsonDocument, persistenceHint, saveJsonDocument } from "./jsonBlobStore.mjs";
+import { loadJsonDocument, mutateJsonDocument, persistenceHint } from "./jsonBlobStore.mjs";
 
 const STORE_NAME = "reviews";
-
-/** @type {{ reviews: object[] } | null} */
-let memoryCache = null;
 
 const PRODUCT_LABELS = {
   single: "기본운세(8,000원)",
@@ -19,29 +16,17 @@ const PRODUCT_LABELS = {
 };
 
 function emptyStore() {
-  return { version: 1, updatedAt: null, reviews: [] };
+  return { version: 1, revision: 0, updatedAt: null, reviews: [] };
 }
 
 function normalizeStore(raw) {
   if (!raw || !Array.isArray(raw.reviews)) return null;
   return {
     version: 1,
+    revision: Number(raw.revision || 0),
     updatedAt: raw.updatedAt || null,
     reviews: raw.reviews,
   };
-}
-
-async function loadStore() {
-  if (memoryCache) return memoryCache;
-  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
-  memoryCache = data;
-  return memoryCache;
-}
-
-async function persistStore(store) {
-  store.updatedAt = new Date().toISOString();
-  memoryCache = store;
-  return saveJsonDocument(STORE_NAME, store);
 }
 
 function sanitizeDisplayName(name) {
@@ -98,8 +83,8 @@ export function reviewPersistenceInfo() {
 }
 
 export async function listPublishedReviews() {
-  const store = await loadStore();
-  return store.reviews
+  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
+  return data.reviews
     .filter((item) => item.published)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .map((item) => ({
@@ -114,61 +99,48 @@ export async function listPublishedReviews() {
 }
 
 export async function listAllReviews() {
-  const store = await loadStore();
-  return store.reviews.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
+  return data.reviews.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
 export async function createReview(body) {
-  const store = await loadStore();
-  const review = normalizeReviewInput(body);
-  store.reviews.unshift(review);
-  const saved = await persistStore(store);
-  if (!saved.ok) {
-    store.reviews = store.reviews.filter((item) => item.id !== review.id);
-    const err = new Error(saved.error || "저장 실패");
-    err.status = 500;
-    throw err;
-  }
-  return { review, persist: saved };
+  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+    const review = normalizeReviewInput(body);
+    store.reviews.unshift(review);
+    return review;
+  });
+  return { review: result, persist };
 }
 
 export async function updateReview(id, body) {
-  const store = await loadStore();
-  const idx = store.reviews.findIndex((item) => item.id === id);
-  if (idx < 0) {
-    const err = new Error("후기를 찾을 수 없습니다.");
-    err.status = 404;
-    throw err;
-  }
-  const review = normalizeReviewInput(body, store.reviews[idx]);
-  store.reviews[idx] = review;
-  const saved = await persistStore(store);
-  if (!saved.ok) {
-    const err = new Error(saved.error || "저장 실패");
-    err.status = 500;
-    throw err;
-  }
-  return { review, persist: saved };
+  const { result, persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+    const idx = store.reviews.findIndex((item) => item.id === id);
+    if (idx < 0) {
+      const err = new Error("후기를 찾을 수 없습니다.");
+      err.status = 404;
+      throw err;
+    }
+    const review = normalizeReviewInput(body, store.reviews[idx]);
+    store.reviews[idx] = review;
+    return review;
+  });
+  return { review: result, persist };
 }
 
 export async function deleteReview(id) {
-  const store = await loadStore();
-  const before = store.reviews.length;
-  store.reviews = store.reviews.filter((item) => item.id !== id);
-  if (store.reviews.length === before) {
-    const err = new Error("후기를 찾을 수 없습니다.");
-    err.status = 404;
-    throw err;
-  }
-  const saved = await persistStore(store);
-  if (!saved.ok) {
-    const err = new Error(saved.error || "저장 실패");
-    err.status = 500;
-    throw err;
-  }
-  return { ok: true, persist: saved };
+  const { persist } = await mutateJsonDocument(STORE_NAME, emptyStore, normalizeStore, (store) => {
+    const before = store.reviews.length;
+    store.reviews = store.reviews.filter((item) => item.id !== id);
+    if (store.reviews.length === before) {
+      const err = new Error("후기를 찾을 수 없습니다.");
+      err.status = 404;
+      throw err;
+    }
+    return true;
+  });
+  return { ok: true, persist };
 }
 
 export function resetReviewsMemoryCache() {
-  memoryCache = null;
+  /* load/mutate always re-reads durable store */
 }

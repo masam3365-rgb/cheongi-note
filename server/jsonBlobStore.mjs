@@ -1,16 +1,32 @@
 /**
  * JSON 문서 영속 저장.
  * - 로컬: data/<name>.json
- * - Vercel 등: BLOB_READ_WRITE_TOKEN 있으면 Vercel Blob(private) 우선
- * Hobby 플랜 Blob 한도 내 무료. 토큰 없으면 파일/tmp 폴백(서버리스에서는 유실 가능).
+ * - Vercel: BLOB_READ_WRITE_TOKEN 있으면 private Blob 우선
+ * - 문서별 직렬 락 + 저장 직전 재조회로 동시 쓰기 덮어쓰기 완화
+ * Hobby Blob 한도 내 무료. 유료 업그레이드 승인 없이 강제하지 않음.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 
-function blobEnabled() {
+/** @type {Map<string, Promise<unknown>>} */
+const locks = new Map();
+
+export function blobEnabled() {
   return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || "").trim());
+}
+
+/** 운영(Vercel)에서 Blob 미연결 시 주문·후기 쓰기 거부 */
+export function assertDurableWritesAllowed() {
+  if (process.env.VERCEL && !blobEnabled()) {
+    const err = new Error(
+      "영구 저장소(Vercel Blob)가 연결되지 않아 주문·후기를 접수·저장할 수 없습니다. BLOB_READ_WRITE_TOKEN을 설정한 뒤 다시 시도해 주세요.",
+    );
+    err.status = 503;
+    err.code = "STORAGE_NOT_DURABLE";
+    throw err;
+  }
 }
 
 function localPath(name) {
@@ -81,30 +97,33 @@ async function writeLocal(filePath, data) {
 }
 
 /**
- * @param {string} name 예: "reviews" | "orders"
+ * @param {string} name
  * @param {() => object} emptyFactory
  * @param {(raw: unknown) => object | null} [normalize]
  */
 export async function loadJsonDocument(name, emptyFactory, normalize) {
   const candidates = [];
   const fromBlob = await readBlob(name);
-  if (fromBlob) candidates.push(fromBlob);
+  if (fromBlob) candidates.push({ raw: fromBlob, source: "blob" });
   const fromData = await readLocal(localPath(name));
-  if (fromData) candidates.push(fromData);
+  if (fromData) candidates.push({ raw: fromData, source: "data" });
   const fromTmp = await readLocal(tmpPath(name));
-  if (fromTmp) candidates.push(fromTmp);
+  if (fromTmp) candidates.push({ raw: fromTmp, source: "tmp" });
 
-  for (const raw of candidates) {
-    const normalized = normalize ? normalize(raw) : raw;
-    if (normalized) return { data: normalized, source: "store" };
+  // 최신 updatedAt 우선(동시성 완화)
+  candidates.sort((a, b) => {
+    const ta = String(a.raw?.updatedAt || "");
+    const tb = String(b.raw?.updatedAt || "");
+    return tb.localeCompare(ta);
+  });
+
+  for (const item of candidates) {
+    const normalized = normalize ? normalize(item.raw) : item.raw;
+    if (normalized) return { data: normalized, source: item.source };
   }
   return { data: emptyFactory(), source: "empty" };
 }
 
-/**
- * Blob 우선 기록 후 로컬 data/ 에도 기록(로컬 개발·시드 동기화).
- * Blob 미설정 시 data/ → /tmp 순.
- */
 export async function saveJsonDocument(name, data) {
   const blobResult = await writeBlob(name, data);
   if (blobResult.ok) {
@@ -116,16 +135,19 @@ export async function saveJsonDocument(name, data) {
     return { ok: true, path: "blob", durable: true };
   }
 
+  if (process.env.VERCEL) {
+    return {
+      ok: false,
+      durable: false,
+      error:
+        blobResult.error ||
+        "BLOB_READ_WRITE_TOKEN 미설정: 서버리스 환경에서는 영구 저장 없이 주문·후기를 저장하지 않습니다.",
+    };
+  }
+
   try {
     await writeLocal(localPath(name), data);
-    return {
-      ok: true,
-      path: "data",
-      durable: !process.env.VERCEL,
-      warning: process.env.VERCEL
-        ? "BLOB_READ_WRITE_TOKEN 미설정: 서버리스 재배포 시 데이터가 유실될 수 있습니다."
-        : undefined,
-    };
+    return { ok: true, path: "data", durable: true };
   } catch {
     try {
       await writeLocal(tmpPath(name), data);
@@ -133,7 +155,7 @@ export async function saveJsonDocument(name, data) {
         ok: true,
         path: "tmp",
         durable: false,
-        warning: "임시 저장소에 기록했습니다. 인스턴스 재시작 시 유실될 수 있습니다. Vercel Blob 토큰을 설정하면 영구 저장됩니다.",
+        warning: "임시 저장소에 기록했습니다. 재시작 시 유실될 수 있습니다.",
       };
     } catch (cause) {
       return {
@@ -142,6 +164,46 @@ export async function saveJsonDocument(name, data) {
         durable: false,
       };
     }
+  }
+}
+
+/**
+ * 문서 단위 직렬 실행 + 최신본 재로드 후 변경 저장
+ * @template T
+ * @param {string} name
+ * @param {() => object} emptyFactory
+ * @param {(raw: unknown) => object | null} normalize
+ * @param {(store: object) => Promise<T> | T} mutator  mutator가 store를 직접 수정
+ * @returns {Promise<{ result: T, persist: object, store: object }>}
+ */
+export async function mutateJsonDocument(name, emptyFactory, normalize, mutator) {
+  const prev = locks.get(name) || Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  locks.set(
+    name,
+    prev.finally(() => gate),
+  );
+  await prev.catch(() => {});
+
+  try {
+    assertDurableWritesAllowed();
+    const { data } = await loadJsonDocument(name, emptyFactory, normalize);
+    const store = structuredClone(data);
+    const result = await mutator(store);
+    store.updatedAt = new Date().toISOString();
+    store.revision = Number(store.revision || data.revision || 0) + 1;
+    const persist = await saveJsonDocument(name, store);
+    if (!persist.ok) {
+      const err = new Error(persist.error || "저장 실패");
+      err.status = 503;
+      throw err;
+    }
+    return { result, persist, store };
+  } finally {
+    release();
   }
 }
 
@@ -154,7 +216,7 @@ export function persistenceHint() {
       mode: "ephemeral",
       durable: false,
       message:
-        "BLOB_READ_WRITE_TOKEN이 없습니다. Hobby Blob 스토어를 연결하면 후기·주문이 배포 후에도 유지됩니다(유료 플랜 업그레이드 불필요).",
+        "BLOB_READ_WRITE_TOKEN이 없습니다. 이 상태에서는 주문·후기 접수를 받지 않습니다. Hobby Blob을 연결하세요(유료 업그레이드 불필요).",
     };
   }
   return { mode: "local-file", durable: true, message: "로컬 data/*.json 에 저장합니다." };
