@@ -1,6 +1,6 @@
 /**
- * Preview/Production Blob 루트 분리·환경 판별 실패 차단 단위 검증.
- * 실제 Blob·운영 데이터에 접근하지 않음.
+ * Preview/Production Blob 루트·자격 증명 분리 단위 검증.
+ * 실제 Blob·운영 데이터에 접근하지 않음. 비밀값 출력 없음.
  */
 import assert from "node:assert/strict";
 
@@ -18,12 +18,16 @@ function clearStorageEnv() {
   delete process.env.VERCEL_ENV;
   delete process.env.DALBIT_BLOB_ROOT;
   delete process.env.BLOB_READ_WRITE_TOKEN;
+  delete process.env.BLOB_STORE_ID;
+  delete process.env.PREVIEW_BLOB_READ_WRITE_TOKEN;
+  delete process.env.PREVIEW_BLOB_STORE_ID;
 }
 
 try {
   clearStorageEnv();
   const {
     resolveBlobStoreRoot,
+    resolveBlobCredentials,
     blobPersistenceActive,
     assertDurableWritesAllowed,
     BLOB_ROOT_PRODUCTION,
@@ -32,75 +36,99 @@ try {
     persistenceHint,
   } = await import("../server/jsonBlobStore.mjs");
 
-  // Production
+  // Production: BLOB_* 만
   process.env.VERCEL = "1";
   process.env.VERCEL_ENV = "production";
-  process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-real";
+  process.env.BLOB_READ_WRITE_TOKEN = "prod-token-not-real";
+  process.env.BLOB_STORE_ID = "store_prod_test";
+  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-should-be-ignored";
+  process.env.PREVIEW_BLOB_STORE_ID = "store_preview_ignored";
   let r = resolveBlobStoreRoot();
-  assert.equal(r.ok, true);
   assert.equal(r.root, BLOB_ROOT_PRODUCTION);
-  assert.equal(r.root, "dalbit-store");
+  let c = resolveBlobCredentials();
+  assert.equal(c.ok, true);
+  assert.equal(c.source, "BLOB");
+  assert.equal(c.storeId, "store_prod_test");
+  assert.equal(c.token, "prod-token-not-real");
   assert.equal(blobPersistenceActive(), true);
 
-  // Preview
+  // Preview: PREVIEW_BLOB_* 만 (운영 BLOB_* 있어도 폴백 안 함)
   process.env.VERCEL_ENV = "preview";
+  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
+  process.env.PREVIEW_BLOB_STORE_ID = "store_preview_test";
   r = resolveBlobStoreRoot();
-  assert.equal(r.ok, true);
   assert.equal(r.root, BLOB_ROOT_PREVIEW);
-  assert.equal(r.root, "dalbit-preview-store");
-  assert.notEqual(r.root, BLOB_ROOT_PRODUCTION);
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, true);
+  assert.equal(c.source, "PREVIEW_BLOB");
+  assert.equal(c.storeId, "store_preview_test");
+  assert.equal(c.token, "preview-token-not-real");
+  assert.notEqual(c.token, process.env.BLOB_READ_WRITE_TOKEN);
 
-  // Development
-  process.env.VERCEL_ENV = "development";
-  r = resolveBlobStoreRoot();
-  assert.equal(r.ok, true);
-  assert.equal(r.root, BLOB_ROOT_DEVELOPMENT);
-
-  // Vercel + 미판별 → 차단
-  delete process.env.VERCEL_ENV;
-  r = resolveBlobStoreRoot();
-  assert.equal(r.ok, false);
-  assert.equal(r.root, null);
+  // Preview: PREVIEW_* 없으면 차단 — BLOB_* 로 대체 금지
+  delete process.env.PREVIEW_BLOB_READ_WRITE_TOKEN;
+  delete process.env.PREVIEW_BLOB_STORE_ID;
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, false);
+  assert.equal(c.reason, "preview_blob_creds_missing");
   assert.equal(blobPersistenceActive(), false);
   let blocked = false;
   try {
     assertDurableWritesAllowed();
   } catch (cause) {
-    blocked = cause.code === "STORAGE_ENV_UNRESOLVED";
+    blocked = cause.code === "STORAGE_BLOB_CREDS_INVALID";
   }
-  assert.equal(blocked, true, "VERCEL_ENV 미설정 시 저장 차단");
-  assert.equal(persistenceHint().mode, "blocked");
+  assert.equal(blocked, true, "Preview는 운영 BLOB_* 폴백 없이 차단");
 
-  // 로컬: 파일 모드 (토큰 있어도 루트 null → Blob 미사용)
+  // Preview: Store ID가 운영과 동일하면 차단
+  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
+  process.env.PREVIEW_BLOB_STORE_ID = "store_prod_test"; // same as BLOB_STORE_ID
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, false);
+  assert.equal(c.reason, "preview_store_id_collides_with_production");
+
+  // Development
   clearStorageEnv();
-  process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-real";
+  process.env.VERCEL = "1";
+  process.env.VERCEL_ENV = "development";
+  process.env.BLOB_READ_WRITE_TOKEN = "dev-token-not-real";
+  process.env.BLOB_STORE_ID = "store_dev_test";
+  r = resolveBlobStoreRoot();
+  assert.equal(r.root, BLOB_ROOT_DEVELOPMENT);
+  c = resolveBlobCredentials();
+  assert.equal(c.source, "BLOB");
+
+  // Vercel + 미판별 → 차단
+  delete process.env.VERCEL_ENV;
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, false);
+
+  // 로컬 파일 모드
+  clearStorageEnv();
   r = resolveBlobStoreRoot();
   assert.equal(r.ok, true);
   assert.equal(r.root, null);
   assert.equal(blobPersistenceActive(), false);
   assertDurableWritesAllowed();
+  assert.equal(persistenceHint().mode, "local-file");
 
   // 로컬 오버라이드: 운영 루트 금지
   process.env.DALBIT_BLOB_ROOT = "dalbit-store";
   r = resolveBlobStoreRoot();
   assert.equal(r.ok, false);
-  assert.equal(r.reason, "local_override_blocks_production_root");
 
-  // 로컬 오버라이드: 격리 루트 허용
+  // 로컬 오버라이드: PREVIEW_BLOB_* 필요, BLOB_* 폴백 금지
   process.env.DALBIT_BLOB_ROOT = "dalbit-verify-local";
-  r = resolveBlobStoreRoot();
-  assert.equal(r.ok, true);
-  assert.equal(r.root, "dalbit-verify-local");
-  assert.equal(blobPersistenceActive(), true);
-
-  // Preview 힌트
-  clearStorageEnv();
-  process.env.VERCEL = "1";
-  process.env.VERCEL_ENV = "preview";
-  process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-real";
-  const hint = persistenceHint();
-  assert.equal(hint.root, "dalbit-preview-store");
-  assert.match(hint.message, /dalbit-preview-store/);
+  process.env.BLOB_READ_WRITE_TOKEN = "prod-token-not-real";
+  process.env.BLOB_STORE_ID = "store_prod_test";
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, false);
+  assert.equal(c.reason, "local_preview_blob_creds_missing");
+  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
+  process.env.PREVIEW_BLOB_STORE_ID = "store_preview_test";
+  c = resolveBlobCredentials();
+  assert.equal(c.ok, true);
+  assert.equal(c.source, "PREVIEW_BLOB");
 
   console.log(
     JSON.stringify(
@@ -109,8 +137,9 @@ try {
         productionRoot: BLOB_ROOT_PRODUCTION,
         previewRoot: BLOB_ROOT_PREVIEW,
         developmentRoot: BLOB_ROOT_DEVELOPMENT,
-        isolation: "preview_and_production_paths_separated",
-        failClosedOnUnresolvedEnv: true,
+        previewUsesOnlyPreviewBlobPrefix: true,
+        noFallbackToProductionBlobOnPreview: true,
+        collideStoreIdsBlocked: true,
       },
       null,
       2,

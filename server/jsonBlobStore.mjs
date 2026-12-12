@@ -3,7 +3,8 @@
  * - 로컬: data/<name>.json
  * - Vercel Blob(private): 문서 본체 + revision CAS 재시도(인스턴스 간 덮어쓰기 완화)
  * - 주문/후기 항목은 items/{id}.json 개별 기록 후 index 갱신(부분 유실 완충)
- * - Production: dalbit-store/  / Preview: dalbit-preview-store/  (운영 경로 이동·삭제·덮어쓰기 금지)
+ * - Production: BLOB_* + dalbit-store/  / Preview: PREVIEW_BLOB_* + dalbit-preview-store/
+ * - Preview는 운영 BLOB_* 로 대체·폴백하지 않음
  * 프로세스 메모리 락만으로 안전하다고 보지 않음 — Blob 재조회·revision 검증 필수.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -22,8 +23,12 @@ export const BLOB_ROOT_DEVELOPMENT = "dalbit-dev-store";
 /** @type {Map<string, Promise<unknown>>} */
 const locks = new Map();
 
-export function blobEnabled() {
-  return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || "").trim());
+function envTrim(key) {
+  return String(process.env[key] || "").trim();
+}
+
+function currentVercelEnv() {
+  return envTrim("VERCEL_ENV").toLowerCase();
 }
 
 /**
@@ -31,13 +36,13 @@ export function blobEnabled() {
  * - production → dalbit-store (기존 운영 경로 유지)
  * - preview → dalbit-preview-store
  * - development → dalbit-dev-store
- * - 로컬(비 Vercel): 루트 null → 로컬 파일. Blob을 쓰려면 DALBIT_BLOB_ROOT(운영 루트 제외) 또는 VERCEL_ENV 명시
+ * - 로컬(비 Vercel): 루트 null → 로컬 파일. Blob을 쓰려면 DALBIT_BLOB_ROOT(운영 루트 제외)
  * - Vercel인데 환경 판별 실패 → ok:false (저장 차단)
  *
  * @returns {{ ok: boolean, env: string, root: string | null, reason?: string }}
  */
 export function resolveBlobStoreRoot() {
-  const vercelEnv = String(process.env.VERCEL_ENV || "").trim().toLowerCase();
+  const vercelEnv = currentVercelEnv();
 
   if (vercelEnv === "production") {
     return { ok: true, env: "production", root: BLOB_ROOT_PRODUCTION };
@@ -60,7 +65,7 @@ export function resolveBlobStoreRoot() {
   }
 
   // 로컬: 명시적 격리 루트만 Blob에 허용(운영 dalbit-store 금지)
-  const override = String(process.env.DALBIT_BLOB_ROOT || "").trim().replace(/\/+$/, "");
+  const override = envTrim("DALBIT_BLOB_ROOT").replace(/\/+$/, "");
   if (override) {
     if (override === BLOB_ROOT_PRODUCTION || override.startsWith(`${BLOB_ROOT_PRODUCTION}/`)) {
       return {
@@ -85,44 +90,223 @@ export function resolveBlobStoreRoot() {
   return { ok: true, env: "local", root: null };
 }
 
+/**
+ * 환경별 Blob 자격 증명.
+ * Preview → PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 만 (BLOB_* 폴백 금지)
+ * Production → BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID
+ *
+ * @returns {{
+ *   ok: boolean,
+ *   env: string,
+ *   root: string | null,
+ *   token: string | null,
+ *   storeId: string | null,
+ *   source: string | null,
+ *   reason?: string,
+ * }}
+ */
+export function resolveBlobCredentials() {
+  const rootInfo = resolveBlobStoreRoot();
+  if (!rootInfo.ok) {
+    return {
+      ok: false,
+      env: rootInfo.env,
+      root: null,
+      token: null,
+      storeId: null,
+      source: null,
+      reason: rootInfo.reason || "vercel_env_unresolved",
+    };
+  }
+
+  if (!rootInfo.root) {
+    return {
+      ok: true,
+      env: rootInfo.env,
+      root: null,
+      token: null,
+      storeId: null,
+      source: null,
+    };
+  }
+
+  if (rootInfo.env === "preview") {
+    const token = envTrim("PREVIEW_BLOB_READ_WRITE_TOKEN");
+    const storeId = envTrim("PREVIEW_BLOB_STORE_ID");
+    const productionStoreId = envTrim("BLOB_STORE_ID");
+    if (!token || !storeId) {
+      return {
+        ok: false,
+        env: "preview",
+        root: rootInfo.root,
+        token: null,
+        storeId: null,
+        source: null,
+        reason: "preview_blob_creds_missing",
+      };
+    }
+    if (productionStoreId && storeId === productionStoreId) {
+      return {
+        ok: false,
+        env: "preview",
+        root: rootInfo.root,
+        token: null,
+        storeId: null,
+        source: null,
+        reason: "preview_store_id_collides_with_production",
+      };
+    }
+    return {
+      ok: true,
+      env: "preview",
+      root: rootInfo.root,
+      token,
+      storeId,
+      source: "PREVIEW_BLOB",
+    };
+  }
+
+  if (rootInfo.env === "production" || rootInfo.env === "development") {
+    const token = envTrim("BLOB_READ_WRITE_TOKEN");
+    const storeId = envTrim("BLOB_STORE_ID");
+    if (!token || !storeId) {
+      return {
+        ok: false,
+        env: rootInfo.env,
+        root: rootInfo.root,
+        token: null,
+        storeId: null,
+        source: null,
+        reason: "production_blob_creds_missing",
+      };
+    }
+    return {
+      ok: true,
+      env: rootInfo.env,
+      root: rootInfo.root,
+      token,
+      storeId,
+      source: "BLOB",
+    };
+  }
+
+  // 로컬 격리 루트: Preview 전용 토큰만 허용(운영 BLOB_* 폴백 금지)
+  if (rootInfo.env === "local-override") {
+    const token = envTrim("PREVIEW_BLOB_READ_WRITE_TOKEN");
+    const storeId = envTrim("PREVIEW_BLOB_STORE_ID");
+    if (!token || !storeId) {
+      return {
+        ok: false,
+        env: rootInfo.env,
+        root: rootInfo.root,
+        token: null,
+        storeId: null,
+        source: null,
+        reason: "local_preview_blob_creds_missing",
+      };
+    }
+    const productionStoreId = envTrim("BLOB_STORE_ID");
+    if (productionStoreId && storeId === productionStoreId) {
+      return {
+        ok: false,
+        env: rootInfo.env,
+        root: rootInfo.root,
+        token: null,
+        storeId: null,
+        source: null,
+        reason: "preview_store_id_collides_with_production",
+      };
+    }
+    return {
+      ok: true,
+      env: rootInfo.env,
+      root: rootInfo.root,
+      token,
+      storeId,
+      source: "PREVIEW_BLOB",
+    };
+  }
+
+  return {
+    ok: false,
+    env: rootInfo.env,
+    root: rootInfo.root,
+    token: null,
+    storeId: null,
+    source: null,
+    reason: "blob_creds_unresolved",
+  };
+}
+
 function storageEnvError(resolved) {
+  const reason = resolved?.reason || "unresolved";
+  const messages = {
+    preview_blob_creds_missing:
+      "Preview 전용 PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 가 없어 주문·후기를 저장·조회하지 않습니다. 운영 BLOB_* 로 대체하지 않습니다.",
+    preview_store_id_collides_with_production:
+      "Preview Store ID가 운영 Store ID와 같아 저장·조회를 차단했습니다. Preview 전용 스토어를 연결해 주세요.",
+    production_blob_creds_missing:
+      "Production Blob(BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID)가 없어 주문·후기를 저장·조회하지 않습니다.",
+    local_preview_blob_creds_missing:
+      "로컬 Blob 격리 테스트에는 PREVIEW_BLOB_* 가 필요합니다. 운영 BLOB_* 로 대체하지 않습니다.",
+  };
   const err = new Error(
-    "저장 환경을 판별하지 못해 주문·후기를 저장하지 않습니다. Preview는 dalbit-preview-store, Production은 dalbit-store만 사용합니다.",
+    messages[reason] ||
+      "저장 환경을 판별하지 못해 주문·후기를 저장하지 않습니다. Preview는 PREVIEW_BLOB_* + dalbit-preview-store, Production은 BLOB_* + dalbit-store만 사용합니다.",
   );
   err.status = 503;
-  err.code = "STORAGE_ENV_UNRESOLVED";
-  err.details = { env: resolved?.env, reason: resolved?.reason || "unresolved" };
+  err.code = reason.startsWith("preview_") || reason.startsWith("local_preview_") || reason === "production_blob_creds_missing"
+    ? "STORAGE_BLOB_CREDS_INVALID"
+    : "STORAGE_ENV_UNRESOLVED";
+  err.details = { env: resolved?.env, reason };
   return err;
 }
 
-/** Blob private 경로를 실제로 사용할지 (토큰 + 판별된 비-null 루트) */
+/** @deprecated 자격 증명 판별은 resolveBlobCredentials / blobPersistenceActive 사용 */
+export function blobEnabled() {
+  const creds = resolveBlobCredentials();
+  return Boolean(creds.ok && creds.token && creds.storeId);
+}
+
+/** Blob private 경로를 실제로 사용할지 */
 export function blobPersistenceActive() {
-  if (!blobEnabled()) return false;
-  const resolved = resolveBlobStoreRoot();
-  return Boolean(resolved.ok && resolved.root);
+  const creds = resolveBlobCredentials();
+  return Boolean(creds.ok && creds.root && creds.token && creds.storeId);
 }
 
 export function assertDurableWritesAllowed() {
-  if (process.env.VERCEL && !blobEnabled()) {
-    const err = new Error(
-      "영구 저장소(Vercel Blob)가 연결되지 않아 주문·후기를 접수·저장할 수 없습니다. 상업 운영 시 Pro 등 허용 플랜에서 Blob을 연결해 주세요.",
-    );
-    err.status = 503;
-    err.code = "STORAGE_NOT_DURABLE";
-    throw err;
+  if (process.env.VERCEL) {
+    const creds = resolveBlobCredentials();
+    if (!creds.ok || !creds.root || !creds.token || !creds.storeId) {
+      throw storageEnvError(creds);
+    }
+    return;
   }
 
-  if (process.env.VERCEL || blobEnabled()) {
-    const resolved = resolveBlobStoreRoot();
-    if (!resolved.ok) throw storageEnvError(resolved);
-    if (process.env.VERCEL && !resolved.root) throw storageEnvError(resolved);
+  const rootInfo = resolveBlobStoreRoot();
+  if (!rootInfo.ok) throw storageEnvError(rootInfo);
+  if (rootInfo.root) {
+    const creds = resolveBlobCredentials();
+    if (!creds.ok || !creds.token || !creds.storeId) throw storageEnvError(creds);
   }
 }
 
+function requireBlobCredentials() {
+  const creds = resolveBlobCredentials();
+  if (!creds.ok || !creds.root || !creds.token || !creds.storeId) throw storageEnvError(creds);
+  return creds;
+}
+
 function requireBlobRoot() {
-  const resolved = resolveBlobStoreRoot();
-  if (!resolved.ok || !resolved.root) throw storageEnvError(resolved);
-  return resolved.root;
+  return requireBlobCredentials().root;
+}
+
+/** SDK가 운영 BLOB_STORE_ID/OIDC로 새지 않도록 token·storeId를 매 호출에 명시 */
+function blobAuthOptions(creds = requireBlobCredentials()) {
+  return {
+    token: creds.token,
+    storeId: creds.storeId,
+  };
 }
 
 function localPath(name) {
@@ -156,10 +340,14 @@ async function streamToText(stream) {
 }
 
 async function blobGetJson(pathname) {
-  if (!blobEnabled()) return null;
+  const creds = resolveBlobCredentials();
+  if (!creds.ok || !creds.token || !creds.storeId) return null;
   try {
     const { get } = await import("@vercel/blob");
-    const result = await get(pathname, { access: "private" });
+    const result = await get(pathname, {
+      access: "private",
+      ...blobAuthOptions(creds),
+    });
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const text = await streamToText(result.stream);
     if (!text.trim()) return null;
@@ -170,6 +358,7 @@ async function blobGetJson(pathname) {
 }
 
 async function blobPutJson(pathname, data) {
+  const creds = requireBlobCredentials();
   const { put } = await import("@vercel/blob");
   const payload = `${JSON.stringify(data, null, 2)}\n`;
   await put(pathname, payload, {
@@ -178,6 +367,7 @@ async function blobPutJson(pathname, data) {
     addRandomSuffix: false,
     allowOverwrite: true,
     cacheControlMaxAge: 0,
+    ...blobAuthOptions(creds),
   });
 }
 
@@ -198,6 +388,15 @@ async function readBlobDocument(name) {
  * @param {(raw: unknown) => object | null} [normalize]
  */
 export async function loadJsonDocument(name, emptyFactory, normalize) {
+  const rootInfo = resolveBlobStoreRoot();
+  // Preview/Production(또는 로컬 Blob 격리)에서는 자격 증명 실패 시 조회도 차단 — 운영 BLOB_* 폴백 금지
+  if (process.env.VERCEL || rootInfo.root) {
+    const creds = resolveBlobCredentials();
+    if (!creds.ok || !creds.token || !creds.storeId) {
+      throw storageEnvError(creds);
+    }
+  }
+
   const candidates = [];
   const fromBlob = await readBlobDocument(name);
   if (fromBlob) candidates.push({ raw: fromBlob, source: "blob" });
@@ -287,14 +486,15 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey) {
 }
 
 export async function saveJsonDocument(name, data) {
-  if (blobEnabled() || process.env.VERCEL) {
-    const resolved = resolveBlobStoreRoot();
-    if (!resolved.ok || (process.env.VERCEL && !resolved.root)) {
+  if (process.env.VERCEL || resolveBlobStoreRoot().root) {
+    const creds = resolveBlobCredentials();
+    if (!creds.ok || (process.env.VERCEL && (!creds.root || !creds.token || !creds.storeId))) {
+      const err = storageEnvError(creds);
       return {
         ok: false,
         durable: false,
-        error: storageEnvError(resolved).message,
-        code: "STORAGE_ENV_UNRESOLVED",
+        error: err.message,
+        code: err.code,
       };
     }
   }
@@ -312,7 +512,8 @@ export async function saveJsonDocument(name, data) {
     return {
       ok: false,
       durable: false,
-      error: "BLOB_READ_WRITE_TOKEN 미설정: 서버리스에서는 영구 저장 없이 주문·후기를 저장하지 않습니다.",
+      error: "Blob 자격 증명이 없어 서버리스에서는 주문·후기를 저장하지 않습니다.",
+      code: "STORAGE_BLOB_CREDS_INVALID",
     };
   }
 
@@ -382,41 +583,44 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
 }
 
 export function persistenceHint() {
-  const resolved = resolveBlobStoreRoot();
-  if (!resolved.ok) {
+  const creds = resolveBlobCredentials();
+  if (!creds.ok) {
     return {
       mode: "blocked",
       durable: false,
-      env: resolved.env,
-      root: null,
-      message:
-        "저장 환경(VERCEL_ENV)을 판별하지 못해 주문·후기 저장을 차단합니다. Preview는 dalbit-preview-store, Production은 dalbit-store만 사용합니다.",
+      env: creds.env,
+      root: creds.root,
+      source: null,
+      reason: creds.reason,
+      message: storageEnvError(creds).message,
     };
   }
   if (blobPersistenceActive()) {
     return {
       mode: "blob-cas",
       durable: true,
-      env: resolved.env,
-      root: resolved.root,
-      message: `Vercel Blob(private) + revision CAS · 루트 ${resolved.root}/. 항목별 items/{id} 백업과 재조회 검증을 사용합니다.`,
+      env: creds.env,
+      root: creds.root,
+      source: creds.source,
+      message: `Vercel Blob(private) + revision CAS · ${creds.source} · 루트 ${creds.root}/. Preview는 PREVIEW_BLOB_*, Production은 BLOB_* 만 사용합니다.`,
     };
   }
   if (process.env.VERCEL) {
     return {
       mode: "ephemeral",
       durable: false,
-      env: resolved.env,
-      root: resolved.root,
-      message:
-        "BLOB_READ_WRITE_TOKEN이 없습니다. 이 상태에서는 주문·후기 접수를 받지 않습니다. 상업 운영은 Hobby가 아닌 Pro 등에서 Blob을 연결하세요.",
+      env: creds.env,
+      root: creds.root,
+      source: null,
+      message: "Blob 자격 증명이 없어 주문·후기 접수를 받지 않습니다.",
     };
   }
   return {
     mode: "local-file",
     durable: true,
-    env: resolved.env,
+    env: creds.env,
     root: null,
+    source: null,
     message: "로컬 data/*.json 에 저장합니다.",
   };
 }

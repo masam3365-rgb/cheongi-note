@@ -21,9 +21,17 @@ function loadEnvFile(path) {
 loadEnvFile(".env");
 loadEnvFile(".env.local");
 
-const token = String(process.env.BLOB_READ_WRITE_TOKEN || "").trim();
-if (!token || /SENSITIVE/i.test(token) || token.length < 20) {
-  console.log(JSON.stringify({ ok: false, reason: "no_local_blob_token", hint: "로컬 .env 에 BLOB_READ_WRITE_TOKEN 을 넣거나 Preview 배포 후 원격 검증이 필요합니다." }));
+// Preview 전용 토큰만 — 운영 BLOB_READ_WRITE_TOKEN 폴백 금지
+const token = String(process.env.PREVIEW_BLOB_READ_WRITE_TOKEN || "").trim();
+const storeId = String(process.env.PREVIEW_BLOB_STORE_ID || "").trim();
+if (!token || !storeId || /SENSITIVE/i.test(token) || token.length < 20) {
+  console.log(
+    JSON.stringify({
+      ok: false,
+      reason: "no_local_preview_blob_token",
+      hint: "로컬 .env 에 PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 만 넣으세요. 운영 BLOB_* 는 사용하지 않습니다.",
+    }),
+  );
   process.exit(2);
 }
 
@@ -35,9 +43,10 @@ delete process.env.DALBIT_BLOB_ROOT;
 const { put, get, list, del } = await import("@vercel/blob");
 const prefix = `dalbit-verify/${Date.now()}`;
 const docPath = `${prefix}/orders.json`;
+const auth = { token, storeId };
 
 async function readDoc() {
-  const result = await get(docPath, { access: "private" });
+  const result = await get(docPath, { access: "private", ...auth });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
   const text = await new Response(result.stream).text();
   return JSON.parse(text);
@@ -49,6 +58,7 @@ await put(docPath, `${JSON.stringify(seed, null, 2)}\n`, {
   addRandomSuffix: false,
   allowOverwrite: true,
   contentType: "application/json; charset=utf-8",
+  ...auth,
 });
 
 const roundtrip = await readDoc();
@@ -61,14 +71,14 @@ const { createCustomerApplication, lookupOrder, listOrdersAdmin, resetOrdersMemo
 // 운영 데이터 오염 방지를 위해 전용 경로만 검증하고 주문 store는 로컬 파일로 폴백 테스트는 별도.
 resetOrdersMemoryCache();
 
-const listed = await list({ prefix, limit: 20 });
+const listed = await list({ prefix, limit: 20, ...auth });
 const found = (listed.blobs || []).some((b) => b.pathname === docPath || b.pathname?.includes(prefix));
 
 // cleanup
 try {
-  const again = await list({ prefix, limit: 50 });
+  const again = await list({ prefix, limit: 50, ...auth });
   const urls = (again.blobs || []).map((b) => b.url).filter(Boolean);
-  if (urls.length) await del(urls);
+  if (urls.length) await del(urls, auth);
 } catch {
   /* ignore */
 }
@@ -79,7 +89,8 @@ console.log(
       ok: true,
       privateWriteRead: true,
       listSawPrefix: found,
-      storeIdSet: Boolean(process.env.BLOB_STORE_ID),
+      previewStoreIdSet: Boolean(storeId),
+      usedProductionBlobFallback: false,
       tokenFingerprint: createHash("sha256").update(token).digest("hex").slice(0, 12),
     },
     null,

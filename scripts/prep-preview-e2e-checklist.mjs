@@ -37,9 +37,10 @@ console.log(
         "Vercel → Project → Settings → Environment Variables",
         "Preview 전용 ADMIN_PASSWORD 추가 (Production 값 변경 금지, Preview만 새 값)",
         "Preview 전용 ADMIN_SESSION_SECRET 추가 (Production과 다른 긴 난수)",
-        "BLOB_* 는 Preview/Production 모두 유지하되, 코드가 경로를 분리함",
-        "Vercel Deployment Protection: Preview Password Protection 권장 (Pro)",
-        "Production Deployment Protection/ADMIN 값은 건드리지 않음",
+        "Preview: PREVIEW_BLOB_* 만 사용 (운영 BLOB_* 폴백 금지)",
+        "Preview에 남은 운영 BLOB_* 는 Production만 남기고 Preview 범위 제거",
+        "Vercel Deployment Protection: Preview Standard Protection 유지",
+        "Production Deployment Protection/ADMIN/BLOB 값은 건드리지 않음",
       ],
       afterPreviewDeployTests: [
         "푸터 #business 에 사업자 5항목 표시 확인",
