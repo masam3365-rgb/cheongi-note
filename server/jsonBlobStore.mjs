@@ -3,7 +3,8 @@
  * - 로컬: data/<name>.json
  * - Vercel Blob(private): 문서 본체 + revision/casCommit CAS + ifMatch 조건부 put + useCache:false get
  * - index(doc)를 ifMatch CAS로 먼저 커밋·검증한 뒤, 변경분 items/{id}.json 기록(실패 시 pending 재동기화)
- * - Production: BLOB_* + dalbit-store/  / Preview: PREVIEW_BLOB_* + dalbit-preview-store/
+ * - Production: BLOB_* (RW token) + dalbit-store/
+ * - Preview: PREVIEW_BLOB_STORE_ID + Vercel OIDC + dalbit-preview-store/ (RW 토큰 불필요)
  * - Preview는 운영 BLOB_* 로 대체·폴백하지 않음
  * - 인스턴스 메모리 락만으로 안전하다고 보지 않음 — ifMatch + consistent read + commitToken 검증 필수
  *
@@ -110,7 +111,7 @@ export function resolveBlobStoreRoot() {
 
 /**
  * 환경별 Blob 자격 증명.
- * Preview → PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 만 (BLOB_* 폴백 금지)
+ * Preview → PREVIEW_BLOB_STORE_ID + OIDC (RW 토큰 선택). BLOB_* 폴백 금지.
  * Production → BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID
  *
  * @returns {{
@@ -120,6 +121,7 @@ export function resolveBlobStoreRoot() {
  *   token: string | null,
  *   storeId: string | null,
  *   source: string | null,
+ *   authMode?: "oidc" | "rw_token" | null,
  *   reason?: string,
  * }}
  */
@@ -133,6 +135,7 @@ export function resolveBlobCredentials() {
       token: null,
       storeId: null,
       source: null,
+      authMode: null,
       reason: rootInfo.reason || "vercel_env_unresolved",
     };
   }
@@ -145,6 +148,7 @@ export function resolveBlobCredentials() {
       token: null,
       storeId: null,
       source: null,
+      authMode: null,
     };
   }
 
@@ -152,7 +156,7 @@ export function resolveBlobCredentials() {
     const token = envTrim("PREVIEW_BLOB_READ_WRITE_TOKEN");
     const storeId = envTrim("PREVIEW_BLOB_STORE_ID");
     const productionStoreId = envTrim("BLOB_STORE_ID");
-    if (!token || !storeId) {
+    if (!storeId) {
       return {
         ok: false,
         env: "preview",
@@ -160,6 +164,7 @@ export function resolveBlobCredentials() {
         token: null,
         storeId: null,
         source: null,
+        authMode: null,
         reason: "preview_blob_creds_missing",
       };
     }
@@ -171,16 +176,19 @@ export function resolveBlobCredentials() {
         token: null,
         storeId: null,
         source: null,
+        authMode: null,
         reason: "preview_store_id_collides_with_production",
       };
     }
+    // Preview: RW 토큰이 있으면 사용 가능하나, 없어도 OIDC(storeId)로 충분
     return {
       ok: true,
       env: "preview",
       root: rootInfo.root,
-      token,
+      token: token || null,
       storeId,
       source: "PREVIEW_BLOB",
+      authMode: token ? "rw_token" : "oidc",
     };
   }
 
@@ -195,6 +203,7 @@ export function resolveBlobCredentials() {
         token: null,
         storeId: null,
         source: null,
+        authMode: null,
         reason: "production_blob_creds_missing",
       };
     }
@@ -205,10 +214,11 @@ export function resolveBlobCredentials() {
       token,
       storeId,
       source: "BLOB",
+      authMode: "rw_token",
     };
   }
 
-  // 로컬 격리 루트: Preview 전용 토큰만 허용(운영 BLOB_* 폴백 금지)
+  // 로컬 격리 루트: Preview 전용 토큰만 허용(운영 BLOB_* 폴백 금지). OIDC는 Vercel 런타임 전용.
   if (rootInfo.env === "local-override") {
     const token = envTrim("PREVIEW_BLOB_READ_WRITE_TOKEN");
     const storeId = envTrim("PREVIEW_BLOB_STORE_ID");
@@ -220,6 +230,7 @@ export function resolveBlobCredentials() {
         token: null,
         storeId: null,
         source: null,
+        authMode: null,
         reason: "local_preview_blob_creds_missing",
       };
     }
@@ -232,6 +243,7 @@ export function resolveBlobCredentials() {
         token: null,
         storeId: null,
         source: null,
+        authMode: null,
         reason: "preview_store_id_collides_with_production",
       };
     }
@@ -242,6 +254,7 @@ export function resolveBlobCredentials() {
       token,
       storeId,
       source: "PREVIEW_BLOB",
+      authMode: "rw_token",
     };
   }
 
@@ -252,25 +265,33 @@ export function resolveBlobCredentials() {
     token: null,
     storeId: null,
     source: null,
+    authMode: null,
     reason: "blob_creds_unresolved",
   };
+}
+
+/** Preview OIDC는 token 없이 storeId만으로 사용 가능. Production은 token 필수. */
+export function hasUsableBlobCredentials(creds) {
+  if (!creds?.ok || !creds.storeId) return false;
+  if (creds.env === "preview") return true;
+  return Boolean(creds.token);
 }
 
 function storageEnvError(resolved) {
   const reason = resolved?.reason || "unresolved";
   const messages = {
     preview_blob_creds_missing:
-      "Preview 전용 PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 가 없어 주문·후기를 저장·조회하지 않습니다. 운영 BLOB_* 로 대체하지 않습니다.",
+      "Preview 전용 PREVIEW_BLOB_STORE_ID 가 없어 주문·후기를 저장·조회하지 않습니다. 운영 BLOB_* 로 대체하지 않습니다.",
     preview_store_id_collides_with_production:
       "Preview Store ID가 운영 Store ID와 같아 저장·조회를 차단했습니다. Preview 전용 스토어를 연결해 주세요.",
     production_blob_creds_missing:
       "Production Blob(BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID)가 없어 주문·후기를 저장·조회하지 않습니다.",
     local_preview_blob_creds_missing:
-      "로컬 Blob 격리 테스트에는 PREVIEW_BLOB_* 가 필요합니다. 운영 BLOB_* 로 대체하지 않습니다.",
+      "로컬 Blob 격리 테스트에는 PREVIEW_BLOB_READ_WRITE_TOKEN / PREVIEW_BLOB_STORE_ID 가 필요합니다. 운영 BLOB_* 로 대체하지 않습니다.",
   };
   const err = new Error(
     messages[reason] ||
-      "저장 환경을 판별하지 못해 주문·후기를 저장하지 않습니다. Preview는 PREVIEW_BLOB_* + dalbit-preview-store, Production은 BLOB_* + dalbit-store만 사용합니다.",
+      "저장 환경을 판별하지 못해 주문·후기를 저장하지 않습니다. Preview는 PREVIEW_BLOB_STORE_ID(+OIDC) + dalbit-preview-store, Production은 BLOB_* + dalbit-store만 사용합니다.",
   );
   err.status = 503;
   err.code = reason.startsWith("preview_") || reason.startsWith("local_preview_") || reason === "production_blob_creds_missing"
@@ -283,13 +304,13 @@ function storageEnvError(resolved) {
 /** @deprecated 자격 증명 판별은 resolveBlobCredentials / blobPersistenceActive 사용 */
 export function blobEnabled() {
   const creds = resolveBlobCredentials();
-  return Boolean(creds.ok && creds.token && creds.storeId);
+  return hasUsableBlobCredentials(creds);
 }
 
 /** Blob private 경로를 실제로 사용할지 */
 export function blobPersistenceActive() {
   const creds = resolveBlobCredentials();
-  return Boolean(creds.ok && creds.root && creds.token && creds.storeId);
+  return Boolean(creds.ok && creds.root && hasUsableBlobCredentials(creds));
 }
 
 export function assertDurableWritesAllowed() {
@@ -303,7 +324,7 @@ export function assertDurableWritesAllowed() {
 
   if (process.env.VERCEL) {
     const creds = resolveBlobCredentials();
-    if (!creds.ok || !creds.root || !creds.token || !creds.storeId) {
+    if (!creds.ok || !creds.root || !hasUsableBlobCredentials(creds)) {
       throw storageEnvError(creds);
     }
     return;
@@ -313,13 +334,13 @@ export function assertDurableWritesAllowed() {
   if (!rootInfo.ok) throw storageEnvError(rootInfo);
   if (rootInfo.root) {
     const creds = resolveBlobCredentials();
-    if (!creds.ok || !creds.token || !creds.storeId) throw storageEnvError(creds);
+    if (!hasUsableBlobCredentials(creds)) throw storageEnvError(creds);
   }
 }
 
 function requireBlobCredentials() {
   const creds = resolveBlobCredentials();
-  if (!creds.ok || !creds.root || !creds.token || !creds.storeId) throw storageEnvError(creds);
+  if (!creds.ok || !creds.root || !hasUsableBlobCredentials(creds)) throw storageEnvError(creds);
   return creds;
 }
 
@@ -327,12 +348,27 @@ function requireBlobRoot() {
   return requireBlobCredentials().root;
 }
 
-/** SDK가 운영 BLOB_STORE_ID/OIDC로 새지 않도록 token·storeId를 매 호출에 명시 */
-function blobAuthOptions(creds = requireBlobCredentials()) {
+/**
+ * SDK 인증 옵션.
+ * Preview OIDC: storeId만 전달 (token 생략 → VERCEL_OIDC_TOKEN).
+ * Production: token+storeId 명시 (기존 유지).
+ * 운영 BLOB_STORE_ID 로 폴백하지 않음.
+ */
+export function resolveBlobSdkAuth(creds = requireBlobCredentials()) {
+  if (!hasUsableBlobCredentials(creds)) {
+    throw storageEnvError(creds);
+  }
+  if (creds.env === "preview" && !creds.token) {
+    return { storeId: creds.storeId };
+  }
   return {
     token: creds.token,
     storeId: creds.storeId,
   };
+}
+
+function blobAuthOptions(creds = requireBlobCredentials()) {
+  return resolveBlobSdkAuth(creds);
 }
 
 function localPath(name) {
@@ -438,7 +474,7 @@ async function blobGetJson(pathname, options = {}) {
   const consistent = options.consistent !== false;
   const requireHeadPair = options.requireHeadPair !== false;
   const creds = resolveBlobCredentials();
-  if (!creds.ok || !creds.token || !creds.storeId) return null;
+  if (!hasUsableBlobCredentials(creds)) return null;
   try {
     const { get, head } = await import("@vercel/blob");
     const auth = blobAuthOptions(creds);
@@ -1042,7 +1078,7 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
   // Preview/Production(또는 로컬 Blob 격리)에서는 자격 증명 실패 시 조회도 차단 — 운영 BLOB_* 폴백 금지
   if (process.env.VERCEL || rootInfo.root) {
     const creds = resolveBlobCredentials();
-    if (!creds.ok || !creds.token || !creds.storeId) {
+    if (!hasUsableBlobCredentials(creds)) {
       throw storageEnvError(creds);
     }
   }
@@ -1400,7 +1436,7 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
 export async function saveJsonDocument(name, data) {
   if (process.env.VERCEL || resolveBlobStoreRoot().root) {
     const creds = resolveBlobCredentials();
-    if (!creds.ok || (process.env.VERCEL && (!creds.root || !creds.token || !creds.storeId))) {
+    if (!creds.ok || (process.env.VERCEL && (!creds.root || !hasUsableBlobCredentials(creds)))) {
       const err = storageEnvError(creds);
       return {
         ok: false,

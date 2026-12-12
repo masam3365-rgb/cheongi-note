@@ -28,6 +28,7 @@ try {
   const {
     resolveBlobStoreRoot,
     resolveBlobCredentials,
+    resolveBlobSdkAuth,
     blobPersistenceActive,
     assertDurableWritesAllowed,
     BLOB_ROOT_PRODUCTION,
@@ -52,20 +53,33 @@ try {
   assert.equal(c.token, "prod-token-not-real");
   assert.equal(blobPersistenceActive(), true);
 
-  // Preview: PREVIEW_BLOB_* 만 (운영 BLOB_* 있어도 폴백 안 함)
+  // Preview OIDC: STORE_ID만으로 허용 (RW 토큰 불필요). 운영 BLOB_* 폴백 금지
   process.env.VERCEL_ENV = "preview";
-  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
+  delete process.env.PREVIEW_BLOB_READ_WRITE_TOKEN;
   process.env.PREVIEW_BLOB_STORE_ID = "store_preview_test";
   r = resolveBlobStoreRoot();
   assert.equal(r.root, BLOB_ROOT_PREVIEW);
   c = resolveBlobCredentials();
   assert.equal(c.ok, true);
   assert.equal(c.source, "PREVIEW_BLOB");
+  assert.equal(c.authMode, "oidc");
   assert.equal(c.storeId, "store_preview_test");
+  assert.equal(c.token, null);
+  assert.equal(blobPersistenceActive(), true);
+  const previewAuth = resolveBlobSdkAuth(c);
+  assert.equal(previewAuth.storeId, "store_preview_test");
+  assert.equal(Object.prototype.hasOwnProperty.call(previewAuth, "token"), false);
+
+  // Preview: 레거시 RW 토큰이 있으면 rw_token 모드 (명시 token)
+  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
+  c = resolveBlobCredentials();
+  assert.equal(c.authMode, "rw_token");
   assert.equal(c.token, "preview-token-not-real");
   assert.notEqual(c.token, process.env.BLOB_READ_WRITE_TOKEN);
+  const previewRwAuth = resolveBlobSdkAuth(c);
+  assert.equal(previewRwAuth.token, "preview-token-not-real");
 
-  // Preview: PREVIEW_* 없으면 차단 — BLOB_* 로 대체 금지
+  // Preview: STORE_ID 없으면 차단 — BLOB_* 로 대체 금지
   delete process.env.PREVIEW_BLOB_READ_WRITE_TOKEN;
   delete process.env.PREVIEW_BLOB_STORE_ID;
   c = resolveBlobCredentials();
@@ -81,7 +95,6 @@ try {
   assert.equal(blocked, true, "Preview는 운영 BLOB_* 폴백 없이 차단");
 
   // Preview: Store ID가 운영과 동일하면 차단
-  process.env.PREVIEW_BLOB_READ_WRITE_TOKEN = "preview-token-not-real";
   process.env.PREVIEW_BLOB_STORE_ID = "store_prod_test"; // same as BLOB_STORE_ID
   c = resolveBlobCredentials();
   assert.equal(c.ok, false);
@@ -138,6 +151,7 @@ try {
         previewRoot: BLOB_ROOT_PREVIEW,
         developmentRoot: BLOB_ROOT_DEVELOPMENT,
         previewUsesOnlyPreviewBlobPrefix: true,
+        previewOidcWithoutRwToken: true,
         noFallbackToProductionBlobOnPreview: true,
         collideStoreIdsBlocked: true,
       },
