@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-Write-Host "Target Preview: https://dalbit-sajugwan-9dionud3s-masam3365-3236.vercel.app"
+Write-Host "Target Preview: https://dalbit-sajugwan-ma6us3ns2-masam3365-3236.vercel.app"
 Write-Host "Enter Preview ADMIN password (input hidden). Production ADMIN_PASSWORD is NOT used."
 $secure = Read-Host -AsSecureString "PREVIEW_ADMIN_PASSWORD"
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)

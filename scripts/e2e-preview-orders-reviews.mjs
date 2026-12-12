@@ -15,9 +15,9 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 
-const EXPECTED_DEPLOY = "https://dalbit-sajugwan-9dionud3s-masam3365-3236.vercel.app";
+const EXPECTED_DEPLOY = "https://dalbit-sajugwan-ma6us3ns2-masam3365-3236.vercel.app";
 const DEPLOY = EXPECTED_DEPLOY;
-const EXPECTED_HOST = "dalbit-sajugwan-9dionud3s-masam3365-3236.vercel.app";
+const EXPECTED_HOST = "dalbit-sajugwan-ma6us3ns2-masam3365-3236.vercel.app";
 const BLOCKED_HOSTS = new Set([
   "dalbit-sajugwan.vercel.app",
   "www.dalbit-sajugwan.vercel.app",
@@ -322,7 +322,7 @@ function assertNoProductionRedirect(out, label) {
   for (const line of String(out || "").split(/\r?\n/)) {
     if (!/^location:/i.test(line)) continue;
     const loc = line.replace(/^location:\s*/i, "").trim().toLowerCase();
-    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("9dionud3s")) {
+    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("ma6us3ns2")) {
       throw Object.assign(new Error("redirect_to_production_blocked"), { code: "ABORT", label });
     }
     if (loc.includes("249ki3w52")) {
