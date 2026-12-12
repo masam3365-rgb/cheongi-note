@@ -1,12 +1,13 @@
 /**
  * JSON 문서 영속 저장.
  * - 로컬: data/<name>.json
- * - Vercel Blob(private): 문서 본체 + revision CAS 재시도(인스턴스 간 덮어쓰기 완화)
+ * - Vercel Blob(private): 문서 본체 + revision/commitToken CAS + ifMatch 조건부 put + useCache:false 재조회
  * - 주문/후기 항목은 변경분(또는 previous 없을 때 전체)만 items/{id}.json 기록 후 index 갱신(부분 유실 완충)
  * - Production: BLOB_* + dalbit-store/  / Preview: PREVIEW_BLOB_* + dalbit-preview-store/
  * - Preview는 운영 BLOB_* 로 대체·폴백하지 않음
- * 프로세스 메모리 락만으로 안전하다고 보지 않음 — Blob 재조회·revision 검증 필수.
+ * - 인스턴스 메모리 락만으로 안전하다고 보지 않음 — ifMatch + consistent read + commitToken 검증 필수
  */
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -339,36 +340,151 @@ async function streamToText(stream) {
   return new Response(stream).text();
 }
 
-async function blobGetJson(pathname) {
+/**
+ * @param {string} pathname
+ * @param {{ consistent?: boolean }} [options] consistent=true → useCache:false (SDK 2.6.1+/2.9.0)
+ * @returns {Promise<{ data: object, etag: string | null } | null>}
+ */
+async function blobGetJson(pathname, options = {}) {
+  const consistent = options.consistent !== false;
   const creds = resolveBlobCredentials();
   if (!creds.ok || !creds.token || !creds.storeId) return null;
   try {
     const { get } = await import("@vercel/blob");
     const result = await get(pathname, {
       access: "private",
+      useCache: !consistent,
       ...blobAuthOptions(creds),
     });
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const text = await streamToText(result.stream);
     if (!text.trim()) return null;
-    return JSON.parse(text);
+    return {
+      data: JSON.parse(text),
+      etag: result.blob?.etag ? String(result.blob.etag) : null,
+    };
   } catch {
     return null;
   }
 }
 
-async function blobPutJson(pathname, data) {
+function isBlobWriteConflict(cause) {
+  if (!cause) return false;
+  const name = String(cause.name || "");
+  const msg = String(cause.message || "");
+  return (
+    name === "BlobPreconditionFailedError" ||
+    /precondition failed|ifmatch|if-match|412|already exists|cannot overwrite|overwrite/i.test(msg)
+  );
+}
+
+/**
+ * doc put 모드 — revision/etag는 반드시 동일 load 스냅샷에서만 조합.
+ * - etag 있음: ifMatch 조건부 갱신
+ * - etag 없고 expectedRevision===0: 최초 생성(allowOverwrite:false) — 동시 생성 충돌 감지
+ * - etag 없고 revision>0: 거부(다른 시점 head와 조합 금지) → 재load
+ */
+export function resolveDocPutMode({ etag, expectedRevision }) {
+  if (etag) {
+    return { mode: "if_match", ifMatch: String(etag), createOnly: false, reject: false };
+  }
+  if (Number(expectedRevision) === 0) {
+    return { mode: "create_only", ifMatch: null, createOnly: true, reject: false };
+  }
+  return { mode: "reject_missing_etag", ifMatch: null, createOnly: false, reject: true };
+}
+
+/** load 스냅샷 자기一致性 — revision과 etag가 한 번의 get 결과인지 검증용 */
+export function assertPairedSnapshot({ revision, etag, source }) {
+  const rev = Number(revision || 0);
+  if (source === "blob" && rev > 0 && !etag) {
+    return { ok: false, reason: "blob_revision_without_etag" };
+  }
+  if (source === "empty" && (etag || rev > 0)) {
+    return { ok: false, reason: "empty_source_with_meta" };
+  }
+  return { ok: true, reason: "paired" };
+}
+
+/**
+ * @param {string} pathname
+ * @param {object} data
+ * @param {{ ifMatch?: string | null, createOnly?: boolean }} [options]
+ * @returns {Promise<{ ok: true, etag: string | null } | { ok: false, conflict: true, error: string }>}
+ */
+async function blobPutJson(pathname, data, options = {}) {
   const creds = requireBlobCredentials();
   const { put } = await import("@vercel/blob");
   const payload = `${JSON.stringify(data, null, 2)}\n`;
-  await put(pathname, payload, {
-    access: "private",
-    contentType: "application/json; charset=utf-8",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 0,
-    ...blobAuthOptions(creds),
-  });
+  const ifMatch = options.ifMatch ? String(options.ifMatch) : null;
+  const createOnly = Boolean(options.createOnly);
+  // 최초 생성: allowOverwrite false 로 동시 create 충돌을 원자적으로 감지
+  // ifMatch: SDK가 overwrite를 허용하며 조건부 갱신
+  const allowOverwrite = ifMatch ? true : !createOnly;
+  try {
+    const result = await put(pathname, payload, {
+      access: "private",
+      contentType: "application/json; charset=utf-8",
+      addRandomSuffix: false,
+      allowOverwrite,
+      cacheControlMaxAge: 60,
+      ...(ifMatch ? { ifMatch } : {}),
+      ...blobAuthOptions(creds),
+    });
+    return { ok: true, etag: result?.etag ? String(result.etag) : null };
+  } catch (cause) {
+    if (isBlobWriteConflict(cause)) {
+      return {
+        ok: false,
+        conflict: true,
+        error: createOnly && !ifMatch ? "blob_create_exists" : "blob_precondition_failed",
+      };
+    }
+    throw cause;
+  }
+}
+
+/** PII·본문 없이 CAS 관측 로그만 */
+export function logCasEvent(event) {
+  const safe = {
+    scope: "blob_cas",
+    name: event?.name ? String(event.name).slice(0, 40) : null,
+    stage: event?.stage ? String(event.stage).slice(0, 40) : null,
+    attempt: Number.isFinite(Number(event?.attempt)) ? Number(event.attempt) : null,
+    expectedRevision: Number.isFinite(Number(event?.expectedRevision))
+      ? Number(event.expectedRevision)
+      : null,
+    gotRevision: Number.isFinite(Number(event?.gotRevision)) ? Number(event.gotRevision) : null,
+    reason: event?.reason ? String(event.reason).slice(0, 80) : null,
+    hasIfMatch: Boolean(event?.hasIfMatch),
+  };
+  console.info(JSON.stringify(safe));
+}
+
+/**
+ * put 직후 재조회 검증 — revision + casCommit(고유 커밋 토큰) 모두 일치해야 성공.
+ * revision만 같다고 성공 처리하지 않음(다른 인스턴스가 같은 nextRevision을 쓴 경우 방지).
+ */
+export function evaluateCasVerify({ expectedRevision, expectedCommit, got }) {
+  if (!got || typeof got !== "object") {
+    return { ok: false, reason: "missing_document", gotRevision: null };
+  }
+  const gotRevision = Number(got.revision || 0);
+  const gotCommit = got.casCommit != null ? String(got.casCommit) : "";
+  const expectCommit = expectedCommit != null ? String(expectedCommit) : "";
+  if (!expectCommit) {
+    return { ok: false, reason: "missing_expected_commit", gotRevision };
+  }
+  if (gotRevision > Number(expectedRevision)) {
+    return { ok: false, reason: "newer_revision_won", gotRevision };
+  }
+  if (gotRevision < Number(expectedRevision)) {
+    return { ok: false, reason: "stale_or_incomplete_read", gotRevision };
+  }
+  if (gotCommit !== expectCommit) {
+    return { ok: false, reason: "commit_token_mismatch", gotRevision };
+  }
+  return { ok: true, reason: "revision_and_commit_match", gotRevision };
 }
 
 async function writeLocal(filePath, data) {
@@ -377,15 +493,16 @@ async function writeLocal(filePath, data) {
   await writeFile(filePath, payload, "utf8");
 }
 
-async function readBlobDocument(name) {
+async function readBlobDocument(name, options = {}) {
   if (!blobPersistenceActive()) return null;
-  return blobGetJson(blobDocPath(name));
+  return blobGetJson(blobDocPath(name), { consistent: options.consistent !== false });
 }
 
 /**
  * @param {string} name
  * @param {() => object} emptyFactory
  * @param {(raw: unknown) => object | null} [normalize]
+ * @returns {Promise<{ data: object, source: string, etag: string | null }>}
  */
 export async function loadJsonDocument(name, emptyFactory, normalize) {
   const rootInfo = resolveBlobStoreRoot();
@@ -398,12 +515,26 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
   }
 
   const candidates = [];
-  const fromBlob = await readBlobDocument(name);
-  if (fromBlob) candidates.push({ raw: fromBlob, source: "blob" });
+  // 저장 직전 load: Blob consistent read (useCache:false)
+  const fromBlob = await readBlobDocument(name, { consistent: true });
+  if (fromBlob?.data) {
+    candidates.push({ raw: fromBlob.data, source: "blob", etag: fromBlob.etag || null });
+  }
   const fromData = await readLocal(localPath(name));
-  if (fromData) candidates.push({ raw: fromData, source: "data" });
+  if (fromData) candidates.push({ raw: fromData, source: "data", etag: null });
   const fromTmp = await readLocal(tmpPath(name));
-  if (fromTmp) candidates.push({ raw: fromTmp, source: "tmp" });
+  if (fromTmp) candidates.push({ raw: fromTmp, source: "tmp", etag: null });
+
+  // Blob 모드에서는 로컬/tmp 잔여보다 Blob consistent read를 소스로 우선(허위 고revision·etag 유실 방지)
+  if (blobPersistenceActive()) {
+    const blobCand = candidates.find((c) => c.source === "blob");
+    if (blobCand) {
+      const normalized = normalize ? normalize(blobCand.raw) : blobCand.raw;
+      if (normalized) {
+        return { data: normalized, source: "blob", etag: blobCand.etag || null };
+      }
+    }
+  }
 
   candidates.sort((a, b) => {
     const ra = Number(a.raw?.revision || 0);
@@ -414,9 +545,15 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
 
   for (const item of candidates) {
     const normalized = normalize ? normalize(item.raw) : item.raw;
-    if (normalized) return { data: normalized, source: item.source };
+    if (normalized) {
+      return {
+        data: normalized,
+        source: item.source,
+        etag: item.source === "blob" ? item.etag || null : null,
+      };
+    }
   }
-  return { data: emptyFactory(), source: "empty" };
+  return { data: emptyFactory(), source: "empty", etag: null };
 }
 
 async function saveJsonDocumentLocal(name, data) {
@@ -463,38 +600,121 @@ export function selectChangedItemRows(rows, previousRows) {
 }
 
 /**
- * Blob CAS: expectedRevision과 일치할 때만 커밋으로 간주(재조회로 검증).
- * 항목은 변경분(또는 previous 미제공 시 전체)만 items/{id}에 기록 후 index 문서 갱신.
- * @param {object | null} [previousData] mutate 직전 스냅샷 — 있으면 변경 item만 put
+ * Blob CAS:
+ * 1) items 변경분 put (보조)
+ * 2) doc 전체 스냅샷을 ifMatch(가능 시)로 조건부 put
+ * 3) useCache:false 재조회로 revision + casCommit 검증
+ *
+ * @param {object | null} [previousData]
+ * @param {{ ifMatch?: string | null, attempt?: number }} [casOptions]
  */
-async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, previousData = null) {
+async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, previousData = null, casOptions = {}) {
   const nextRevision = Number(expectedRevision || 0) + 1;
-  const payload = { ...data, revision: nextRevision, updatedAt: new Date().toISOString() };
+  const commitToken = randomUUID();
+  const payload = {
+    ...data,
+    revision: nextRevision,
+    updatedAt: new Date().toISOString(),
+    casCommit: commitToken,
+  };
+  const attempt = Number(casOptions.attempt || 1);
+  const putMode = resolveDocPutMode({
+    etag: casOptions.ifMatch || null,
+    expectedRevision,
+  });
+  if (putMode.reject) {
+    logCasEvent({
+      name,
+      stage: "doc_put_reject",
+      attempt,
+      expectedRevision: nextRevision,
+      reason: "missing_etag_for_existing_revision",
+      hasIfMatch: false,
+    });
+    return {
+      ok: false,
+      conflict: true,
+      error: "missing_etag_snapshot",
+      durable: true,
+    };
+  }
+  const ifMatch = putMode.ifMatch;
+  const createOnly = putMode.createOnly;
 
   if (itemKey && Array.isArray(payload[itemKey])) {
     const previousRows = previousData && Array.isArray(previousData[itemKey]) ? previousData[itemKey] : null;
     const toWrite = selectChangedItemRows(payload[itemKey], previousRows);
     for (const row of toWrite) {
-      await blobPutJson(blobItemPath(name, row.id), {
-        id: row.id,
-        revision: nextRevision,
-        updatedAt: payload.updatedAt,
-        body: row,
-      });
+      // item은 보조 사본 — 신규 item만 create 성격으로 기록(기존 id는 overwrite 허용)
+      const itemPut = await blobPutJson(
+        blobItemPath(name, row.id),
+        {
+          id: row.id,
+          revision: nextRevision,
+          updatedAt: payload.updatedAt,
+          casCommit: commitToken,
+          body: row,
+        },
+        { createOnly: false, ifMatch: null },
+      );
+      if (!itemPut.ok) {
+        logCasEvent({
+          name,
+          stage: "item_put",
+          attempt,
+          expectedRevision: nextRevision,
+          reason: itemPut.error || "item_put_failed",
+          hasIfMatch: false,
+        });
+        return {
+          ok: false,
+          conflict: true,
+          error: itemPut.error || "item_put_conflict",
+          durable: true,
+        };
+      }
     }
   }
 
-  // 소스 오브 트루스: 전체 문서 스냅샷 (기존 주문 포함)
-  await blobPutJson(blobDocPath(name), payload);
-
-  // 재조회로 커밋 확인(다른 인스턴스가 더 높은 revision을 썼으면 실패 → 재시도)
-  const verify = await readBlobDocument(name);
-  const got = Number(verify?.revision || 0);
-  if (got !== nextRevision) {
+  const docPut = await blobPutJson(blobDocPath(name), payload, { ifMatch, createOnly });
+  if (!docPut.ok) {
+    logCasEvent({
+      name,
+      stage: createOnly ? "doc_put_create_only" : "doc_put_if_match",
+      attempt,
+      expectedRevision: nextRevision,
+      reason: docPut.error || "precondition_failed",
+      hasIfMatch: Boolean(ifMatch),
+    });
     return {
       ok: false,
       conflict: true,
-      error: `동시 저장 충돌(revision expected ${nextRevision}, got ${got})`,
+      error: docPut.error || "blob_precondition_failed",
+      durable: true,
+    };
+  }
+
+  // 저장 직후: consistent read 로 revision + commitToken 확인
+  const verifyRead = await readBlobDocument(name, { consistent: true });
+  const verified = evaluateCasVerify({
+    expectedRevision: nextRevision,
+    expectedCommit: commitToken,
+    got: verifyRead?.data,
+  });
+  if (!verified.ok) {
+    logCasEvent({
+      name,
+      stage: "verify",
+      attempt,
+      expectedRevision: nextRevision,
+      gotRevision: verified.gotRevision,
+      reason: verified.reason,
+      hasIfMatch: Boolean(ifMatch),
+    });
+    return {
+      ok: false,
+      conflict: true,
+      error: `cas_verify_${verified.reason}`,
       durable: true,
     };
   }
@@ -505,7 +725,14 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     /* Blob 성공이면 로컬 실패 무시 */
   }
 
-  return { ok: true, path: "blob", durable: true, revision: nextRevision, store: payload };
+  return {
+    ok: true,
+    path: "blob",
+    durable: true,
+    revision: nextRevision,
+    store: payload,
+    etag: docPut.etag || verifyRead?.etag || null,
+  };
 }
 
 export async function saveJsonDocument(name, data) {
@@ -523,10 +750,13 @@ export async function saveJsonDocument(name, data) {
   }
 
   if (blobPersistenceActive()) {
-    const current = await readBlobDocument(name);
-    const expected = Number(current?.revision || data.revision || 0);
+    const current = await readBlobDocument(name, { consistent: true });
+    const expected = Number(current?.data?.revision || data.revision || 0);
     const itemKey = Array.isArray(data.orders) ? "orders" : Array.isArray(data.reviews) ? "reviews" : null;
-    const cas = await saveJsonDocumentBlobCas(name, data, expected, itemKey);
+    const cas = await saveJsonDocumentBlobCas(name, data, expected, itemKey, current?.data || null, {
+      ifMatch: current?.etag || null,
+      attempt: 1,
+    });
     if (cas.ok) return cas;
     return cas;
   }
@@ -564,8 +794,30 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
     let lastError = null;
 
     for (let attempt = 1; attempt <= CAS_MAX_ATTEMPTS; attempt += 1) {
-      const { data } = await loadJsonDocument(name, emptyFactory, normalize);
+      // 저장 직전: consistent load + etag (ifMatch용)
+      const loaded = await loadJsonDocument(name, emptyFactory, normalize);
+      const data = loaded.data;
       const baseRevision = Number(data.revision || 0);
+      // revision·etag는 동일 get 스냅샷만 사용 — 별도 head와 조합 금지
+      const baseEtag = loaded.etag || null;
+      const pair = assertPairedSnapshot({
+        revision: baseRevision,
+        etag: baseEtag,
+        source: loaded.source,
+      });
+      if (blobPersistenceActive() && !pair.ok) {
+        logCasEvent({
+          name,
+          stage: "load_snapshot",
+          attempt,
+          expectedRevision: baseRevision,
+          reason: pair.reason,
+          hasIfMatch: false,
+        });
+        lastError = pair.reason;
+        await new Promise((r) => setTimeout(r, 40 * attempt + Math.floor(Math.random() * 40)));
+        continue;
+      }
       const previousData = structuredClone(data);
       const store = structuredClone(data);
       let result;
@@ -578,12 +830,22 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
       store.updatedAt = new Date().toISOString();
 
       if (blobPersistenceActive()) {
-        // previousData: 변경되지 않은 기존 주문 item put 생략 (문서 전체 스냅샷은 유지)
-        const cas = await saveJsonDocumentBlobCas(name, store, baseRevision, itemKey, previousData);
+        const cas = await saveJsonDocumentBlobCas(name, store, baseRevision, itemKey, previousData, {
+          ifMatch: baseEtag,
+          attempt,
+        });
         if (cas.ok) {
           return { result, persist: cas, store: cas.store || store };
         }
         lastError = cas.error || "CAS 충돌";
+        logCasEvent({
+          name,
+          stage: "retry",
+          attempt,
+          expectedRevision: baseRevision + 1,
+          reason: cas.error || "conflict",
+          hasIfMatch: Boolean(baseEtag),
+        });
         await new Promise((r) => setTimeout(r, 40 * attempt + Math.floor(Math.random() * 40)));
         continue;
       }

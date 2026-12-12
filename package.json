@@ -32,6 +32,7 @@
     "test:ops": "node scripts/test-ops-finalize.mjs",
     "test:persist-sanitize": "node scripts/test-api-persist-sanitization.mjs",
     "test:blob-cas-delta": "node scripts/test-blob-cas-item-delta.mjs",
+    "test:blob-cas-consistency": "node scripts/test-blob-cas-consistency.mjs",
     "prep:preview": "node scripts/prep-preview-e2e-checklist.mjs"
   },
   "dependencies": {

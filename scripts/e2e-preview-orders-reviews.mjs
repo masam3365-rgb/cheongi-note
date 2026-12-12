@@ -10,14 +10,14 @@
  * 로컬 검증만: node scripts/e2e-preview-orders-reviews.mjs --local-check
  */
 import { writeFileSync, unlinkSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 
-const EXPECTED_DEPLOY = "https://dalbit-sajugwan-ipp3noblb-masam3365-3236.vercel.app";
+const EXPECTED_DEPLOY = "https://dalbit-sajugwan-dx25f7bka-masam3365-3236.vercel.app";
 const DEPLOY = EXPECTED_DEPLOY;
-const EXPECTED_HOST = "dalbit-sajugwan-ipp3noblb-masam3365-3236.vercel.app";
+const EXPECTED_HOST = "dalbit-sajugwan-dx25f7bka-masam3365-3236.vercel.app";
 const BLOCKED_HOSTS = new Set([
   "dalbit-sajugwan.vercel.app",
   "www.dalbit-sajugwan.vercel.app",
@@ -322,7 +322,7 @@ function assertNoProductionRedirect(out, label) {
   for (const line of String(out || "").split(/\r?\n/)) {
     if (!/^location:/i.test(line)) continue;
     const loc = line.replace(/^location:\s*/i, "").trim().toLowerCase();
-    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("ipp3noblb")) {
+    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("dx25f7bka")) {
       throw Object.assign(new Error("redirect_to_production_blocked"), { code: "ABORT", label });
     }
     if (loc.includes("249ki3w52")) {
@@ -377,36 +377,71 @@ function inferHttpStatus(data, out) {
   return 0;
 }
 
-function vercelCurl(apiPath, { method = "GET", body, cookie } = {}) {
+function buildVercelCurlCommand(apiPath, { method = "GET", body, cookie } = {}) {
   assertDeployTarget();
   const tmp = path.join(os.tmpdir(), `dalbit-e2e-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
   // --retry 0: 전송 재시도로 동일 apply 가 두 번 들어가 409 가 되는 것을 방지
   let cmd = `npx vercel curl "${apiPath}" --deployment "${DEPLOY}" --yes -- --request ${method} --silent --show-error --max-redirs 0 --retry 0 -D - -H "Content-Type: application/json" -w "\\n__HTTP__:%{http_code}"`;
   if (cookie) cmd += ` -H "Cookie: ${cookie}"`;
+  if (body !== undefined) {
+    writeFileSync(tmp, JSON.stringify(body), "utf8");
+    const curlFile = tmp.replace(/\\/g, "/");
+    cmd += ` --data-binary "@${curlFile}"`;
+  }
+  return { cmd, tmp: body !== undefined ? tmp : null };
+}
+
+function parseVercelCurlOutput(out, label) {
+  assertNoProductionRedirect(out, label);
+  const data = parseJsonBlob(out);
+  const status = inferHttpStatus(data, out);
+  const setCookie = [];
+  for (const line of String(out || "").split(/\r?\n/)) {
+    if (/^set-cookie:/i.test(line)) setCookie.push(line.replace(/^set-cookie:\s*/i, "").split(";")[0]);
+  }
+  return { status, data, cookie: setCookie.join("; ") };
+}
+
+function vercelCurl(apiPath, { method = "GET", body, cookie } = {}) {
+  const { cmd, tmp } = buildVercelCurlCommand(apiPath, { method, body, cookie });
   try {
-    if (body !== undefined) {
-      writeFileSync(tmp, JSON.stringify(body), "utf8");
-      // Windows 경로 백슬래시가 curl @file 해석을 깨지 않도록 POSIX 형태로 전달
-      const curlFile = tmp.replace(/\\/g, "/");
-      cmd += ` --data-binary "@${curlFile}"`;
-    }
     const run = spawnSync(cmd, { encoding: "utf8", maxBuffer: 4 * 1024 * 1024, shell: true });
     const out = `${run.stdout || ""}${run.stderr || ""}`;
-    assertNoProductionRedirect(out, `${method} ${apiPath}`);
-    const data = parseJsonBlob(out);
-    const status = inferHttpStatus(data, out);
-    const setCookie = [];
-    for (const line of out.split(/\r?\n/)) {
-      if (/^set-cookie:/i.test(line)) setCookie.push(line.replace(/^set-cookie:\s*/i, "").split(";")[0]);
-    }
-    return { status, data, cookie: setCookie.join("; "), exitCode: run.status };
+    return { ...parseVercelCurlOutput(out, `${method} ${apiPath}`), exitCode: run.status };
   } finally {
-    try {
-      unlinkSync(tmp);
-    } catch {
-      /* ignore */
+    if (tmp) {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        /* ignore */
+      }
     }
   }
+}
+
+/** 동시 신청 검증용 — 여러 apply 를 병렬로 실행 */
+function vercelCurlAsync(apiPath, { method = "GET", body, cookie } = {}) {
+  const { cmd, tmp } = buildVercelCurlCommand(apiPath, { method, body, cookie });
+  return new Promise((resolve) => {
+    const child = spawn(cmd, { shell: true, windowsHide: true });
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk) => {
+      out += chunk.toString("utf8");
+    });
+    child.on("close", (code) => {
+      if (tmp) {
+        try {
+          unlinkSync(tmp);
+        } catch {
+          /* ignore */
+        }
+      }
+      resolve({ ...parseVercelCurlOutput(out, `${method} ${apiPath}`), exitCode: code });
+    });
+  });
 }
 
 /** 이번 실행에서 기록한 id/주문번호만 삭제. Preview 확인·adminCookie 있을 때만. 과거 주문은 건드리지 않음. */
@@ -467,6 +502,7 @@ function cleanupThisRunOnly() {
   });
 }
 
+async function runE2E() {
 try {
   assertDeployTarget();
 
@@ -725,6 +761,108 @@ try {
     }
   }
 
+  // 동시 주문: 서로 다른 identity·상품을 병렬 신청 — CAS 충돌 시 1회 재시도, 유실 없이 둘 다 조회 가능해야 함
+  {
+    const concurrentStamp = randomUUID().replace(/-/g, "").toLowerCase();
+    const concurrentCustomers = [
+      {
+        productId: "single",
+        amount: 8000,
+        name: `E2E동A${concurrentStamp.slice(0, 8)}`,
+        identity: `e2econcurra${concurrentStamp}`,
+      },
+      {
+        productId: "full",
+        amount: 29000,
+        name: `E2E동B${concurrentStamp.slice(0, 8)}`,
+        identity: `e2econcurrb${concurrentStamp}`,
+      },
+    ];
+    assertCustomersUniqueAfterNormalize(concurrentCustomers);
+
+    const parallel = await Promise.all(
+      concurrentCustomers.map((c) =>
+        vercelCurlAsync("/api/orders/apply", { method: "POST", body: applyBodyFor(c) }).then((res) => ({ c, res })),
+      ),
+    );
+
+    const concurrentApplied = [];
+    for (const { c, res: first } of parallel) {
+      let res = first;
+      if (res.status === 409 && String(res.data?.code || "") === "STORAGE_CONFLICT") {
+        check(`concurrent_apply_${c.productId}_cas_retry`, "pass", { note: "storage_conflict_then_retry" });
+        res = vercelCurl("/api/orders/apply", { method: "POST", body: applyBodyFor(c) });
+      }
+      if (isGatewayTimeout(res.status, res.data)) {
+        const retry = vercelCurl("/api/orders/apply", { method: "POST", body: applyBodyFor(c) });
+        if (retry.data?.ok && retry.data?.order?.orderNumber) {
+          res = retry;
+        } else if (retry.status === 409 || retry.data?.existingOrderNumber) {
+          const dup = tryRecoverDuplicateApplication(c, retry, `concurrent_${c.productId}_504`);
+          if (dup.recovered) {
+            concurrentApplied.push({ ...c, orderNumber: dup.orderNumber });
+            REPORT.created.orderNumbers.push(dup.orderNumber);
+            check(`concurrent_apply_${c.productId}`, "pass", {
+              recoveredFrom504: true,
+              amount: dup.amount,
+            });
+            continue;
+          }
+        }
+        check(`concurrent_apply_${c.productId}`, "fail", { httpStatus: res.status, note: "timeout_unrecovered" });
+        throw Object.assign(new Error("concurrent_apply_timeout"), { code: "ABORT", productId: c.productId });
+      }
+      if (res.status === 409 || res.data?.existingOrderNumber) {
+        const dup = tryRecoverDuplicateApplication(c, res, `concurrent_${c.productId}_409`);
+        if (dup.recovered) {
+          concurrentApplied.push({ ...c, orderNumber: dup.orderNumber });
+          REPORT.created.orderNumbers.push(dup.orderNumber);
+          check(`concurrent_apply_${c.productId}`, "pass", { recoveredFrom409: true, amount: dup.amount });
+          continue;
+        }
+        check(`concurrent_apply_${c.productId}`, "fail", {
+          httpStatus: res.status,
+          conflictKind: dup.classified?.kind,
+        });
+        throw Object.assign(new Error("concurrent_apply_conflict"), { code: "ABORT", productId: c.productId });
+      }
+      assertSafePayload(res.data, `concurrent_apply_${c.productId}`, [c.name, c.identity]);
+      const order = res.data?.order;
+      const ok = res.data?.ok === true && Boolean(order?.orderNumber) && Number(order?.amount) === c.amount;
+      check(`concurrent_apply_${c.productId}`, ok ? "pass" : "fail", {
+        httpStatus: res.status,
+        amount: order?.amount,
+        expectedAmount: c.amount,
+      });
+      if (!ok) {
+        throw Object.assign(new Error("concurrent_apply_failed"), { code: "ABORT", productId: c.productId });
+      }
+      concurrentApplied.push({ ...c, orderNumber: order.orderNumber });
+      REPORT.created.orderNumbers.push(order.orderNumber);
+      check(`concurrent_apply_${c.productId}_pii`, "pass");
+    }
+
+    if (concurrentApplied.length !== 2) {
+      check("concurrent_no_loss", "fail", { kept: concurrentApplied.length });
+      throw Object.assign(new Error("concurrent_order_loss"), { code: "ABORT" });
+    }
+
+    for (const a of concurrentApplied) {
+      const looked = vercelCurl("/api/orders/lookup", {
+        method: "POST",
+        body: { orderNumber: a.orderNumber, identity: a.identity },
+      });
+      assertSafePayload(looked.data, `concurrent_lookup_${a.productId}`, [a.name, a.identity]);
+      const ok = looked.data?.ok && looked.data?.order?.orderNumber === a.orderNumber;
+      check(`concurrent_lookup_${a.productId}`, ok ? "pass" : "fail", { httpStatus: looked.status });
+      if (!ok) {
+        throw Object.assign(new Error("concurrent_lookup_failed"), { code: "ABORT", productId: a.productId });
+      }
+    }
+    check("concurrent_no_loss", "pass", { count: concurrentApplied.length });
+    applied.push(...concurrentApplied);
+  }
+
   for (const a of applied) {
     const res = vercelCurl("/api/orders/lookup", {
       method: "POST",
@@ -877,3 +1015,6 @@ try {
   clearPreviewPassword();
   process.exit(exitCode || (REPORT.checks.some((c) => c.status === "fail") ? 1 : 0));
 }
+}
+
+await runE2E();
