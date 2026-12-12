@@ -1,11 +1,15 @@
 /**
  * JSON 문서 영속 저장.
  * - 로컬: data/<name>.json
- * - Vercel Blob(private): 문서 본체 + revision/commitToken CAS + ifMatch 조건부 put + useCache:false 재조회
- * - 주문/후기 항목은 변경분(또는 previous 없을 때 전체)만 items/{id}.json 기록 후 index 갱신(부분 유실 완충)
+ * - Vercel Blob(private): 문서 본체 + revision/casCommit CAS + ifMatch 조건부 put + useCache:false get
+ * - index(doc)를 ifMatch CAS로 먼저 커밋·검증한 뒤, 변경분 items/{id}.json 기록(실패 시 pending 재동기화)
  * - Production: BLOB_* + dalbit-store/  / Preview: PREVIEW_BLOB_* + dalbit-preview-store/
  * - Preview는 운영 BLOB_* 로 대체·폴백하지 않음
  * - 인스턴스 메모리 락만으로 안전하다고 보지 않음 — ifMatch + consistent read + commitToken 검증 필수
+ *
+ * Preview ETag 진단(2026-12-12): get ETag ≡ head ETag, get-etag ifMatch 성공.
+ * → CDN get vs API head 불일치 가설은 기각. head 이중 조회 페어링은 지연·레이스만 키우므로 사용하지 않음.
+ * 기존 주문 409는 동시 mutate + (구) item-first 레이스 창 + 409 code 미전달(unknown_409) 쪽이 유력.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -326,6 +330,11 @@ function blobItemPath(name, id, root = requireBlobRoot()) {
   return `${root}/${name}/items/${id}.json`;
 }
 
+/** doc 커밋 후 item 동기화 실패 시 복구 큐 (주문 원문 없음 — id만) */
+function blobItemPendingPath(name, root = requireBlobRoot()) {
+  return `${root}/${name}.item-pending.json`;
+}
+
 async function readLocal(filePath) {
   try {
     const raw = await readFile(filePath, "utf8");
@@ -340,6 +349,17 @@ async function streamToText(stream) {
   return new Response(stream).text();
 }
 
+/** ETag 관측용(진단) — 값은 로그에 넣지 않고 형태만 */
+export function describeEtag(etag) {
+  const raw = etag == null ? "" : String(etag);
+  return {
+    present: Boolean(raw),
+    length: raw.length,
+    quoted: raw.startsWith('"') && raw.endsWith('"'),
+    weak: /^W\//i.test(raw),
+  };
+}
+
 /**
  * @param {string} pathname
  * @param {{ consistent?: boolean }} [options] consistent=true → useCache:false (SDK 2.6.1+/2.9.0)
@@ -351,6 +371,8 @@ async function blobGetJson(pathname, options = {}) {
   if (!creds.ok || !creds.token || !creds.storeId) return null;
   try {
     const { get } = await import("@vercel/blob");
+    // Preview 진단: get(useCache:false) ETag 로 ifMatch 성공·head 와 일치.
+    // head 이중 조회는 레이스 창만 키우므로 쓰지 않음.
     const result = await get(pathname, {
       access: "private",
       useCache: !consistent,
@@ -372,9 +394,10 @@ function isBlobWriteConflict(cause) {
   if (!cause) return false;
   const name = String(cause.name || "");
   const msg = String(cause.message || "");
+  // 단독 overwrite 매칭은 allowOverwrite 안내 등과 오탐 가능 → 제외
   return (
     name === "BlobPreconditionFailedError" ||
-    /precondition failed|ifmatch|if-match|412|already exists|cannot overwrite|overwrite/i.test(msg)
+    /precondition failed|if-?match|412|already exists|cannot overwrite/i.test(msg)
   );
 }
 
@@ -407,6 +430,35 @@ export function assertPairedSnapshot({ revision, etag, source }) {
 }
 
 /**
+ * put() 에 넘길 SDK 옵션 — ifMatch 값은 변형하지 않고 그대로 전달 (x-if-match).
+ * @param {{ ifMatch?: string | null, createOnly?: boolean }} [options]
+ */
+export function buildBlobPutSdkOptions(options = {}) {
+  const ifMatch = options.ifMatch ? String(options.ifMatch) : null;
+  const createOnly = Boolean(options.createOnly);
+  // 최초 생성: allowOverwrite false 로 동시 create 충돌을 원자적으로 감지
+  // ifMatch: SDK가 overwrite를 허용하며 조건부 갱신
+  const allowOverwrite = ifMatch ? true : !createOnly;
+  return {
+    access: "private",
+    contentType: "application/json; charset=utf-8",
+    addRandomSuffix: false,
+    allowOverwrite,
+    cacheControlMaxAge: 60,
+    ifMatch,
+    createOnly,
+    sdkPut: {
+      access: "private",
+      contentType: "application/json; charset=utf-8",
+      addRandomSuffix: false,
+      allowOverwrite,
+      cacheControlMaxAge: 60,
+      ...(ifMatch ? { ifMatch } : {}),
+    },
+  };
+}
+
+/**
  * @param {string} pathname
  * @param {object} data
  * @param {{ ifMatch?: string | null, createOnly?: boolean }} [options]
@@ -416,19 +468,10 @@ async function blobPutJson(pathname, data, options = {}) {
   const creds = requireBlobCredentials();
   const { put } = await import("@vercel/blob");
   const payload = `${JSON.stringify(data, null, 2)}\n`;
-  const ifMatch = options.ifMatch ? String(options.ifMatch) : null;
-  const createOnly = Boolean(options.createOnly);
-  // 최초 생성: allowOverwrite false 로 동시 create 충돌을 원자적으로 감지
-  // ifMatch: SDK가 overwrite를 허용하며 조건부 갱신
-  const allowOverwrite = ifMatch ? true : !createOnly;
+  const built = buildBlobPutSdkOptions(options);
   try {
     const result = await put(pathname, payload, {
-      access: "private",
-      contentType: "application/json; charset=utf-8",
-      addRandomSuffix: false,
-      allowOverwrite,
-      cacheControlMaxAge: 60,
-      ...(ifMatch ? { ifMatch } : {}),
+      ...built.sdkPut,
       ...blobAuthOptions(creds),
     });
     return { ok: true, etag: result?.etag ? String(result.etag) : null };
@@ -437,7 +480,7 @@ async function blobPutJson(pathname, data, options = {}) {
       return {
         ok: false,
         conflict: true,
-        error: createOnly && !ifMatch ? "blob_create_exists" : "blob_precondition_failed",
+        error: built.createOnly && !built.ifMatch ? "blob_create_exists" : "blob_precondition_failed",
       };
     }
     throw cause;
@@ -600,10 +643,69 @@ export function selectChangedItemRows(rows, previousRows) {
 }
 
 /**
+ * 이전 item 동기화 실패 id 를 읽어 이번 put 대상에 합친다 (PII 없음).
+ * @returns {Promise<string[]>}
+ */
+async function loadPendingItemIds(name) {
+  const pending = await blobGetJson(blobItemPendingPath(name), { consistent: true });
+  const ids = pending?.data?.ids;
+  if (!Array.isArray(ids)) return [];
+  return ids.map((id) => String(id)).filter(Boolean).slice(0, 500);
+}
+
+async function savePendingItemIds(name, ids, revision) {
+  const unique = [...new Set((ids || []).map((id) => String(id)).filter(Boolean))].slice(0, 500);
+  if (unique.length === 0) {
+    // 빈 큐도 overwrite 로 남겨 두면 다음 로드가 단순해짐
+    await blobPutJson(
+      blobItemPendingPath(name),
+      { ids: [], revision: Number(revision) || 0, updatedAt: new Date().toISOString() },
+      { createOnly: false, ifMatch: null },
+    );
+    return;
+  }
+  await blobPutJson(
+    blobItemPendingPath(name),
+    { ids: unique, revision: Number(revision) || 0, updatedAt: new Date().toISOString() },
+    { createOnly: false, ifMatch: null },
+  );
+}
+
+/**
+ * 보조 item 행 put — 실패 id 목록 반환 (doc 이미 커밋된 뒤 호출).
+ */
+async function putItemRows(name, rows, meta) {
+  const failedIds = [];
+  for (const row of rows) {
+    let ok = false;
+    for (let tryNo = 1; tryNo <= 3; tryNo += 1) {
+      const itemPut = await blobPutJson(
+        blobItemPath(name, row.id),
+        {
+          id: row.id,
+          revision: meta.revision,
+          updatedAt: meta.updatedAt,
+          casCommit: meta.casCommit,
+          body: row,
+        },
+        { createOnly: false, ifMatch: null },
+      );
+      if (itemPut.ok) {
+        ok = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 20 * tryNo));
+    }
+    if (!ok) failedIds.push(String(row.id));
+  }
+  return failedIds;
+}
+
+/**
  * Blob CAS:
- * 1) items 변경분 put (보조)
- * 2) doc 전체 스냅샷을 ifMatch(가능 시)로 조건부 put
- * 3) useCache:false 재조회로 revision + casCommit 검증
+ * 1) doc 전체 스냅샷을 ifMatch(가능 시)로 조건부 put  ← 주문 유실 방지의 단일 진실
+ * 2) useCache:false 재조회로 revision + casCommit 검증
+ * 3) 검증 성공 후에만 items 변경분 put (실패 시 pending 큐로 다음 시도에 재동기화)
  *
  * @param {object | null} [previousData]
  * @param {{ ifMatch?: string | null, attempt?: number }} [casOptions]
@@ -640,41 +742,6 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
   }
   const ifMatch = putMode.ifMatch;
   const createOnly = putMode.createOnly;
-
-  if (itemKey && Array.isArray(payload[itemKey])) {
-    const previousRows = previousData && Array.isArray(previousData[itemKey]) ? previousData[itemKey] : null;
-    const toWrite = selectChangedItemRows(payload[itemKey], previousRows);
-    for (const row of toWrite) {
-      // item은 보조 사본 — 신규 item만 create 성격으로 기록(기존 id는 overwrite 허용)
-      const itemPut = await blobPutJson(
-        blobItemPath(name, row.id),
-        {
-          id: row.id,
-          revision: nextRevision,
-          updatedAt: payload.updatedAt,
-          casCommit: commitToken,
-          body: row,
-        },
-        { createOnly: false, ifMatch: null },
-      );
-      if (!itemPut.ok) {
-        logCasEvent({
-          name,
-          stage: "item_put",
-          attempt,
-          expectedRevision: nextRevision,
-          reason: itemPut.error || "item_put_failed",
-          hasIfMatch: false,
-        });
-        return {
-          ok: false,
-          conflict: true,
-          error: itemPut.error || "item_put_conflict",
-          durable: true,
-        };
-      }
-    }
-  }
 
   const docPut = await blobPutJson(blobDocPath(name), payload, { ifMatch, createOnly });
   if (!docPut.ok) {
@@ -719,6 +786,68 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     };
   }
 
+  let itemSync = "skipped";
+  if (itemKey && Array.isArray(payload[itemKey])) {
+    const previousRows = previousData && Array.isArray(previousData[itemKey]) ? previousData[itemKey] : null;
+    const changed = selectChangedItemRows(payload[itemKey], previousRows);
+    const pendingIds = await loadPendingItemIds(name);
+    const byId = new Map(payload[itemKey].filter((row) => row?.id).map((row) => [String(row.id), row]));
+    const toWriteMap = new Map(changed.map((row) => [String(row.id), row]));
+    for (const id of pendingIds) {
+      const row = byId.get(String(id));
+      if (row) toWriteMap.set(String(id), row);
+    }
+    const toWrite = [...toWriteMap.values()];
+    if (toWrite.length === 0) {
+      itemSync = "none";
+      if (pendingIds.length) {
+        try {
+          await savePendingItemIds(name, [], nextRevision);
+        } catch {
+          /* pending 비우기 실패는 doc 성공을 뒤집지 않음 */
+        }
+      }
+    } else {
+      const failedIds = await putItemRows(name, toWrite, {
+        revision: nextRevision,
+        updatedAt: payload.updatedAt,
+        casCommit: commitToken,
+      });
+      if (failedIds.length) {
+        itemSync = "pending";
+        logCasEvent({
+          name,
+          stage: "item_put_after_doc",
+          attempt,
+          expectedRevision: nextRevision,
+          reason: `item_sync_pending:${failedIds.length}`,
+          hasIfMatch: false,
+        });
+        try {
+          await savePendingItemIds(name, failedIds, nextRevision);
+        } catch {
+          logCasEvent({
+            name,
+            stage: "item_pending_save",
+            attempt,
+            expectedRevision: nextRevision,
+            reason: "pending_queue_write_failed",
+            hasIfMatch: false,
+          });
+        }
+      } else {
+        itemSync = "ok";
+        if (pendingIds.length) {
+          try {
+            await savePendingItemIds(name, [], nextRevision);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+  }
+
   try {
     await writeLocal(localPath(name), payload);
   } catch {
@@ -732,6 +861,11 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     revision: nextRevision,
     store: payload,
     etag: docPut.etag || verifyRead?.etag || null,
+    itemSync,
+    warning:
+      itemSync === "pending"
+        ? "문서 저장은 완료됐으나 일부 항목 보조 저장이 지연되었습니다. 다음 저장 시 재동기화합니다."
+        : undefined,
   };
 }
 

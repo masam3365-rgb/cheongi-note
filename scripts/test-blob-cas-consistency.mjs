@@ -9,6 +9,7 @@ import {
   logCasEvent,
   resolveDocPutMode,
   assertPairedSnapshot,
+  describeEtag,
 } from "../server/jsonBlobStore.mjs";
 
 // --- evaluateCasVerify: revision만 같다고 성공하지 않음 ---
@@ -124,6 +125,12 @@ assert.equal(assertPairedSnapshot({ revision: 3, etag: null, source: "blob" }).r
   assert.equal(printed.includes('"attempt":2'), true);
 }
 
+{
+  assert.equal(describeEtag('"x"').quoted, true);
+  assert.equal(describeEtag('W/"x"').weak, true);
+  assert.equal(describeEtag("").present, false);
+}
+
 console.log(
   JSON.stringify(
     {
@@ -141,7 +148,9 @@ console.log(
         casLogRedactsSecrets: true,
       },
       concurrencyNote:
-        "existing docs use ifMatch; first doc uses allowOverwrite:false create_only; revision/etag always from same get snapshot",
+        "existing docs use ifMatch; first doc uses allowOverwrite:false create_only; revision/etag from same useCache:false get; doc commits before item puts",
+      previewDiagNote:
+        "2026-12-12 live diag: get≡head etag, get-ifMatch works; head pairing not required",
     },
     null,
     2,

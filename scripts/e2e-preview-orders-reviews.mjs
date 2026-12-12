@@ -99,7 +99,13 @@ function classifyHttp409(data, httpStatus) {
   }
   const err = String(data?.error || "");
   const code = String(data?.code || "");
-  if (code === "STORAGE_CONFLICT" || /동시 저장 충돌|CAS|revision/i.test(err)) {
+  // API는 STORAGE_CONFLICT 코드를 우선. 구형 배포는 error 문자열만 올 수 있음.
+  if (
+    code === "STORAGE_CONFLICT" ||
+    /동시 저장 충돌|CAS|revision|blob_precondition_failed|blob_create_exists|missing_etag|cas_verify_/i.test(
+      err,
+    )
+  ) {
     return { kind: "blob_cas_conflict" };
   }
   if (data?.existingOrderNumber || /이미 같은 상품|중복 신청|이미 사용 중인 주문번호/i.test(err)) {
@@ -178,6 +184,12 @@ function localCheck() {
     409,
   );
   if (cas.kind !== "blob_cas_conflict") throw new Error("classify_cas_failed");
+
+  const casLegacy = classifyHttp409(
+    { ok: false, error: "blob_precondition_failed" },
+    409,
+  );
+  if (casLegacy.kind !== "blob_cas_conflict") throw new Error("classify_legacy_precondition_failed");
 
   const owned = interpretDuplicateOwnership({
     lookupOk: true,

@@ -38,6 +38,17 @@ function serverPdfAllowed() {
   return process.env.DALBIT_ALLOW_SERVER_PDF === "1";
 }
 
+/** 409/5xx 공통 — STORAGE_CONFLICT 등 안전 코드만 클라이언트에 전달 */
+function errorBody(cause, fallback) {
+  const body = {
+    ok: false,
+    error: cause instanceof Error ? cause.message : fallback,
+  };
+  if (cause?.code) body.code = String(cause.code);
+  if (cause?.existingOrderNumber) body.existingOrderNumber = cause.existingOrderNumber;
+  return body;
+}
+
 function sendJson(res, status, body, extraHeaders = {}) {
   const payload = JSON.stringify(body);
   res.statusCode = status;
@@ -124,7 +135,7 @@ export async function handleAdminLogin(req, res) {
     );
   } catch (cause) {
     const status = cause?.status || 500;
-    sendJson(res, status, { ok: false, error: cause instanceof Error ? cause.message : "로그인 실패" });
+    sendJson(res, status, errorBody(cause, "로그인 실패"));
   }
 }
 
@@ -249,10 +260,7 @@ export async function handleAdminReport(req, res) {
     });
   } catch (cause) {
     const status = cause?.status || (cause?.message?.includes("올바르지") ? 400 : 500);
-    sendJson(res, status, {
-      ok: false,
-      error: cause instanceof Error ? cause.message : "보고서 생성 실패",
-    });
+    sendJson(res, status, errorBody(cause, "보고서 생성 실패"));
   }
 }
 
@@ -300,10 +308,7 @@ export async function handleAdminReviews(req, res) {
     sendJson(res, 405, { ok: false, error: "Method not allowed" });
   } catch (cause) {
     const status = cause?.status || 500;
-    sendJson(res, status, {
-      ok: false,
-      error: cause instanceof Error ? cause.message : "후기 처리 실패",
-    });
+    sendJson(res, status, errorBody(cause, "후기 처리 실패"));
   }
 }
 
@@ -351,10 +356,7 @@ export async function handleAdminOrders(req, res) {
     sendJson(res, 405, { ok: false, error: "Method not allowed" });
   } catch (cause) {
     const status = cause?.status || 500;
-    sendJson(res, status, {
-      ok: false,
-      error: cause instanceof Error ? cause.message : "주문 처리 실패",
-    });
+    sendJson(res, status, errorBody(cause, "주문 처리 실패"));
   }
 }
 
@@ -391,11 +393,7 @@ export async function handleOrderApply(req, res) {
     });
   } catch (cause) {
     const status = cause?.status || 500;
-    sendJson(res, status, {
-      ok: false,
-      error: cause instanceof Error ? cause.message : "신청 실패",
-      existingOrderNumber: cause?.existingOrderNumber || undefined,
-    });
+    sendJson(res, status, errorBody(cause, "신청 실패"));
   }
 }
 
@@ -428,10 +426,7 @@ export async function handleOrderLookup(req, res) {
     sendJson(res, 200, { ok: true, order });
   } catch (cause) {
     const status = cause?.status || 500;
-    sendJson(res, status, {
-      ok: false,
-      error: cause instanceof Error ? cause.message : "주문 조회 실패",
-    });
+    sendJson(res, status, errorBody(cause, "주문 조회 실패"));
   }
 }
 
