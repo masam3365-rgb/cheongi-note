@@ -10,6 +10,7 @@ import {
 import { buildPaidReport, renderReportPdfBuffer } from "./buildPaidReport.mjs";
 import { refreshAdminEnvFromDotenv } from "./loadLocalEnv.mjs";
 import { checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from "./loginRateLimit.mjs";
+import { sanitizePersistMeta } from "./jsonBlobStore.mjs";
 import {
   createOrder,
   deleteOrder,
@@ -26,6 +27,11 @@ import {
   reviewPersistenceInfo,
   updateReview,
 } from "./reviewsStore.mjs";
+
+/** API 응답에 전체 store·내부 해시가 실리지 않도록 persist 재정제 */
+function clientPersist(persist) {
+  return sanitizePersistMeta(persist);
+}
 
 /** Vite/Vercel에서는 브라우저 인쇄·PDF 저장이 기본. 서버 Puppeteer는 명시적 옵트인만 */
 function serverPdfAllowed() {
@@ -269,7 +275,7 @@ export async function handleAdminReviews(req, res) {
     const body = await readJsonBody(req);
     if (req.method === "POST") {
       const result = await createReview(body);
-      sendJson(res, 201, { ok: true, review: result.review, persist: result.persist });
+      sendJson(res, 201, { ok: true, review: result.review, persist: clientPersist(result.persist) });
       return;
     }
 
@@ -281,13 +287,13 @@ export async function handleAdminReviews(req, res) {
 
     if (req.method === "PUT" || req.method === "PATCH") {
       const result = await updateReview(id, body);
-      sendJson(res, 200, { ok: true, review: result.review, persist: result.persist });
+      sendJson(res, 200, { ok: true, review: result.review, persist: clientPersist(result.persist) });
       return;
     }
 
     if (req.method === "DELETE") {
       const result = await deleteReview(id);
-      sendJson(res, 200, { ok: true, ...result });
+      sendJson(res, 200, { ok: true, persist: clientPersist(result.persist) });
       return;
     }
 
@@ -320,7 +326,7 @@ export async function handleAdminOrders(req, res) {
     const body = await readJsonBody(req);
     if (req.method === "POST") {
       const result = await createOrder(body);
-      sendJson(res, 201, { ok: true, order: result.order, persist: result.persist });
+      sendJson(res, 201, { ok: true, order: result.order, persist: clientPersist(result.persist) });
       return;
     }
 
@@ -332,13 +338,13 @@ export async function handleAdminOrders(req, res) {
 
     if (req.method === "PUT" || req.method === "PATCH") {
       const result = await updateOrder(id, body);
-      sendJson(res, 200, { ok: true, order: result.order, persist: result.persist });
+      sendJson(res, 200, { ok: true, order: result.order, persist: clientPersist(result.persist) });
       return;
     }
 
     if (req.method === "DELETE") {
       const result = await deleteOrder(id);
-      sendJson(res, 200, { ok: true, ...result });
+      sendJson(res, 200, { ok: true, persist: clientPersist(result.persist) });
       return;
     }
 
@@ -375,10 +381,11 @@ export async function handleOrderApply(req, res) {
     const body = await readJsonBody(req);
     const { createCustomerApplication } = await import("./ordersStore.mjs");
     const result = await createCustomerApplication(body);
+    // 공개 API: 본인 주문 공개 필드 + 저장 성공 메타만 (store·타고객·해시 금지)
     sendJson(res, 201, {
       ok: true,
       order: result.order,
-      persist: result.persist,
+      persist: clientPersist(result.persist),
       message:
         "신청이 접수되었습니다. 주문번호와 본인 확인 정보를 보관해 주세요. 결제·PDF는 기존처럼 크몽·당근 안내에 따라 진행됩니다.",
     });

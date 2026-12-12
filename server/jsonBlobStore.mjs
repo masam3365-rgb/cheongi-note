@@ -582,6 +582,42 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
   }
 }
 
+/**
+ * API 응답용 persist 메타 — 전체 store(주문·후기 원문·해시)는 절대 포함하지 않음.
+ * @param {object | null | undefined} persist
+ */
+export function sanitizePersistMeta(persist) {
+  if (!persist || typeof persist !== "object") {
+    return { ok: false, durable: false };
+  }
+  const out = {
+    ok: Boolean(persist.ok),
+    durable: Boolean(persist.durable),
+  };
+  if (persist.path != null) out.path = String(persist.path);
+  if (persist.revision != null && Number.isFinite(Number(persist.revision))) {
+    out.revision = Number(persist.revision);
+  }
+  if (persist.warning) out.warning = String(persist.warning);
+  if (persist.error) out.error = String(persist.error);
+  if (persist.code) out.code = String(persist.code);
+  if (persist.conflict != null) out.conflict = Boolean(persist.conflict);
+  return out;
+}
+
+/** 관리자 persistence 힌트 — 토큰·문서 원문 없이 모드/루트만 */
+export function sanitizePersistenceHint(hint) {
+  const h = hint && typeof hint === "object" ? hint : persistenceHint();
+  return {
+    mode: h.mode || null,
+    durable: Boolean(h.durable),
+    env: h.env || null,
+    root: h.root || null,
+    source: h.source || null,
+    message: h.message ? String(h.message) : null,
+  };
+}
+
 export function persistenceHint() {
   const creds = resolveBlobCredentials();
   if (!creds.ok) {

@@ -3,7 +3,13 @@
  * 가짜 후기 시드 없음. 실제/무료체험 구분 유지.
  */
 import { randomUUID } from "node:crypto";
-import { loadJsonDocument, mutateJsonDocument, persistenceHint } from "./jsonBlobStore.mjs";
+import {
+  loadJsonDocument,
+  mutateJsonDocument,
+  persistenceHint,
+  sanitizePersistMeta,
+  sanitizePersistenceHint,
+} from "./jsonBlobStore.mjs";
 
 const STORE_NAME = "reviews";
 
@@ -79,7 +85,7 @@ export function productLabels() {
 }
 
 export function reviewPersistenceInfo() {
-  return persistenceHint();
+  return sanitizePersistenceHint(persistenceHint());
 }
 
 export async function listPublishedReviews() {
@@ -113,7 +119,7 @@ export async function createReview(body) {
     store.reviews.unshift(review);
     return review;
   });
-  return { review: result, persist };
+  return { review: result, persist: sanitizePersistMeta(persist) };
 }
 
 export async function updateReview(id, body) {
@@ -128,7 +134,7 @@ export async function updateReview(id, body) {
     store.reviews[idx] = review;
     return review;
   });
-  return { review: result, persist };
+  return { review: result, persist: sanitizePersistMeta(persist) };
 }
 
 export async function deleteReview(id) {
@@ -142,7 +148,7 @@ export async function deleteReview(id) {
     }
     return true;
   });
-  return { ok: true, persist };
+  return { ok: true, persist: sanitizePersistMeta(persist) };
 }
 
 export function resetReviewsMemoryCache() {

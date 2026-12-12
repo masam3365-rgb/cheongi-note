@@ -30,6 +30,7 @@
     "test:phase5": "node scripts/test-phase5-orders-reviews.mjs",
     "test:blob-root": "node scripts/test-blob-store-root.mjs",
     "test:ops": "node scripts/test-ops-finalize.mjs",
+    "test:persist-sanitize": "node scripts/test-api-persist-sanitization.mjs",
     "prep:preview": "node scripts/prep-preview-e2e-checklist.mjs"
   },
   "dependencies": {

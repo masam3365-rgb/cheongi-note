@@ -3,7 +3,13 @@
  * 고객 조회는 주문번호 + 본인확인 정보가 모두 일치할 때만 공개 필드를 반환.
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { loadJsonDocument, mutateJsonDocument, persistenceHint } from "./jsonBlobStore.mjs";
+import {
+  loadJsonDocument,
+  mutateJsonDocument,
+  persistenceHint,
+  sanitizePersistMeta,
+  sanitizePersistenceHint,
+} from "./jsonBlobStore.mjs";
 import { isValidOrderStatus, productPriceLabel, statusLabel } from "./orderStatuses.mjs";
 
 const STORE_NAME = "orders";
@@ -109,7 +115,7 @@ function generateOrderNumber() {
 }
 
 export function orderPersistenceInfo() {
-  return persistenceHint();
+  return sanitizePersistenceHint(persistenceHint());
 }
 
 export async function listOrdersAdmin() {
@@ -190,7 +196,7 @@ export async function createOrder(body) {
     return adminOrderView(order);
   });
 
-  return { order: result, persist };
+  return { order: result, persist: sanitizePersistMeta(persist) };
 }
 
 /**
@@ -269,7 +275,7 @@ export async function createCustomerApplication(body) {
     };
   });
 
-  return { order: result, persist };
+  return { order: result, persist: sanitizePersistMeta(persist) };
 }
 
 export async function updateOrder(id, body) {
@@ -329,7 +335,7 @@ export async function updateOrder(id, body) {
     return adminOrderView(next);
   });
 
-  return { order: result, persist };
+  return { order: result, persist: sanitizePersistMeta(persist) };
 }
 
 export async function deleteOrder(id) {
@@ -343,7 +349,7 @@ export async function deleteOrder(id) {
     }
     return true;
   });
-  return { ok: true, persist };
+  return { ok: true, persist: sanitizePersistMeta(persist) };
 }
 
 export function resetOrdersMemoryCache() {
