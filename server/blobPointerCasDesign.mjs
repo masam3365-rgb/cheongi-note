@@ -206,9 +206,94 @@ export function planPointerCasWrite({
 }
 
 /**
- * 기존 단일 orders.json → 포인터+스냅샷 이주 계획 (쓰기 없음).
+ * Production/Preview 공통: pointer 없을 때 빈 스토어 bootstrap 허용 여부.
+ * monolith 에 항목이 있는데 get≡head 실패면 빈 pointer 금지(데이터 누락 방지).
  */
-export function planMigrateMonolithToPointer({ monolithStore, monolithGetEtag, monolithHeadEtag }) {
+export function decidePointerBootstrap({
+  pointerExists,
+  monolithItemCount,
+  monolithPaired,
+}) {
+  if (pointerExists) {
+    return { action: "use_pointer", reason: "pointer_present", allowEmptyBootstrap: false };
+  }
+  const count = Number(monolithItemCount) || 0;
+  if (count > 0 && !monolithPaired) {
+    return {
+      action: "abort",
+      reason: "refuse_empty_bootstrap_with_monolith_data",
+      allowEmptyBootstrap: false,
+      escalateToKv: true,
+    };
+  }
+  if (count > 0 && monolithPaired) {
+    return { action: "migrate", reason: "monolith_paired_with_data", allowEmptyBootstrap: false };
+  }
+  return { action: "empty_ok", reason: "no_monolith_items", allowEmptyBootstrap: true };
+}
+
+/**
+ * 이전 전후 재고 지문 (PII·주문번호 원문 미포함).
+ * @param {object} store
+ * @param {"orders"|"reviews"} itemKey
+ */
+export function inventoryFingerprint(store, itemKey) {
+  const rows = Array.isArray(store?.[itemKey]) ? store[itemKey] : [];
+  const idFps = rows
+    .map((r) => (r?.id ? sha256Hex(String(r.id)).slice(0, 12) : null))
+    .filter(Boolean)
+    .sort();
+  const orderNumberFps = rows
+    .map((r) => (r?.orderNumber ? sha256Hex(String(r.orderNumber)).slice(0, 12) : null))
+    .filter(Boolean)
+    .sort();
+  return {
+    itemKey,
+    revision: Number(store?.revision || 0),
+    contentHash: hashSnapshotPayload(store),
+    count: rows.length,
+    idFingerprints: idFps,
+    orderNumberFingerprints: orderNumberFps,
+  };
+}
+
+export function inventoriesMatch(a, b) {
+  if (!a || !b) return { ok: false, reason: "missing_inventory" };
+  if (a.itemKey !== b.itemKey) return { ok: false, reason: "item_key_mismatch" };
+  if (a.count !== b.count) return { ok: false, reason: "count_mismatch" };
+  if (a.contentHash !== b.contentHash) return { ok: false, reason: "content_hash_mismatch" };
+  if (a.revision !== b.revision) return { ok: false, reason: "revision_mismatch" };
+  if (JSON.stringify(a.idFingerprints) !== JSON.stringify(b.idFingerprints)) {
+    return { ok: false, reason: "id_set_mismatch" };
+  }
+  if (
+    JSON.stringify(a.orderNumberFingerprints) !== JSON.stringify(b.orderNumberFingerprints)
+  ) {
+    return { ok: false, reason: "order_number_set_mismatch" };
+  }
+  return { ok: true, reason: "match" };
+}
+
+/**
+ * 기존 단일 orders.json → 포인터+스냅샷 이주 계획 (쓰기 없음).
+ * Production: monolith 쓰기 폴백 금지. 롤백은 이전 스냅샷/아카이브 재지정만.
+ */
+export function planMigrateMonolithToPointer({ monolithStore, monolithGetEtag, monolithHeadEtag, itemKey = "orders" }) {
+  const rows = Array.isArray(monolithStore?.[itemKey]) ? monolithStore[itemKey] : [];
+  const boot = decidePointerBootstrap({
+    pointerExists: false,
+    monolithItemCount: rows.length,
+    monolithPaired: Boolean(
+      monolithGetEtag && monolithHeadEtag && String(monolithGetEtag) === String(monolithHeadEtag),
+    ),
+  });
+  if (boot.action === "abort") {
+    return {
+      ok: false,
+      reason: boot.reason,
+      escalateToKv: Boolean(boot.escalateToKv),
+    };
+  }
   const gate = gatePointerCasEtag({ getEtag: monolithGetEtag, headEtag: monolithHeadEtag });
   if (!gate.ok) {
     return { ok: false, reason: `migrate_blocked_${gate.reason}`, escalateToKv: gate.escalateToKv };
@@ -222,14 +307,17 @@ export function planMigrateMonolithToPointer({ monolithStore, monolithGetEtag, m
     casCommit: String(monolithStore?.casCommit || randomUUID()),
     updatedAt: monolithStore?.updatedAt || new Date().toISOString(),
   });
+  const before = inventoryFingerprint(monolithStore, itemKey);
   return {
     ok: true,
     reason: "migrate_planned",
     escalateToKv: false,
-    /** 롤백: 포인터 삭제 전 monolith 경로 유지·읽기 폴백 */
+    inventoryBefore: before,
+    /** Production 롤백: monolith 쓰기 재개 금지. 스냅샷 아카이브·이전 pointer 재지정만 */
     rollback: {
-      keepMonolithPath: true,
-      readOrder: ["pointer+snapshot", "monolith_fallback"],
+      keepMonolithPathAsArchive: true,
+      allowMonolithWriteFallback: false,
+      restoreVia: "previous_snapshot_or_pointer_repoint",
     },
     puts: [
       { op: "create_only", pathKind: "snapshot", snapshotId, body: monolithStore },
@@ -237,6 +325,15 @@ export function planMigrateMonolithToPointer({ monolithStore, monolithGetEtag, m
     ],
     pointer,
   };
+}
+
+/**
+ * 이전 직후 검증: 스냅샷 본문 재고 == 이전 재고.
+ */
+export function verifyMigrationInventories(inventoryBefore, snapshotStore, itemKey) {
+  const after = inventoryFingerprint(snapshotStore, itemKey);
+  const match = inventoriesMatch(inventoryBefore, after);
+  return { ...match, inventoryAfter: after };
 }
 
 /**
@@ -256,4 +353,167 @@ export function simulatePointerCasRace(planA, planB) {
     reason: "second_if_match_precondition_failed",
     loserMustReload: true,
   };
+}
+
+/**
+ * 데이터 이전 창: 모든 쓰기 차단 여부.
+ * env DALBIT_STORAGE_WRITE_FREEZE=1|true|yes 일 때만 활성 (기본 off).
+ */
+export function isStorageWriteFreezeEnabled(env = process.env) {
+  const raw = String(env?.DALBIT_STORAGE_WRITE_FREEZE || "")
+    .trim()
+    .toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+
+/**
+ * 이전 창 쓰기 차단 게이트. freeze 중이면 주문·상태·후기 mutate 거부.
+ */
+export function gateStorageWriteFreeze(env = process.env) {
+  if (!isStorageWriteFreezeEnabled(env)) {
+    return { ok: true, reason: "writes_allowed" };
+  }
+  return {
+    ok: false,
+    reason: "storage_write_freeze",
+    code: "STORAGE_WRITE_FREEZE",
+    message:
+      "저장소 이전/유지보수 중입니다. 신규 주문·상태 변경·후기 쓰기가 일시 차단되었습니다.",
+  };
+}
+
+/**
+ * 전환 후 롤백 계획.
+ * - 현재 pointer/snapshot 에 전환 이후 신규 데이터가 있으면 옛 snapshot 단순 repoint 금지.
+ * - 허용: 현재 본문을 새 복구 snapshot 으로 createOnly 한 뒤 pointer ifMatch 갱신(최신 보존).
+ * - monolith 쓰기 폴백 금지.
+ */
+export function planSafePointerRollback({
+  currentPointer,
+  currentSnapshot,
+  archiveSnapshot,
+  itemKey = "orders",
+  pointerGetEtag,
+  pointerHeadEtag,
+  allowNaiveArchiveRepoint = false,
+}) {
+  if (!currentPointer?.snapshotId || !currentSnapshot) {
+    return {
+      ok: false,
+      reason: "missing_current_pointer_or_snapshot",
+      allowMonolithWriteFallback: false,
+    };
+  }
+
+  const currentInv = inventoryFingerprint(currentSnapshot, itemKey);
+  const archiveInv = archiveSnapshot
+    ? inventoryFingerprint(archiveSnapshot, itemKey)
+    : null;
+  const hasPostCutoverDelta =
+    archiveInv &&
+    (currentInv.count > archiveInv.count ||
+      currentInv.contentHash !== archiveInv.contentHash ||
+      currentInv.revision > archiveInv.revision);
+
+  if (hasPostCutoverDelta && allowNaiveArchiveRepoint) {
+    return {
+      ok: false,
+      reason: "naive_archive_repoint_forbidden_with_newer_data",
+      allowMonolithWriteFallback: false,
+      inventoryCurrent: currentInv,
+      inventoryArchive: archiveInv,
+    };
+  }
+
+  if (hasPostCutoverDelta || !archiveSnapshot) {
+    // 최신 본문 보존 복구: 현재 store 를 새 snapshot 으로 커밋
+    const write = planPointerCasWrite({
+      previousPointer: currentPointer,
+      previousSnapshot: currentSnapshot,
+      nextStorePayload: currentSnapshot,
+      pointerGetEtag,
+      pointerHeadEtag,
+    });
+    if (!write.ok) {
+      return {
+        ok: false,
+        reason: `rollback_preserve_blocked_${write.reason}`,
+        escalateToKv: Boolean(write.escalateToKv),
+        allowMonolithWriteFallback: false,
+        inventoryCurrent: currentInv,
+        inventoryArchive: archiveInv,
+      };
+    }
+    return {
+      ok: true,
+      reason: "preserve_current_via_new_snapshot",
+      mode: "forward_preserve",
+      allowMonolithWriteFallback: false,
+      forbidNaiveArchiveRepoint: true,
+      inventoryCurrent: currentInv,
+      inventoryArchive: archiveInv,
+      puts: write.puts,
+      pointer: write.pointer,
+      pointerIfMatch: write.pointerIfMatch,
+    };
+  }
+
+  // archive 와 현재가 동일할 때만 archive snapshotId 로의 재지정 검토 가능
+  // (그래도 본문 복사 createOnly + pointer ifMatch 권장 — 기존 snapshot 삭제 금지)
+  const write = planPointerCasWrite({
+    previousPointer: currentPointer,
+    previousSnapshot: currentSnapshot,
+    nextStorePayload: archiveSnapshot,
+    pointerGetEtag,
+    pointerHeadEtag,
+  });
+  if (!write.ok) {
+    return {
+      ok: false,
+      reason: `rollback_repoint_blocked_${write.reason}`,
+      escalateToKv: Boolean(write.escalateToKv),
+      allowMonolithWriteFallback: false,
+    };
+  }
+  return {
+    ok: true,
+    reason: "archive_equivalent_new_snapshot",
+    mode: "equivalent_recommit",
+    allowMonolithWriteFallback: false,
+    forbidNaiveArchiveRepoint: true,
+    inventoryCurrent: currentInv,
+    inventoryArchive: archiveInv,
+    puts: write.puts,
+    pointer: write.pointer,
+    pointerIfMatch: write.pointerIfMatch,
+  };
+}
+
+/**
+ * Production 이전 중단 조건: monolith get≠head 이면 강제 이전 금지.
+ */
+export function shouldAbortProductionMigrate({ monolithGetEtag, monolithHeadEtag, monolithItemCount }) {
+  const paired =
+    Boolean(monolithGetEtag) &&
+    Boolean(monolithHeadEtag) &&
+    String(monolithGetEtag) === String(monolithHeadEtag);
+  if (!paired && Number(monolithItemCount) > 0) {
+    return {
+      abort: true,
+      reason: "production_monolith_etag_mismatch",
+      escalateToKv: true,
+      forceMigrate: false,
+      report: "GET/HEAD ETag 불일치 — 강제 이전 금지. 중단 후 보고.",
+    };
+  }
+  if (!paired) {
+    return {
+      abort: true,
+      reason: "production_monolith_etag_unpaired_empty_or_missing",
+      escalateToKv: false,
+      forceMigrate: false,
+      report: "ETag 페어링 실패 — 빈 스토어여도 강제 pointer 생성 전 보고.",
+    };
+  }
+  return { abort: false, reason: "etag_paired", forceMigrate: false };
 }

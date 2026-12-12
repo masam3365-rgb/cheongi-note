@@ -18,8 +18,11 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  decidePointerBootstrap,
+  gateStorageWriteFreeze,
   planMigrateMonolithToPointer,
   planPointerCasWrite,
+  verifyMigrationInventories,
   verifySnapshotAgainstPointer,
 } from "./blobPointerCasDesign.mjs";
 
@@ -290,6 +293,14 @@ export function blobPersistenceActive() {
 }
 
 export function assertDurableWritesAllowed() {
+  const freeze = gateStorageWriteFreeze();
+  if (!freeze.ok) {
+    const err = new Error(freeze.message || "storage write freeze");
+    err.status = 503;
+    err.code = freeze.code || "STORAGE_WRITE_FREEZE";
+    throw err;
+  }
+
   if (process.env.VERCEL) {
     const creds = resolveBlobCredentials();
     if (!creds.ok || !creds.root || !creds.token || !creds.storeId) {
@@ -754,15 +765,58 @@ async function loadDocumentPointerCas(name, emptyFactory, normalize) {
     };
   }
 
-  // pointer 없음 — 검증된 monolith 만 이주. 실패 시 빈 스토어(monolith 유지·미삭제)
+  // pointer 없음 — 검증된 monolith 만 이주. monolith 항목이 있으면 빈 bootstrap 금지.
+  const itemKey = String(name) === "reviews" ? "reviews" : "orders";
   const monolith = await readBlobDocument(name, { consistent: true });
-  if (monolith?.data && monolith.etag) {
+  const monolithRows = Array.isArray(monolith?.data?.[itemKey]) ? monolith.data[itemKey] : [];
+  const monolithPaired = Boolean(monolith?.data && monolith?.etag);
+  const boot = decidePointerBootstrap({
+    pointerExists: false,
+    monolithItemCount: monolithRows.length,
+    monolithPaired,
+  });
+
+  if (boot.action === "abort") {
+    logCasEvent({
+      name,
+      stage: "pointer_migrate_from_monolith",
+      reason: boot.reason,
+      hasIfMatch: false,
+    });
+    const err = new Error(
+      "기존 문서가 있으나 ETag 페어링 실패로 pointer 이주를 중단합니다. 빈 스토어로 시작하지 않습니다.",
+    );
+    err.status = 503;
+    err.code = "STORAGE_MIGRATE_BLOCKED";
+    err.escalateToKv = true;
+    throw err;
+  }
+
+  if (boot.action === "migrate" && monolith?.data && monolith.etag) {
     const plan = planMigrateMonolithToPointer({
       monolithStore: monolith.data,
       monolithGetEtag: monolith.etag,
       monolithHeadEtag: monolith.etag,
+      itemKey,
     });
     if (plan.ok) {
+      const inventoryCheck = verifyMigrationInventories(
+        plan.inventoryBefore,
+        plan.puts[0].body,
+        itemKey,
+      );
+      if (!inventoryCheck.ok) {
+        logCasEvent({
+          name,
+          stage: "pointer_migrate_from_monolith",
+          reason: `inventory_${inventoryCheck.reason}`,
+          hasIfMatch: false,
+        });
+        const err = new Error("이전 재고 검증 실패. 빈 pointer 생성을 거부합니다.");
+        err.status = 503;
+        err.code = "STORAGE_MIGRATE_INVENTORY_MISMATCH";
+        throw err;
+      }
       const snapPut = await blobPutJson(
         blobSnapshotPath(name, plan.pointer.snapshotId),
         plan.puts[0].body,
@@ -799,14 +853,28 @@ async function loadDocumentPointerCas(name, emptyFactory, normalize) {
         reason: "migrate_put_failed",
         hasIfMatch: false,
       });
+      const err = new Error("pointer 이주 put 실패. 기존 monolith를 유지하며 빈 스토어로 전환하지 않습니다.");
+      err.status = 503;
+      err.code = "STORAGE_MIGRATE_PUT_FAILED";
+      throw err;
     }
-  } else if (monolith?.data && !monolith.etag) {
     logCasEvent({
       name,
       stage: "pointer_migrate_from_monolith",
-      reason: "monolith_unpaired_skip_migrate",
+      reason: plan.reason || "migrate_plan_failed",
       hasIfMatch: false,
     });
+    const err = new Error("pointer 이주 계획 실패. 빈 스토어 bootstrap을 거부합니다.");
+    err.status = 503;
+    err.code = "STORAGE_MIGRATE_PLAN_FAILED";
+    throw err;
+  }
+
+  if (boot.action !== "empty_ok") {
+    const err = new Error("pointer bootstrap 조건을 충족하지 않습니다.");
+    err.status = 503;
+    err.code = "STORAGE_BOOTSTRAP_REFUSED";
+    throw err;
   }
 
   return {

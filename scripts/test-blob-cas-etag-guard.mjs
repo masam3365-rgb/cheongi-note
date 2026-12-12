@@ -280,15 +280,16 @@ check("S2_migrate_blocked_when_monolith_unpaired", () => {
   assert.match(m.reason, /migrate_blocked_/);
 });
 
-check("S2_migrate_plan_keeps_rollback_monolith", () => {
+check("S2_migrate_plan_forbids_monolith_write_fallback", () => {
   const m = planMigrateMonolithToPointer({
     monolithStore: { revision: 13, orders: [{ id: "1" }], casCommit: "c" },
     monolithGetEtag: '"m"',
     monolithHeadEtag: '"m"',
   });
   assert.equal(m.ok, true);
-  assert.equal(m.rollback.keepMonolithPath, true);
-  assert.deepEqual(m.rollback.readOrder, ["pointer+snapshot", "monolith_fallback"]);
+  assert.equal(m.rollback.keepMonolithPathAsArchive, true);
+  assert.equal(m.rollback.allowMonolithWriteFallback, false);
+  assert.equal(m.rollback.restoreVia, "previous_snapshot_or_pointer_repoint");
 });
 
 check("S2_same_size_different_content_hash_differs", () => {
