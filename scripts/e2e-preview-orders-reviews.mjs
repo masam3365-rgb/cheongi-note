@@ -15,9 +15,9 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 
-const EXPECTED_DEPLOY = "https://dalbit-sajugwan-iosj8aekq-masam3365-3236.vercel.app";
+const EXPECTED_DEPLOY = "https://dalbit-sajugwan-bguz8pvzr-masam3365-3236.vercel.app";
 const DEPLOY = EXPECTED_DEPLOY;
-const EXPECTED_HOST = "dalbit-sajugwan-iosj8aekq-masam3365-3236.vercel.app";
+const EXPECTED_HOST = "dalbit-sajugwan-bguz8pvzr-masam3365-3236.vercel.app";
 const BLOCKED_HOSTS = new Set([
   "dalbit-sajugwan.vercel.app",
   "www.dalbit-sajugwan.vercel.app",
@@ -334,7 +334,7 @@ function assertNoProductionRedirect(out, label) {
   for (const line of String(out || "").split(/\r?\n/)) {
     if (!/^location:/i.test(line)) continue;
     const loc = line.replace(/^location:\s*/i, "").trim().toLowerCase();
-    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("iosj8aekq")) {
+    if (loc.includes("dalbit-sajugwan.vercel.app") && !loc.includes("bguz8pvzr")) {
       throw Object.assign(new Error("redirect_to_production_blocked"), { code: "ABORT", label });
     }
     if (loc.includes("249ki3w52")) {
@@ -1023,7 +1023,14 @@ try {
   }
   // 원문 주문번호는 리포트에서 제거
   REPORT.created.orderNumbers = undefined;
-  console.log(redact(REPORT));
+  const printed = redact(REPORT);
+  console.log(printed);
+  try {
+    const outPath = path.join(process.cwd(), "output", "e2e-preview-last.json");
+    writeFileSync(outPath, `${printed}\n`, "utf8");
+  } catch {
+    /* 리포트 파일 실패는 E2E 판정을 바꾸지 않음 */
+  }
   clearPreviewPassword();
   process.exit(exitCode || (REPORT.checks.some((c) => c.status === "fail") ? 1 : 0));
 }

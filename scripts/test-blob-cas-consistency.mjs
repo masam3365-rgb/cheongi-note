@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {
   evaluateCasVerify,
+  decidePostPutVerifyOutcome,
   selectChangedItemRows,
   logCasEvent,
   resolveDocPutMode,
@@ -129,6 +130,52 @@ assert.equal(assertPairedSnapshot({ revision: 3, etag: null, source: "blob" }).r
   assert.equal(describeEtag('"x"').quoted, true);
   assert.equal(describeEtag('W/"x"').weak, true);
   assert.equal(describeEtag("").present, false);
+}
+
+// --- put 성공 후 verify: RYW 지연은 mutate 재시도가 아니라 accept ---
+{
+  const ok = decidePostPutVerifyOutcome({
+    verified: { ok: true, reason: "revision_and_commit_match" },
+    verifyAttempt: 1,
+    verifyMaxAttempts: 6,
+  });
+  assert.equal(ok.action, "success");
+}
+{
+  const retry = decidePostPutVerifyOutcome({
+    verified: { ok: false, reason: "stale_or_incomplete_read", gotRevision: 0 },
+    verifyAttempt: 2,
+    verifyMaxAttempts: 6,
+  });
+  assert.equal(retry.action, "retry_verify");
+}
+{
+  const accept = decidePostPutVerifyOutcome({
+    verified: { ok: false, reason: "missing_document", gotRevision: null },
+    verifyAttempt: 6,
+    verifyMaxAttempts: 6,
+    putEvidence: true,
+  });
+  assert.equal(accept.action, "accept_put");
+  assert.match(String(accept.warning), /cas_verify_deferred/);
+}
+{
+  const noEvidence = decidePostPutVerifyOutcome({
+    verified: { ok: false, reason: "missing_document", gotRevision: null },
+    verifyAttempt: 6,
+    verifyMaxAttempts: 6,
+    putEvidence: false,
+  });
+  assert.equal(noEvidence.action, "conflict_retry_mutate");
+}
+{
+  const conflict = decidePostPutVerifyOutcome({
+    verified: { ok: false, reason: "newer_revision_won", gotRevision: 9 },
+    verifyAttempt: 6,
+    verifyMaxAttempts: 6,
+    putEvidence: true,
+  });
+  assert.equal(conflict.action, "conflict_retry_mutate");
 }
 
 console.log(

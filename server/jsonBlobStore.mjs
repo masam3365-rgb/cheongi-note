@@ -9,7 +9,8 @@
  *
  * Preview ETag 진단(2026-12-12): get ETag ≡ head ETag, get-etag ifMatch 성공.
  * → CDN get vs API head 불일치 가설은 기각. head 이중 조회 페어링은 지연·레이스만 키우므로 사용하지 않음.
- * 기존 주문 409는 동시 mutate + (구) item-first 레이스 창 + 409 code 미전달(unknown_409) 쪽이 유력.
+ * 첫 주문 STORAGE_CONFLICT: 조건부 put 성공 후 verify RYW 지연을 mutate 재시도로 오인하면
+ *   중복 insert·허위 409가 난다 → put 성공 후에는 verify만 재시도하고, 최종 RYW 미확인 시 put을 인정.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -17,6 +18,8 @@ import path from "node:path";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const CAS_MAX_ATTEMPTS = 8;
+/** put 성공 후 read-your-write 지연 대비 — mutate 재시도(중복 insert) 금지 */
+const CAS_VERIFY_MAX_ATTEMPTS = 6;
 
 /** Production 전용 Blob 루트 — 변경·이관 금지 */
 export const BLOB_ROOT_PRODUCTION = "dalbit-store";
@@ -381,6 +384,8 @@ async function blobGetJson(pathname, options = {}) {
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const text = await streamToText(result.stream);
     if (!text.trim()) return null;
+    // etag 는 반드시 동일 get 응답에서만 사용.
+    // head 로 etag 만 보완하면 stale body + fresh etag 조합으로 최신 문서를 덮어쓸 수 있어 금지.
     return {
       data: JSON.parse(text),
       etag: result.blob?.etag ? String(result.blob.etag) : null,
@@ -528,6 +533,38 @@ export function evaluateCasVerify({ expectedRevision, expectedCommit, got }) {
     return { ok: false, reason: "commit_token_mismatch", gotRevision };
   }
   return { ok: true, reason: "revision_and_commit_match", gotRevision };
+}
+
+/**
+ * 조건부 put 이 이미 성공한 뒤의 verify 결과 처리.
+ * - verify 성공 → success
+ * - 아직 재시도 가능 → retry_verify
+ * - 더 높은 revision 이 보임 → conflict_retry_mutate (진짜 경합; mutator·dedupe 가 재적용)
+ * - 그 외 RYW 지연 → accept_put (mutate 재적용 금지)
+ * 전제: blobPutJson 이 ok:true 를 반환한 뒤에만 호출 (ifMatch/create_only 가 Blob 에 커밋됨).
+ * putEvidence: put 응답 etag 또는 createOnly 성공 — 증거 없으면 accept_put 금지.
+ */
+export function decidePostPutVerifyOutcome({
+  verified,
+  verifyAttempt,
+  verifyMaxAttempts,
+  putEvidence = false,
+}) {
+  if (verified?.ok) return { action: "success", warning: null };
+  const attempt = Number(verifyAttempt || 1);
+  const max = Number(verifyMaxAttempts || CAS_VERIFY_MAX_ATTEMPTS);
+  if (attempt < max) return { action: "retry_verify", warning: null };
+  const reason = String(verified?.reason || "");
+  if (reason === "newer_revision_won") {
+    return { action: "conflict_retry_mutate", warning: null };
+  }
+  if (!putEvidence) {
+    return { action: "conflict_retry_mutate", warning: null };
+  }
+  return {
+    action: "accept_put",
+    warning: `cas_verify_deferred:${reason || "unknown"}`,
+  };
 }
 
 async function writeLocal(filePath, data) {
@@ -761,29 +798,56 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     };
   }
 
-  // 저장 직후: consistent read 로 revision + commitToken 확인
-  const verifyRead = await readBlobDocument(name, { consistent: true });
-  const verified = evaluateCasVerify({
-    expectedRevision: nextRevision,
-    expectedCommit: commitToken,
-    got: verifyRead?.data,
-  });
-  if (!verified.ok) {
-    logCasEvent({
-      name,
-      stage: "verify",
-      attempt,
+  // 조건부 put 성공 = CAS 승리. verify 실패만으로 mutate를 다시 돌리면
+  // 첫 주문에도 중복 insert·허위 STORAGE_CONFLICT 가 난다 → verify 만 재시도.
+  let verifyRead = null;
+  let verified = { ok: false, reason: "missing_document", gotRevision: null };
+  let verifyDecision = { action: "retry_verify", warning: null };
+  for (let vAttempt = 1; vAttempt <= CAS_VERIFY_MAX_ATTEMPTS; vAttempt += 1) {
+    verifyRead = await readBlobDocument(name, { consistent: true });
+    verified = evaluateCasVerify({
       expectedRevision: nextRevision,
-      gotRevision: verified.gotRevision,
-      reason: verified.reason,
-      hasIfMatch: Boolean(ifMatch),
+      expectedCommit: commitToken,
+      got: verifyRead?.data,
     });
-    return {
-      ok: false,
-      conflict: true,
-      error: `cas_verify_${verified.reason}`,
-      durable: true,
-    };
+    const putEvidence = Boolean(docPut.etag) || createOnly;
+    verifyDecision = decidePostPutVerifyOutcome({
+      verified,
+      verifyAttempt: vAttempt,
+      verifyMaxAttempts: CAS_VERIFY_MAX_ATTEMPTS,
+      putEvidence,
+    });
+    if (verifyDecision.action === "success") break;
+    if (verifyDecision.action === "conflict_retry_mutate") {
+      logCasEvent({
+        name,
+        stage: "verify",
+        attempt,
+        expectedRevision: nextRevision,
+        gotRevision: verified.gotRevision,
+        reason: verified.reason,
+        hasIfMatch: Boolean(ifMatch),
+      });
+      return {
+        ok: false,
+        conflict: true,
+        error: `cas_verify_${verified.reason}`,
+        durable: true,
+      };
+    }
+    if (verifyDecision.action === "accept_put") {
+      logCasEvent({
+        name,
+        stage: "verify_accept_after_put",
+        attempt,
+        expectedRevision: nextRevision,
+        gotRevision: verified.gotRevision,
+        reason: verified.reason,
+        hasIfMatch: Boolean(ifMatch),
+      });
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 40 * vAttempt + Math.floor(Math.random() * 40)));
   }
 
   let itemSync = "skipped";
@@ -854,6 +918,16 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     /* Blob 성공이면 로컬 실패 무시 */
   }
 
+  const warnings = [];
+  if (verifyDecision.action === "accept_put" && verifyDecision.warning) {
+    warnings.push(verifyDecision.warning);
+  }
+  if (itemSync === "pending") {
+    warnings.push(
+      "문서 저장은 완료됐으나 일부 항목 보조 저장이 지연되었습니다. 다음 저장 시 재동기화합니다.",
+    );
+  }
+
   return {
     ok: true,
     path: "blob",
@@ -862,10 +936,7 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, pr
     store: payload,
     etag: docPut.etag || verifyRead?.etag || null,
     itemSync,
-    warning:
-      itemSync === "pending"
-        ? "문서 저장은 완료됐으나 일부 항목 보조 저장이 지연되었습니다. 다음 저장 시 재동기화합니다."
-        : undefined,
+    warning: warnings.length ? warnings.join(" | ") : undefined,
   };
 }
 
