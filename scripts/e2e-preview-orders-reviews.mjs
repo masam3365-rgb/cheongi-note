@@ -15,9 +15,9 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 
-const EXPECTED_DEPLOY = "https://dalbit-sajugwan-5d0cm2v8a-masam3365-3236.vercel.app";
+const EXPECTED_DEPLOY = "https://dalbit-sajugwan-i7q4rzqld-masam3365-3236.vercel.app";
 const DEPLOY = EXPECTED_DEPLOY;
-const EXPECTED_HOST = "dalbit-sajugwan-5d0cm2v8a-masam3365-3236.vercel.app";
+const EXPECTED_HOST = "dalbit-sajugwan-i7q4rzqld-masam3365-3236.vercel.app";
 const BLOCKED_HOSTS = new Set([
   "dalbit-sajugwan.vercel.app",
   "www.dalbit-sajugwan.vercel.app",
