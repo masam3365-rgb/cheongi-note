@@ -964,7 +964,11 @@ try {
     });
     assertSafePayload(revCreate.data, "review_create");
     const reviewId = revCreate.data?.review?.id;
-    check("review_create", Boolean(reviewId) ? "pass" : "fail", { httpStatus: revCreate.status });
+    check("review_create", Boolean(reviewId) ? "pass" : "fail", {
+      httpStatus: revCreate.status,
+      code: revCreate.data?.code || null,
+      conflictKind: classifyHttp409(revCreate.data, revCreate.status).kind,
+    });
     if (!reviewId) throw Object.assign(new Error("review_create_failed"), { code: "ABORT" });
     REPORT.created.reviewIds.push(reviewId);
 

@@ -306,8 +306,8 @@ const summary = {
   fail: failed.length,
   results,
   scheme1Wired: "server/jsonBlobStore.mjs resolveCasReadEtag + blobGetJson guard",
-  scheme2WiredPreviewOrdersOnly: true,
-  scheme2Module: "server/blobPointerCasDesign.mjs + jsonBlobStore orders/v2 pointer lane",
+  scheme2WiredPreviewOrdersAndReviews: true,
+  scheme2Module: "server/blobPointerCasDesign.mjs + jsonBlobStore {orders|reviews}/v2 pointer lane",
 };
 
 console.log(JSON.stringify(summary, null, 2));

@@ -12,7 +12,7 @@
  * 방안 1 가드: get.etag === head.etag 일 때만 CAS ifMatch 에 사용. 불일치 시 etag=null → put 거부·재시도·최종 409.
  * size 만으로 head ETag 를 채택하지 않음(동일 크기·다른 본문 유실 위험).
  * 첫 주문: 조건부 put 성공 후 verify RYW 를 mutate 재시도로 오인하지 않음(accept_put / verify-only).
- * Preview orders 만 방안 2: orders/v2/pointer + snapshots (orders.json 삭제·덮어쓰기 금지, 전환 후 쓰기 폴백 금지).
+ * Preview orders·reviews 방안 2: {name}/v2/pointer + snapshots (monolith json 삭제·덮어쓰기 금지, 전환 후 쓰기 폴백 금지).
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -345,20 +345,26 @@ function blobItemPendingPath(name, root = requireBlobRoot()) {
   return `${root}/${name}.item-pending.json`;
 }
 
-/** Preview orders 방안 2 — monolith orders.json 과 분리 */
-function blobOrdersPointerPath(root = requireBlobRoot()) {
-  return `${root}/orders/v2/pointer.json`;
+/** Preview 방안 2 — monolith `{name}.json` 과 분리된 pointer/snapshot */
+function blobPointerPath(name, root = requireBlobRoot()) {
+  return `${root}/${name}/v2/pointer.json`;
 }
 
-function blobOrdersSnapshotPath(snapshotId, root = requireBlobRoot()) {
-  return `${root}/orders/v2/snapshots/${String(snapshotId)}.json`;
+function blobSnapshotPath(name, snapshotId, root = requireBlobRoot()) {
+  return `${root}/${name}/v2/snapshots/${String(snapshotId)}.json`;
 }
 
-/** Preview 환경의 orders 문서만 포인터 CAS */
-export function usePreviewOrdersPointerCas(name) {
-  if (String(name) !== "orders") return false;
+/** Preview 환경 orders·reviews 만 포인터 CAS (Production monolith 유지) */
+export function usePreviewPointerCas(name) {
+  const n = String(name);
+  if (n !== "orders" && n !== "reviews") return false;
   if (!blobPersistenceActive()) return false;
   return resolveBlobStoreRoot().env === "preview";
+}
+
+/** @deprecated use usePreviewPointerCas */
+export function usePreviewOrdersPointerCas(name) {
+  return usePreviewPointerCas(name) && String(name) === "orders";
 }
 
 async function readLocal(filePath) {
@@ -412,11 +418,14 @@ const GET_HEAD_ETAG_ALIGN_ATTEMPTS = 3;
 
 /**
  * @param {string} pathname
- * @param {{ consistent?: boolean }} [options] consistent=true → useCache:false (SDK 2.6.1+/2.9.0)
+ * @param {{ consistent?: boolean, requireHeadPair?: boolean }} [options]
+ *   consistent=true → useCache:false
+ *   requireHeadPair=false → 불변 스냅샷 본문 전용(contentHash 검증). ifMatch 용 etag 로 쓰지 않음.
  * @returns {Promise<{ data: object, etag: string | null } | null>}
  */
 async function blobGetJson(pathname, options = {}) {
   const consistent = options.consistent !== false;
+  const requireHeadPair = options.requireHeadPair !== false;
   const creds = resolveBlobCredentials();
   if (!creds.ok || !creds.token || !creds.storeId) return null;
   try {
@@ -442,6 +451,11 @@ async function blobGetJson(pathname, options = {}) {
       }
       lastData = data;
       const getEtag = result.blob?.etag ? String(result.blob.etag) : null;
+
+      if (!requireHeadPair) {
+        // 스냅샷 본문만 — CAS ifMatch 는 pointer etag 사용
+        return { data, etag: null };
+      }
 
       let headEtag = null;
       try {
@@ -667,26 +681,30 @@ async function readBlobDocument(name, options = {}) {
 }
 
 /**
- * Preview orders 방안 2 로드.
+ * Preview 방안 2 로드 (orders|reviews).
  * - pointer 존재: snapshot + hash 검증. 쓰기용 etag 는 pointer get≡head 일 때만.
- * - pointer 없음: monolith 가 get≡head 이면 이주(createOnly). orders.json 은 삭제·overwrite 안 함.
+ * - pointer 없음: monolith 가 get≡head 이면 이주(createOnly). `{name}.json` 삭제·overwrite 안 함.
  * - 전환 후 monolith 쓰기 폴백 없음.
  */
-async function loadOrdersPointerCas(emptyFactory, normalize) {
-  const pointerPath = blobOrdersPointerPath();
+async function loadDocumentPointerCas(name, emptyFactory, normalize) {
+  const pointerPath = blobPointerPath(name);
   const pointerGot = await blobGetJson(pointerPath, { consistent: true });
 
   if (pointerGot?.data && pointerGot.data.snapshotId) {
     const pointer = pointerGot.data;
-    const snapGot = await blobGetJson(blobOrdersSnapshotPath(pointer.snapshotId), { consistent: true });
+    // 불변 스냅샷: 본문+contentHash 가 진실. head 페어링 재시도로 지연시키지 않음.
+    const snapGot = await blobGetJson(blobSnapshotPath(name, pointer.snapshotId), {
+      consistent: true,
+      requireHeadPair: false,
+    });
     if (!snapGot?.data) {
       logCasEvent({
-        name: "orders",
+        name,
         stage: "pointer_snapshot_missing",
         reason: "snapshot_not_found",
         hasIfMatch: false,
       });
-      const err = new Error("주문 스냅샷을 읽지 못했습니다. 저장을 중단합니다.");
+      const err = new Error("문서 스냅샷을 읽지 못했습니다. 저장을 중단합니다.");
       err.status = 503;
       err.code = "STORAGE_SNAPSHOT_MISSING";
       throw err;
@@ -694,12 +712,12 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
     const verified = verifySnapshotAgainstPointer(pointer, snapGot.data);
     if (!verified.ok) {
       logCasEvent({
-        name: "orders",
+        name,
         stage: "pointer_hash_guard",
         reason: verified.reason,
         hasIfMatch: false,
       });
-      const err = new Error("주문 스냅샷 무결성 검증에 실패했습니다. 저장을 중단합니다.");
+      const err = new Error("문서 스냅샷 무결성 검증에 실패했습니다. 저장을 중단합니다.");
       err.status = 503;
       err.code = "STORAGE_HASH_MISMATCH";
       throw err;
@@ -716,7 +734,7 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
     const escalateToKv = !pointerGot.etag;
     if (escalateToKv) {
       logCasEvent({
-        name: "orders",
+        name,
         stage: "pointer_etag_unpaired",
         reason: "get_head_etag_mismatch",
         hasIfMatch: false,
@@ -736,8 +754,8 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
     };
   }
 
-  // pointer 없음 — 검증된 monolith 만 이주. 실패 시 빈 스토어로 시작(orders.json 유지·미삭제)
-  const monolith = await readBlobDocument("orders", { consistent: true });
+  // pointer 없음 — 검증된 monolith 만 이주. 실패 시 빈 스토어(monolith 유지·미삭제)
+  const monolith = await readBlobDocument(name, { consistent: true });
   if (monolith?.data && monolith.etag) {
     const plan = planMigrateMonolithToPointer({
       monolithStore: monolith.data,
@@ -746,7 +764,7 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
     });
     if (plan.ok) {
       const snapPut = await blobPutJson(
-        blobOrdersSnapshotPath(plan.pointer.snapshotId),
+        blobSnapshotPath(name, plan.pointer.snapshotId),
         plan.puts[0].body,
         { createOnly: true },
       );
@@ -754,7 +772,7 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
         const ptrPut = await blobPutJson(pointerPath, plan.pointer, { createOnly: true });
         if (ptrPut.ok) {
           logCasEvent({
-            name: "orders",
+            name,
             stage: "pointer_migrate_from_monolith",
             reason: "migrated",
             expectedRevision: plan.pointer.revision,
@@ -776,7 +794,7 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
         }
       }
       logCasEvent({
-        name: "orders",
+        name,
         stage: "pointer_migrate_from_monolith",
         reason: "migrate_put_failed",
         hasIfMatch: false,
@@ -784,7 +802,7 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
     }
   } else if (monolith?.data && !monolith.etag) {
     logCasEvent({
-      name: "orders",
+      name,
       stage: "pointer_migrate_from_monolith",
       reason: "monolith_unpaired_skip_migrate",
       hasIfMatch: false,
@@ -800,15 +818,15 @@ async function loadOrdersPointerCas(emptyFactory, normalize) {
 }
 
 /**
- * Preview orders 포인터 CAS 저장 — orders.json 쓰기 없음.
+ * Preview 포인터 CAS 저장 — monolith `{name}.json` 쓰기 없음.
  */
-async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt = 1) {
+async function saveDocumentPointerCas(name, store, previousPointerCas, itemKey, attempt = 1) {
   const prevPointer = previousPointerCas?.pointer || null;
   const prevSnap = previousPointerCas?.snapshotRaw || null;
 
   if (previousPointerCas?.escalateToKv) {
     logCasEvent({
-      name: "orders",
+      name,
       stage: "pointer_cas_abort",
       attempt,
       reason: "pointer_get_head_etag_mismatch",
@@ -834,7 +852,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
 
   if (!plan.ok) {
     logCasEvent({
-      name: "orders",
+      name,
       stage: "pointer_cas_abort",
       attempt,
       reason: plan.reason,
@@ -851,7 +869,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
 
   for (const put of plan.puts) {
     if (put.pathKind === "snapshot") {
-      const r = await blobPutJson(blobOrdersSnapshotPath(put.snapshotId), put.body, {
+      const r = await blobPutJson(blobSnapshotPath(name, put.snapshotId), put.body, {
         createOnly: true,
       });
       if (!r.ok) {
@@ -863,7 +881,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
         };
       }
     } else if (put.pathKind === "pointer") {
-      const r = await blobPutJson(blobOrdersPointerPath(), put.body, {
+      const r = await blobPutJson(blobPointerPath(name), put.body, {
         createOnly: put.op === "create_only",
         ifMatch: put.op === "if_match" ? put.ifMatch : null,
       });
@@ -884,7 +902,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
     const previousRows =
       prevSnap && Array.isArray(prevSnap[itemKey]) ? prevSnap[itemKey] : null;
     const changed = selectChangedItemRows(payload[itemKey], previousRows);
-    const pendingIds = await loadPendingItemIds("orders");
+    const pendingIds = await loadPendingItemIds(name);
     const byId = new Map(payload[itemKey].filter((row) => row?.id).map((row) => [String(row.id), row]));
     const toWriteMap = new Map(changed.map((row) => [String(row.id), row]));
     for (const id of pendingIds) {
@@ -896,13 +914,13 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
       itemSync = "none";
       if (pendingIds.length) {
         try {
-          await savePendingItemIds("orders", [], payload.revision);
+          await savePendingItemIds(name, [], payload.revision);
         } catch {
           /* ignore */
         }
       }
     } else {
-      const failedIds = await putItemRows("orders", toWrite, {
+      const failedIds = await putItemRows(name, toWrite, {
         revision: payload.revision,
         updatedAt: payload.updatedAt,
         casCommit: payload.casCommit,
@@ -910,7 +928,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
       if (failedIds.length) {
         itemSync = "pending";
         try {
-          await savePendingItemIds("orders", failedIds, payload.revision);
+          await savePendingItemIds(name, failedIds, payload.revision);
         } catch {
           /* ignore */
         }
@@ -918,7 +936,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
         itemSync = "ok";
         if (pendingIds.length) {
           try {
-            await savePendingItemIds("orders", [], payload.revision);
+            await savePendingItemIds(name, [], payload.revision);
           } catch {
             /* ignore */
           }
@@ -928,7 +946,7 @@ async function saveOrdersPointerCas(store, previousPointerCas, itemKey, attempt 
   }
 
   try {
-    await writeLocal(localPath("orders"), payload);
+    await writeLocal(localPath(name), payload);
   } catch {
     /* ignore */
   }
@@ -961,8 +979,8 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
     }
   }
 
-  if (usePreviewOrdersPointerCas(name)) {
-    return loadOrdersPointerCas(emptyFactory, normalize);
+  if (usePreviewPointerCas(name)) {
+    return loadDocumentPointerCas(name, emptyFactory, normalize);
   }
 
   const candidates = [];
@@ -1375,7 +1393,7 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
       const data = loaded.data;
       const baseRevision = Number(data.revision || 0);
       const baseEtag = loaded.etag || null;
-      const pointerLane = usePreviewOrdersPointerCas(name);
+      const pointerLane = usePreviewPointerCas(name);
 
       if (pointerLane && loaded.pointerCas?.escalateToKv) {
         lastError = "pointer_etag_mismatch_escalate_kv";
@@ -1426,7 +1444,8 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
       store.updatedAt = new Date().toISOString();
 
       if (blobPersistenceActive() && pointerLane) {
-        const cas = await saveOrdersPointerCas(
+        const cas = await saveDocumentPointerCas(
+          name,
           store,
           {
             ...(loaded.pointerCas || { active: true }),
@@ -1554,15 +1573,15 @@ export function persistenceHint() {
     };
   }
   if (blobPersistenceActive()) {
-    const pointerOrders = creds.env === "preview";
+    const pointerPreview = creds.env === "preview";
     return {
-      mode: pointerOrders ? "blob-pointer-cas" : "blob-cas",
+      mode: pointerPreview ? "blob-pointer-cas" : "blob-cas",
       durable: true,
       env: creds.env,
       root: creds.root,
       source: creds.source,
-      message: pointerOrders
-        ? `Vercel Blob Preview · orders pointer+snapshot CAS · ${creds.source} · ${creds.root}/orders/v2/ (monolith orders.json 쓰기 폴백 없음)`
+      message: pointerPreview
+        ? `Vercel Blob Preview · orders/reviews pointer+snapshot CAS · ${creds.source} · ${creds.root}/{{orders|reviews}}/v2/ (monolith 쓰기 폴백 없음)`
         : `Vercel Blob(private) + revision CAS · ${creds.source} · 루트 ${creds.root}/. Preview는 PREVIEW_BLOB_*, Production은 BLOB_* 만 사용합니다.`,
     };
   }
