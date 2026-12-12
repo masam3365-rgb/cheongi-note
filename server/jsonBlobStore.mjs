@@ -3,6 +3,7 @@
  * - 로컬: data/<name>.json
  * - Vercel Blob(private): 문서 본체 + revision CAS 재시도(인스턴스 간 덮어쓰기 완화)
  * - 주문/후기 항목은 items/{id}.json 개별 기록 후 index 갱신(부분 유실 완충)
+ * - Production: dalbit-store/  / Preview: dalbit-preview-store/  (운영 경로 이동·삭제·덮어쓰기 금지)
  * 프로세스 메모리 락만으로 안전하다고 보지 않음 — Blob 재조회·revision 검증 필수.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -11,11 +12,94 @@ import path from "node:path";
 const DATA_DIR = path.join(process.cwd(), "data");
 const CAS_MAX_ATTEMPTS = 8;
 
+/** Production 전용 Blob 루트 — 변경·이관 금지 */
+export const BLOB_ROOT_PRODUCTION = "dalbit-store";
+/** Preview 전용 Blob 루트 — 테스트 데이터만 */
+export const BLOB_ROOT_PREVIEW = "dalbit-preview-store";
+/** vercel dev 등 development 환경 */
+export const BLOB_ROOT_DEVELOPMENT = "dalbit-dev-store";
+
 /** @type {Map<string, Promise<unknown>>} */
 const locks = new Map();
 
 export function blobEnabled() {
   return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || "").trim());
+}
+
+/**
+ * VERCEL_ENV 기준으로 Blob 저장 루트를 결정한다.
+ * - production → dalbit-store (기존 운영 경로 유지)
+ * - preview → dalbit-preview-store
+ * - development → dalbit-dev-store
+ * - 로컬(비 Vercel): 루트 null → 로컬 파일. Blob을 쓰려면 DALBIT_BLOB_ROOT(운영 루트 제외) 또는 VERCEL_ENV 명시
+ * - Vercel인데 환경 판별 실패 → ok:false (저장 차단)
+ *
+ * @returns {{ ok: boolean, env: string, root: string | null, reason?: string }}
+ */
+export function resolveBlobStoreRoot() {
+  const vercelEnv = String(process.env.VERCEL_ENV || "").trim().toLowerCase();
+
+  if (vercelEnv === "production") {
+    return { ok: true, env: "production", root: BLOB_ROOT_PRODUCTION };
+  }
+  if (vercelEnv === "preview") {
+    return { ok: true, env: "preview", root: BLOB_ROOT_PREVIEW };
+  }
+  if (vercelEnv === "development") {
+    return { ok: true, env: "development", root: BLOB_ROOT_DEVELOPMENT };
+  }
+
+  const onVercel = Boolean(process.env.VERCEL);
+  if (onVercel) {
+    return {
+      ok: false,
+      env: vercelEnv || "unknown",
+      root: null,
+      reason: "vercel_env_unresolved",
+    };
+  }
+
+  // 로컬: 명시적 격리 루트만 Blob에 허용(운영 dalbit-store 금지)
+  const override = String(process.env.DALBIT_BLOB_ROOT || "").trim().replace(/\/+$/, "");
+  if (override) {
+    if (override === BLOB_ROOT_PRODUCTION || override.startsWith(`${BLOB_ROOT_PRODUCTION}/`)) {
+      return {
+        ok: false,
+        env: "local",
+        root: null,
+        reason: "local_override_blocks_production_root",
+      };
+    }
+    return { ok: true, env: "local-override", root: override };
+  }
+
+  if (vercelEnv) {
+    return {
+      ok: false,
+      env: vercelEnv,
+      root: null,
+      reason: "local_vercel_env_unsupported",
+    };
+  }
+
+  return { ok: true, env: "local", root: null };
+}
+
+function storageEnvError(resolved) {
+  const err = new Error(
+    "저장 환경을 판별하지 못해 주문·후기를 저장하지 않습니다. Preview는 dalbit-preview-store, Production은 dalbit-store만 사용합니다.",
+  );
+  err.status = 503;
+  err.code = "STORAGE_ENV_UNRESOLVED";
+  err.details = { env: resolved?.env, reason: resolved?.reason || "unresolved" };
+  return err;
+}
+
+/** Blob private 경로를 실제로 사용할지 (토큰 + 판별된 비-null 루트) */
+export function blobPersistenceActive() {
+  if (!blobEnabled()) return false;
+  const resolved = resolveBlobStoreRoot();
+  return Boolean(resolved.ok && resolved.root);
 }
 
 export function assertDurableWritesAllowed() {
@@ -27,6 +111,18 @@ export function assertDurableWritesAllowed() {
     err.code = "STORAGE_NOT_DURABLE";
     throw err;
   }
+
+  if (process.env.VERCEL || blobEnabled()) {
+    const resolved = resolveBlobStoreRoot();
+    if (!resolved.ok) throw storageEnvError(resolved);
+    if (process.env.VERCEL && !resolved.root) throw storageEnvError(resolved);
+  }
+}
+
+function requireBlobRoot() {
+  const resolved = resolveBlobStoreRoot();
+  if (!resolved.ok || !resolved.root) throw storageEnvError(resolved);
+  return resolved.root;
 }
 
 function localPath(name) {
@@ -37,12 +133,12 @@ function tmpPath(name) {
   return path.join("/tmp", `cheongi-${name}.json`);
 }
 
-function blobDocPath(name) {
-  return `dalbit-store/${name}.json`;
+function blobDocPath(name, root = requireBlobRoot()) {
+  return `${root}/${name}.json`;
 }
 
-function blobItemPath(name, id) {
-  return `dalbit-store/${name}/items/${id}.json`;
+function blobItemPath(name, id, root = requireBlobRoot()) {
+  return `${root}/${name}/items/${id}.json`;
 }
 
 async function readLocal(filePath) {
@@ -92,6 +188,7 @@ async function writeLocal(filePath, data) {
 }
 
 async function readBlobDocument(name) {
+  if (!blobPersistenceActive()) return null;
   return blobGetJson(blobDocPath(name));
 }
 
@@ -190,7 +287,19 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey) {
 }
 
 export async function saveJsonDocument(name, data) {
-  if (blobEnabled()) {
+  if (blobEnabled() || process.env.VERCEL) {
+    const resolved = resolveBlobStoreRoot();
+    if (!resolved.ok || (process.env.VERCEL && !resolved.root)) {
+      return {
+        ok: false,
+        durable: false,
+        error: storageEnvError(resolved).message,
+        code: "STORAGE_ENV_UNRESOLVED",
+      };
+    }
+  }
+
+  if (blobPersistenceActive()) {
     const current = await readBlobDocument(name);
     const expected = Number(current?.revision || data.revision || 0);
     const itemKey = Array.isArray(data.orders) ? "orders" : Array.isArray(data.reviews) ? "reviews" : null;
@@ -243,7 +352,7 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
 
       store.updatedAt = new Date().toISOString();
 
-      if (blobEnabled()) {
+      if (blobPersistenceActive()) {
         const cas = await saveJsonDocumentBlobCas(name, store, baseRevision, itemKey);
         if (cas.ok) {
           return { result, persist: cas, store: cas.store || store };
@@ -273,21 +382,41 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
 }
 
 export function persistenceHint() {
-  if (blobEnabled()) {
+  const resolved = resolveBlobStoreRoot();
+  if (!resolved.ok) {
+    return {
+      mode: "blocked",
+      durable: false,
+      env: resolved.env,
+      root: null,
+      message:
+        "저장 환경(VERCEL_ENV)을 판별하지 못해 주문·후기 저장을 차단합니다. Preview는 dalbit-preview-store, Production은 dalbit-store만 사용합니다.",
+    };
+  }
+  if (blobPersistenceActive()) {
     return {
       mode: "blob-cas",
       durable: true,
-      message:
-        "Vercel Blob(private) + revision CAS로 저장합니다. 항목별 items/{id} 백업과 재조회 검증을 사용합니다.",
+      env: resolved.env,
+      root: resolved.root,
+      message: `Vercel Blob(private) + revision CAS · 루트 ${resolved.root}/. 항목별 items/{id} 백업과 재조회 검증을 사용합니다.`,
     };
   }
   if (process.env.VERCEL) {
     return {
       mode: "ephemeral",
       durable: false,
+      env: resolved.env,
+      root: resolved.root,
       message:
         "BLOB_READ_WRITE_TOKEN이 없습니다. 이 상태에서는 주문·후기 접수를 받지 않습니다. 상업 운영은 Hobby가 아닌 Pro 등에서 Blob을 연결하세요.",
     };
   }
-  return { mode: "local-file", durable: true, message: "로컬 data/*.json 에 저장합니다." };
+  return {
+    mode: "local-file",
+    durable: true,
+    env: resolved.env,
+    root: null,
+    message: "로컬 data/*.json 에 저장합니다.",
+  };
 }

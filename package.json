@@ -27,7 +27,10 @@
     "test:admin-api": "node --env-file=.env scripts/test-admin-api.mjs",
     "test:life-stages": "node src/lib/lifeStages.test.mjs",
     "test:career-free": "node src/lib/careerFreeSummary.test.mjs",
-    "test:phase5": "node scripts/test-phase5-orders-reviews.mjs"
+    "test:phase5": "node scripts/test-phase5-orders-reviews.mjs",
+    "test:blob-root": "node scripts/test-blob-store-root.mjs",
+    "test:ops": "node scripts/test-ops-finalize.mjs",
+    "prep:preview": "node scripts/prep-preview-e2e-checklist.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
