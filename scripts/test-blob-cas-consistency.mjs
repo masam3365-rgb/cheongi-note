@@ -197,7 +197,7 @@ console.log(
       concurrencyNote:
         "existing docs use ifMatch; first doc uses allowOverwrite:false create_only; revision/etag from same useCache:false get; doc commits before item puts",
       previewDiagNote:
-        "2026-12-12 live diag: get≡head etag, get-ifMatch works; head pairing not required",
+        "2026-12-12: _cas-diag get≡head OK; live orders.json get≠head sticky → scheme1 get≡head guard required",
     },
     null,
     2,

@@ -564,7 +564,8 @@ try {
     const persistence = list.data?.persistence || {};
     const sourceOk = persistence.source === "PREVIEW_BLOB";
     const rootOk = persistence.root === "dalbit-preview-store";
-    const modeOk = persistence.mode === "blob-cas";
+    const modeOk =
+      persistence.mode === "blob-cas" || persistence.mode === "blob-pointer-cas";
     check("admin_orders_list_preflight", list.data?.ok === true ? "pass" : "fail", { httpStatus: list.status });
     check("preview_store_only", sourceOk && rootOk && modeOk ? "pass" : "fail", {
       source: persistence.source || null,
