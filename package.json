@@ -34,6 +34,7 @@
     "test:blob-cas-delta": "node scripts/test-blob-cas-item-delta.mjs",
     "test:blob-cas-consistency": "node scripts/test-blob-cas-consistency.mjs",
     "test:blob-cas-guard": "node scripts/test-blob-cas-etag-guard.mjs",
+    "test:blob-empty-seed": "node scripts/test-blob-empty-seed-fallback.mjs",
     "test:prod-migrate-safety": "node scripts/test-prod-pointer-migration-safety.mjs",
     "prep:preview": "node scripts/prep-preview-e2e-checklist.mjs"
   },
