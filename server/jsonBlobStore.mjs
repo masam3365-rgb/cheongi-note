@@ -2,7 +2,7 @@
  * JSON 문서 영속 저장.
  * - 로컬: data/<name>.json
  * - Vercel Blob(private): 문서 본체 + revision CAS 재시도(인스턴스 간 덮어쓰기 완화)
- * - 주문/후기 항목은 items/{id}.json 개별 기록 후 index 갱신(부분 유실 완충)
+ * - 주문/후기 항목은 변경분(또는 previous 없을 때 전체)만 items/{id}.json 기록 후 index 갱신(부분 유실 완충)
  * - Production: BLOB_* + dalbit-store/  / Preview: PREVIEW_BLOB_* + dalbit-preview-store/
  * - Preview는 운영 BLOB_* 로 대체·폴백하지 않음
  * 프로세스 메모리 락만으로 안전하다고 보지 않음 — Blob 재조회·revision 검증 필수.
@@ -443,16 +443,38 @@ async function saveJsonDocumentLocal(name, data) {
 }
 
 /**
- * Blob CAS: expectedRevision과 일치할 때만 커밋으로 간주(재조회로 검증).
- * 항목 배열이 있으면 개별 items/{id}도 먼저 기록.
+ * items/{id} 에 다시 쓸 행만 고른다.
+ * - previousRows 없음: 전부 기록(안전 기본값 — 최초/비 mutate 경로)
+ * - 있음: id 신규이거나 body가 달라진 행만 기록 (기존 주문 보존, 불필요 put 제거)
+ * 문서 본체(json)는 항상 전체 스냅샷을 기록하므로 인덱스·revision 일관성은 유지된다.
  */
-async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey) {
+export function selectChangedItemRows(rows, previousRows) {
+  if (!Array.isArray(rows)) return [];
+  const current = rows.filter((row) => row?.id);
+  if (!Array.isArray(previousRows)) return current;
+  const prevMap = new Map(
+    previousRows.filter((row) => row?.id).map((row) => [String(row.id), row]),
+  );
+  return current.filter((row) => {
+    const prev = prevMap.get(String(row.id));
+    if (!prev) return true;
+    return JSON.stringify(prev) !== JSON.stringify(row);
+  });
+}
+
+/**
+ * Blob CAS: expectedRevision과 일치할 때만 커밋으로 간주(재조회로 검증).
+ * 항목은 변경분(또는 previous 미제공 시 전체)만 items/{id}에 기록 후 index 문서 갱신.
+ * @param {object | null} [previousData] mutate 직전 스냅샷 — 있으면 변경 item만 put
+ */
+async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey, previousData = null) {
   const nextRevision = Number(expectedRevision || 0) + 1;
   const payload = { ...data, revision: nextRevision, updatedAt: new Date().toISOString() };
 
   if (itemKey && Array.isArray(payload[itemKey])) {
-    for (const row of payload[itemKey]) {
-      if (!row?.id) continue;
+    const previousRows = previousData && Array.isArray(previousData[itemKey]) ? previousData[itemKey] : null;
+    const toWrite = selectChangedItemRows(payload[itemKey], previousRows);
+    for (const row of toWrite) {
       await blobPutJson(blobItemPath(name, row.id), {
         id: row.id,
         revision: nextRevision,
@@ -462,6 +484,7 @@ async function saveJsonDocumentBlobCas(name, data, expectedRevision, itemKey) {
     }
   }
 
+  // 소스 오브 트루스: 전체 문서 스냅샷 (기존 주문 포함)
   await blobPutJson(blobDocPath(name), payload);
 
   // 재조회로 커밋 확인(다른 인스턴스가 더 높은 revision을 썼으면 실패 → 재시도)
@@ -543,6 +566,7 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
     for (let attempt = 1; attempt <= CAS_MAX_ATTEMPTS; attempt += 1) {
       const { data } = await loadJsonDocument(name, emptyFactory, normalize);
       const baseRevision = Number(data.revision || 0);
+      const previousData = structuredClone(data);
       const store = structuredClone(data);
       let result;
       try {
@@ -554,7 +578,8 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
       store.updatedAt = new Date().toISOString();
 
       if (blobPersistenceActive()) {
-        const cas = await saveJsonDocumentBlobCas(name, store, baseRevision, itemKey);
+        // previousData: 변경되지 않은 기존 주문 item put 생략 (문서 전체 스냅샷은 유지)
+        const cas = await saveJsonDocumentBlobCas(name, store, baseRevision, itemKey, previousData);
         if (cas.ok) {
           return { result, persist: cas, store: cas.store || store };
         }
