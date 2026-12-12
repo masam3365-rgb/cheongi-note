@@ -470,11 +470,152 @@ const GET_HEAD_ETAG_ALIGN_ATTEMPTS = 3;
  *   requireHeadPair=false → 불변 스냅샷 본문 전용(contentHash 검증). ifMatch 용 etag 로 쓰지 않음.
  * @returns {Promise<{ data: object, etag: string | null } | null>}
  */
-async function blobGetJson(pathname, options = {}) {
+/**
+ * Blob get 결과 분류 — 빈 bootstrap 은 missing 만 허용.
+ * 인증·네트워크·손상·비-404 HTTP 는 error (빈 저장소로 취급 금지).
+ * @param {{
+ *   statusCode?: number | null,
+ *   hasStream?: boolean,
+ *   bodyText?: string | null,
+ *   parseOk?: boolean | null,
+ *   thrownMessage?: string | null,
+ *   thrownName?: string | null,
+ *   nullResult?: boolean,
+ * }} input
+ * @returns {{ status: "ok"|"missing"|"error", reason: string }}
+ */
+export function classifyBlobGetOutcome(input = {}) {
+  const thrownMessage = input.thrownMessage != null ? String(input.thrownMessage) : null;
+  const thrownName = input.thrownName != null ? String(input.thrownName) : null;
+  if (thrownMessage != null || thrownName != null) {
+    const blob = `${thrownName || ""} ${thrownMessage || ""}`;
+    if (/not\s*found|404|BlobNotFound/i.test(blob)) {
+      return { status: "missing", reason: "thrown_not_found" };
+    }
+    return { status: "error", reason: "thrown_sdk_or_network" };
+  }
+  if (input.nullResult) {
+    return { status: "missing", reason: "null_result" };
+  }
+  const code = input.statusCode == null ? null : Number(input.statusCode);
+  if (code === 404) return { status: "missing", reason: "http_404" };
+  if (code === 401 || code === 403) return { status: "error", reason: "http_auth" };
+  if (code != null && code !== 200) return { status: "error", reason: `http_${code}` };
+  if (!input.hasStream) return { status: "missing", reason: "no_stream" };
+  if (input.bodyText != null && !String(input.bodyText).trim()) {
+    return { status: "error", reason: "empty_body" };
+  }
+  if (input.parseOk === false) return { status: "error", reason: "json_parse" };
+  return { status: "ok", reason: "ok" };
+}
+
+/**
+ * Blob 모드 monolith 로드 결정 — bundled data/*.json 시드 폴백 금지.
+ * 실제 객체 missing 일 때만 emptyFactory(revision 0) + createOnly 경로.
+ * @param {{
+ *   blobStatus: "ok"|"missing"|"error",
+ *   blobData?: object | null,
+ *   blobEtag?: string | null,
+ *   blobReason?: string | null,
+ *   emptyFactory: () => object,
+ *   normalize?: ((raw: unknown) => object | null) | null,
+ * }} input
+ */
+export function resolveBlobModeMonolithLoad(input) {
+  const blobStatus = String(input?.blobStatus || "");
+  const blobReason = input?.blobReason ? String(input.blobReason).slice(0, 80) : null;
+  if (blobStatus === "error") {
+    return {
+      action: "throw",
+      code: "STORAGE_BLOB_READ_FAILED",
+      reason: blobReason || "blob_read_error",
+      status: 503,
+    };
+  }
+  if (blobStatus === "ok") {
+    const raw = input?.blobData;
+    if (!raw || typeof raw !== "object") {
+      return {
+        action: "throw",
+        code: "STORAGE_BLOB_CORRUPT",
+        reason: "invalid_blob_payload",
+        status: 503,
+      };
+    }
+    const normalized = input.normalize ? input.normalize(raw) : raw;
+    if (!normalized) {
+      return {
+        action: "throw",
+        code: "STORAGE_BLOB_CORRUPT",
+        reason: "normalize_failed",
+        status: 503,
+      };
+    }
+    return {
+      action: "use",
+      data: normalized,
+      source: "blob",
+      etag: input.blobEtag ? String(input.blobEtag) : null,
+    };
+  }
+  if (blobStatus === "missing") {
+    const empty = input.emptyFactory();
+    if (!empty || typeof empty !== "object") {
+      return {
+        action: "throw",
+        code: "STORAGE_EMPTY_FACTORY_INVALID",
+        reason: "empty_factory_invalid",
+        status: 503,
+      };
+    }
+    if (Number(empty.revision || 0) !== 0) {
+      return {
+        action: "throw",
+        code: "STORAGE_EMPTY_FACTORY_INVALID",
+        reason: "empty_revision_nonzero",
+        status: 503,
+      };
+    }
+    return {
+      action: "use",
+      data: empty,
+      source: "empty",
+      etag: null,
+    };
+  }
+  return {
+    action: "throw",
+    code: "STORAGE_BLOB_READ_FAILED",
+    reason: "unknown_blob_status",
+    status: 503,
+  };
+}
+
+function throwBlobLoadFailure(decision) {
+  const err = new Error(
+    decision?.reason === "normalize_failed" || decision?.code === "STORAGE_BLOB_CORRUPT"
+      ? "Blob 문서가 손상되었거나 정규화에 실패했습니다. 빈 저장소로 전환하지 않습니다."
+      : "Blob 문서를 읽지 못했습니다. 빈 저장소로 전환하지 않습니다.",
+  );
+  err.status = Number(decision?.status) || 503;
+  err.code = String(decision?.code || "STORAGE_BLOB_READ_FAILED");
+  throw err;
+}
+
+/**
+ * @returns {Promise<
+ *   | { status: "ok", data: object, etag: string | null }
+ *   | { status: "missing", reason: string }
+ *   | { status: "error", reason: string }
+ * >}
+ */
+async function blobGetJsonDetailed(pathname, options = {}) {
   const consistent = options.consistent !== false;
   const requireHeadPair = options.requireHeadPair !== false;
   const creds = resolveBlobCredentials();
-  if (!hasUsableBlobCredentials(creds)) return null;
+  if (!hasUsableBlobCredentials(creds)) {
+    return { status: "error", reason: "missing_credentials" };
+  }
   try {
     const { get, head } = await import("@vercel/blob");
     const auth = blobAuthOptions(creds);
@@ -482,26 +623,59 @@ async function blobGetJson(pathname, options = {}) {
     let lastPairReason = "missing_get_or_head_etag";
 
     for (let attempt = 1; attempt <= GET_HEAD_ETAG_ALIGN_ATTEMPTS; attempt += 1) {
-      const result = await get(pathname, {
-        access: "private",
-        useCache: !consistent,
-        ...auth,
-      });
-      if (!result || result.statusCode !== 200 || !result.stream) return null;
+      let result;
+      try {
+        result = await get(pathname, {
+          access: "private",
+          useCache: !consistent,
+          ...auth,
+        });
+      } catch (cause) {
+        const classified = classifyBlobGetOutcome({
+          thrownMessage: cause instanceof Error ? cause.message : String(cause),
+          thrownName: cause instanceof Error ? cause.name : null,
+        });
+        if (classified.status === "missing") {
+          return { status: "missing", reason: classified.reason };
+        }
+        return { status: "error", reason: classified.reason };
+      }
+
+      if (!result) {
+        return { status: "missing", reason: "null_result" };
+      }
+
+      const statusCode = result.statusCode != null ? Number(result.statusCode) : null;
+      if (statusCode === 404) {
+        return { status: "missing", reason: "http_404" };
+      }
+      if (statusCode === 401 || statusCode === 403) {
+        return { status: "error", reason: "http_auth" };
+      }
+      if (statusCode != null && statusCode !== 200) {
+        return { status: "error", reason: `http_${statusCode}` };
+      }
+      if (!result.stream) {
+        // status 200 없이 stream 없음 → SDK 미존재 관례
+        return { status: "missing", reason: "no_stream" };
+      }
+
       const text = await streamToText(result.stream);
-      if (!text.trim()) return null;
+      if (!text.trim()) {
+        return { status: "error", reason: "empty_body" };
+      }
       let data;
       try {
         data = JSON.parse(text);
       } catch {
-        return null;
+        return { status: "error", reason: "json_parse" };
       }
       lastData = data;
       const getEtag = result.blob?.etag ? String(result.blob.etag) : null;
 
       if (!requireHeadPair) {
         // 스냅샷 본문만 — CAS ifMatch 는 pointer etag 사용
-        return { data, etag: null };
+        return { status: "ok", data, etag: null };
       }
 
       let headEtag = null;
@@ -515,7 +689,7 @@ async function blobGetJson(pathname, options = {}) {
       const paired = resolveCasReadEtag({ getEtag, headEtag });
       lastPairReason = paired.reason;
       if (paired.ok) {
-        return { data, etag: paired.etag };
+        return { status: "ok", data, etag: paired.etag };
       }
 
       logCasEvent({
@@ -538,10 +712,27 @@ async function blobGetJson(pathname, options = {}) {
       reason: lastPairReason,
       hasIfMatch: false,
     });
-    return { data: lastData, etag: null };
-  } catch {
-    return null;
+    return { status: "ok", data: lastData, etag: null };
+  } catch (cause) {
+    const classified = classifyBlobGetOutcome({
+      thrownMessage: cause instanceof Error ? cause.message : String(cause),
+      thrownName: cause instanceof Error ? cause.name : null,
+    });
+    if (classified.status === "missing") {
+      return { status: "missing", reason: classified.reason };
+    }
+    return { status: "error", reason: classified.reason };
   }
+}
+
+async function blobGetJson(pathname, options = {}) {
+  const detailed = await blobGetJsonDetailed(pathname, options);
+  if (detailed.status === "ok") {
+    return { data: detailed.data, etag: detailed.etag || null };
+  }
+  // 기존 호출부 호환: missing/error 모두 null.
+  // empty bootstrap 판별은 blobGetJsonDetailed / resolveBlobModeMonolithLoad 경로만 사용.
+  return null;
 }
 
 function isBlobWriteConflict(cause) {
@@ -574,10 +765,15 @@ export function resolveDocPutMode({ etag, expectedRevision }) {
 /** load 스냅샷 자기一致性 — revision과 etag가 한 번의 get 결과인지 검증용 */
 export function assertPairedSnapshot({ revision, etag, source }) {
   const rev = Number(revision || 0);
-  if (source === "blob" && rev > 0 && !etag) {
+  const src = String(source || "");
+  // Blob CAS 경로에서 bundled data/tmp 시드는 쓰기 기준이 될 수 없음
+  if (src === "data" || src === "tmp") {
+    return { ok: false, reason: "local_seed_not_cas_source" };
+  }
+  if (src === "blob" && rev > 0 && !etag) {
     return { ok: false, reason: "blob_revision_without_etag" };
   }
-  if (source === "empty" && (etag || rev > 0)) {
+  if (src === "empty" && (etag || rev > 0)) {
     return { ok: false, reason: "empty_source_with_meta" };
   }
   return { ok: true, reason: "paired" };
@@ -727,6 +923,15 @@ async function readBlobDocument(name, options = {}) {
   return blobGetJson(blobDocPath(name), { consistent: options.consistent !== false });
 }
 
+async function readBlobDocumentDetailed(name, options = {}) {
+  if (!blobPersistenceActive()) {
+    return { status: "error", reason: "blob_persistence_inactive" };
+  }
+  return blobGetJsonDetailed(blobDocPath(name), {
+    consistent: options.consistent !== false,
+  });
+}
+
 /**
  * Preview 방안 2 로드 (orders|reviews).
  * - pointer 존재: snapshot + hash 검증. 쓰기용 etag 는 pointer get≡head 일 때만.
@@ -802,8 +1007,25 @@ async function loadDocumentPointerCas(name, emptyFactory, normalize) {
   }
 
   // pointer 없음 — 검증된 monolith 만 이주. monolith 항목이 있으면 빈 bootstrap 금지.
+  // 인증·네트워크·손상 오류는 null/empty 로 취급하지 않음.
   const itemKey = String(name) === "reviews" ? "reviews" : "orders";
-  const monolith = await readBlobDocument(name, { consistent: true });
+  const monolithDetailed = await readBlobDocumentDetailed(name, { consistent: true });
+  if (monolithDetailed.status === "error") {
+    logCasEvent({
+      name,
+      stage: "pointer_monolith_read",
+      reason: monolithDetailed.reason || "blob_read_error",
+      hasIfMatch: false,
+    });
+    const err = new Error("기존 monolith 문서를 읽지 못했습니다. 빈 pointer bootstrap을 거부합니다.");
+    err.status = 503;
+    err.code = "STORAGE_BLOB_READ_FAILED";
+    throw err;
+  }
+  const monolith =
+    monolithDetailed.status === "ok"
+      ? { data: monolithDetailed.data, etag: monolithDetailed.etag || null }
+      : null;
   const monolithRows = Array.isArray(monolith?.data?.[itemKey]) ? monolith.data[itemKey] : [];
   const monolithPaired = Boolean(monolith?.data && monolith?.etag);
   const boot = decidePointerBootstrap({
@@ -1087,27 +1309,39 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
     return loadDocumentPointerCas(name, emptyFactory, normalize);
   }
 
-  const candidates = [];
-  // 저장 직전 load: Blob consistent read (useCache:false)
-  const fromBlob = await readBlobDocument(name, { consistent: true });
-  if (fromBlob?.data) {
-    candidates.push({ raw: fromBlob.data, source: "blob", etag: fromBlob.etag || null });
+  // Blob 모드(Production monolith 포함): bundled data/*.json · /tmp 폴백 금지.
+  // 객체 missing 만 emptyFactory(revision 0) → createOnly. 오류·손상은 throw.
+  if (blobPersistenceActive()) {
+    const detailed = await readBlobDocumentDetailed(name, { consistent: true });
+    const decision = resolveBlobModeMonolithLoad({
+      blobStatus: detailed.status,
+      blobData: detailed.status === "ok" ? detailed.data : null,
+      blobEtag: detailed.status === "ok" ? detailed.etag || null : null,
+      blobReason: detailed.reason || null,
+      emptyFactory,
+      normalize,
+    });
+    if (decision.action === "throw") {
+      logCasEvent({
+        name,
+        stage: "blob_mode_load",
+        reason: decision.reason || decision.code,
+        hasIfMatch: false,
+      });
+      throwBlobLoadFailure(decision);
+    }
+    return {
+      data: decision.data,
+      source: decision.source,
+      etag: decision.etag || null,
+    };
   }
+
+  const candidates = [];
   const fromData = await readLocal(localPath(name));
   if (fromData) candidates.push({ raw: fromData, source: "data", etag: null });
   const fromTmp = await readLocal(tmpPath(name));
   if (fromTmp) candidates.push({ raw: fromTmp, source: "tmp", etag: null });
-
-  // Blob 모드에서는 로컬/tmp 잔여보다 Blob consistent read를 소스로 우선(허위 고revision·etag 유실 방지)
-  if (blobPersistenceActive()) {
-    const blobCand = candidates.find((c) => c.source === "blob");
-    if (blobCand) {
-      const normalized = normalize ? normalize(blobCand.raw) : blobCand.raw;
-      if (normalized) {
-        return { data: normalized, source: "blob", etag: blobCand.etag || null };
-      }
-    }
-  }
 
   candidates.sort((a, b) => {
     const ra = Number(a.raw?.revision || 0);
@@ -1122,7 +1356,7 @@ export async function loadJsonDocument(name, emptyFactory, normalize) {
       return {
         data: normalized,
         source: item.source,
-        etag: item.source === "blob" ? item.etag || null : null,
+        etag: null,
       };
     }
   }
@@ -1513,12 +1747,32 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
         continue;
       }
 
+      // Blob 모드에서 local seed(data/tmp)가 load 된 경우 — 폴백 회귀 차단
+      if (
+        blobPersistenceActive() &&
+        (loaded.source === "data" || loaded.source === "tmp")
+      ) {
+        logCasEvent({
+          name,
+          stage: "load_snapshot",
+          attempt,
+          expectedRevision: baseRevision,
+          reason: "local_seed_not_cas_source",
+          hasIfMatch: false,
+        });
+        const err = new Error("Blob 모드에서 로컬 시드 폴백으로 저장할 수 없습니다.");
+        err.status = 503;
+        err.code = "STORAGE_LOCAL_SEED_FORBIDDEN";
+        throw err;
+      }
+
       const pair = assertPairedSnapshot({
         revision: baseRevision,
         etag: baseEtag,
         source: loaded.source,
       });
       // 포인터 최초(empty)는 etag 없이 createOnly. 포인터 갱신은 etag 필수.
+      // Production monolith 빈 Blob(source=empty, rev=0)도 pair.ok → createOnly.
       if (blobPersistenceActive() && !pair.ok) {
         const allowEmptyPointerBootstrap =
           pointerLane && loaded.source === "empty" && !loaded.pointerCas?.pointer;
