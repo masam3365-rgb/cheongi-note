@@ -19,6 +19,7 @@ import { buildConcernAdvice, sanitizeConcern } from "./concernAdvice.js";
 import { buildTenYearFortune } from "./tenYearFortune.js";
 import { buildYearFortuneBook } from "./yearFortune.js";
 import { buildZiwei } from "./ziwei.js";
+import { buildDangSaju, dangSajuEngineFromChart } from "./dangSaju.js";
 import { preferredGiven, preferredSurname } from "./hanjaSuggest.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { clampAnalysisYear } from "./analysisYear.js";
@@ -163,9 +164,12 @@ export function createReading(raw, options = {}) {
   const tojeong = buildTojeong(chart);
   const fengshui = fengshuiEngine(chart, qimen, ziwei);
   const bazi = baziEngine(chart);
+  const dangSajuFull = buildDangSaju(chart);
+  const dangSaju = dangSajuEngineFromChart(chart);
 
   let partner = null;
   let compat = null;
+  let partnerDangSaju = null;
   if (raw.partner) {
     const partnerInput = cleanPerson(raw.partner, "상대");
     const partnerChart = buildChart(partnerInput);
@@ -183,15 +187,17 @@ export function createReading(raw, options = {}) {
         : "성명 수리는 상대 격이 더 단정합니다. 이름을 부르는 예의가 관계의 온도가 됩니다.",
     );
     compat.pair = `${selfInput.surname}${selfInput.given} · ${partnerInput.surname}${partnerInput.given}`;
+    partnerDangSaju = buildDangSaju(partnerChart);
     partner = {
       displayName: `${partnerInput.surname}${partnerInput.given}`,
       hanja: `${partnerInput.surnameHanja}${partnerInput.givenHanja}`,
       chart: stripChart(partnerChart),
       name: partnerName,
+      dangSaju: partnerDangSaju,
     };
   }
 
-  const engines = [bazi, ziwei, yijing, liuyao, qimen, liuren, fengshui, name, tojeong];
+  const engines = [bazi, dangSaju, ziwei, yijing, liuyao, qimen, liuren, fengshui, name, tojeong];
   const forecast = buildForecast(
     chart,
     { ziwei, qimen },
@@ -247,6 +253,7 @@ export function createReading(raw, options = {}) {
     partner,
     compat,
     engines,
+    dangSaju: dangSajuFull,
     profile,
     forecast,
     guide,

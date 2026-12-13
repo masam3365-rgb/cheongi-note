@@ -201,6 +201,43 @@ export default function ReadingBoard({
           </p>
         </article>
       ) : null}
+      {reading.dangSaju ? (
+        <article className="mt-4 rounded-2xl border border-gold/30 bg-gold/5 px-4 py-4">
+          <p className="text-xs tracking-[0.18em] text-gold">당사주 · 무료 핵심 요약</p>
+          <p className="mt-2 text-sm leading-7 text-mist break-keep">{reading.dangSaju.summary}</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="min-w-full text-left text-sm text-cream">
+              <thead className="text-xs text-gold">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">시기</th>
+                  <th className="py-1 pr-3 font-medium">12성</th>
+                  <th className="py-1 font-medium">지지</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reading.dangSaju.placement || []).map((row) => (
+                  <tr key={`${row.period}-${row.branch}`} className="border-t border-white/10">
+                    <td className="py-1.5 pr-3 text-mist">{row.periodLabel}</td>
+                    <td className="py-1.5 pr-3">
+                      {row.name}
+                      <span className="ml-1 text-xs text-mist">({row.hanja})</span>
+                    </td>
+                    <td className="py-1.5">{row.branchKo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-7 text-cream">
+            {(reading.dangSaju.temperament || []).slice(0, 3).map((line) => (
+              <li key={line.slice(0, 40)}>{line}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[11px] leading-5 text-mist/80 break-keep">
+            당사주는 사주명리와 다른 민간 12성 참고법입니다. 상세 풀이는 유료 PDF에서 이어서 확인하세요.
+          </p>
+        </article>
+      ) : null}
       {reading.notices?.hourUnknown ? (
         <p className="mt-3 rounded-2xl border border-rose/30 bg-rose/5 px-4 py-3 text-sm leading-7 text-mist">
           출생 시각 정보가 없어 시간대별 세부 풀이는 일부 제한되거나 참고용으로 표시됩니다. 서양 점성술 상승궁·하우스는
@@ -512,7 +549,7 @@ function SchoolPane({ reading }) {
       <article className="rounded-2xl border border-gold/25 bg-gold/5 p-4">
         <p className="text-xs tracking-[0.18em] text-gold">분석 근거</p>
         <p className="mt-2 text-sm leading-7 text-mist">
-          일반 풀이 화면에는 생활 언어를 먼저 쓰고, 명리·자미두수·기문둔갑 등 전문 용어와 격자·국수 근거는 이 탭에서 확인합니다.
+          일반 풀이 화면에는 생활 언어를 먼저 쓰고, 명리·당사주·자미두수·기문둔갑 등 전문 용어와 격자·국수 근거는 이 탭에서 확인합니다.
         </p>
       </article>
       {reading.engines.map((engine) => (
@@ -526,6 +563,7 @@ function SchoolPane({ reading }) {
               ))}
             </ul>
           </TraditionEvidence>
+          {engine.id === "dangsaju" ? <DangSajuGrid cells={engine.cells} placement={engine.placement} /> : null}
           {engine.id === "ziwei" ? <ZiweiGrid cells={engine.cells} bureau={engine.bureau} /> : null}
           {engine.id === "qimen" ? <QimenGrid cells={engine.cells} meta={engine.meta} /> : null}
           {engine.id === "yijing" || engine.id === "liuyao" ? (
@@ -534,6 +572,40 @@ function SchoolPane({ reading }) {
           {engine.id === "name" ? <NameGrids name={engine} /> : null}
         </article>
       ))}
+    </div>
+  );
+}
+
+function DangSajuGrid({ cells, placement }) {
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-xs text-mist">자→해 순 12성. 금색은 이번 명식에 뽑힌 자리입니다.</p>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {(cells || []).map((cell) => {
+          const active = (cell.activePeriods || []).length > 0;
+          return (
+            <div
+              key={cell.branch}
+              className={`rounded-xl border px-2 py-2 text-center ${
+                active ? "border-gold/50 bg-gold/10" : "border-white/10 bg-night/40"
+              }`}
+            >
+              <p className="text-[10px] text-mist">
+                {cell.branchKo} · {cell.animal}
+              </p>
+              <p className="mt-0.5 text-sm text-cream">{cell.name}</p>
+              {active ? (
+                <p className="mt-1 text-[10px] text-gold">{(cell.activePeriods || []).join(" · ")}</p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {placement?.length ? (
+        <p className="text-xs leading-5 text-mist">
+          배치: {placement.map((s) => `${s.periodLabel} ${s.name}`).join(" · ")}
+        </p>
+      ) : null}
     </div>
   );
 }

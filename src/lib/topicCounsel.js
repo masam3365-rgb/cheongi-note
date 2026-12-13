@@ -80,7 +80,7 @@ function pillarSketch(chart) {
 }
 
 /**
- * 주제와 맞닿은 역학 포인트만 — 전체 엔진 요약은 본원 ‘아홉 갈래 역학’에 1회만 둔다.
+ * 주제와 맞닿은 역학 포인트만 — 전체 엔진 요약은 본원 ‘열 갈래 역학’에 1회만 둔다.
  */
 function pickEngineLines(reading, topicId) {
   const lines = [];

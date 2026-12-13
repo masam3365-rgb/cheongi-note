@@ -66,7 +66,7 @@ assert.deepEqual([PLANS.single.price, PLANS.triple.price, PLANS.full.price], [80
 const contTitles = [...bodyOnly.matchAll(/이어서\s*\d+/g)];
 assert.equal(contTitles.length, 0, `mechanical continuation titles: ${contTitles.map((m) => m[0])}`);
 assert.ok(!/동양 역학 렌즈/.test(bodyOnly), "동양 역학 렌즈 still present");
-assert.ok(/이 주제와 맞닿은 역학 포인트|아홉 갈래|본원/.test(bodyOnly), "topic lens or origin missing");
+assert.ok(/이 주제와 맞닿은 역학 포인트|열 갈래|아홉 갈래|본원/.test(bodyOnly), "topic lens or origin missing");
 assert.ok(/\d+~\d+월 운세/.test(bodyOnly), "month groups missing");
 
 const pageChunks = longHtml.split(/(?=<div class="page)/).filter((c) => /class="page/.test(c));

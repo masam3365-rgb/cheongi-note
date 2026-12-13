@@ -76,7 +76,11 @@ export function buildChart(input) {
   const year = numberIn(input.year, 1900, 2100, "연도");
   const month = numberIn(input.month, 1, 12, "월");
   const day = numberIn(input.day, 1, 31, "일");
-  const hourUnknown = input.hour === "" || input.hour == null || input.hourUnknown === true;
+  const hourUnknown =
+    input.hour === "" ||
+    input.hour == null ||
+    input.hourUnknown === true ||
+    input.unknownTime === true;
   const hour = hourUnknown ? 12 : numberIn(input.hour, 0, 23, "시");
   const minute = hourUnknown
     ? 0
@@ -130,6 +134,9 @@ export function buildChart(input) {
   const termName = lunar.getPrevJieQi(true).getName();
   const monthStem = eight.getMonthGan();
   const monthGod = monthStem === dayStem ? tenGod(dayStem, mainStem(eight.getMonthZhi())) : tenGod(dayStem, monthStem);
+  // 음력 연 간지(띠) — 당사주용. 명리 년주(입춘 기준)와 설·입춘 전후에 다를 수 있음.
+  const lunarYearGanZhi = lunar.getYearInGanZhi();
+  const lunarYearBranch = String(lunarYearGanZhi || "").slice(-1);
 
   return {
     gender: input.gender,
@@ -141,6 +148,9 @@ export function buildChart(input) {
     clock: hourUnknown ? "시각 미입력(참고)" : `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
     solar: { year: solar.getYear(), month: solar.getMonth(), day: solar.getDay() },
     solarText: solar.toYmd(),
+    lunarYear: lunar.getYear(),
+    lunarYearGanZhi,
+    lunarYearBranch,
     lunarMonth: Math.abs(lunar.getMonth()),
     lunarDay: lunar.getDay(),
     lunarLeap: lunar.getMonth() < 0,

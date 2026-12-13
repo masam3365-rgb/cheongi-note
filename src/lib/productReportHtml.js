@@ -58,6 +58,7 @@ import {
   shenshaForPillar,
   yongsinSummary,
 } from "./natalChartBoard.js";
+import { buildDangSajuRelation } from "./dangSaju.js";
 
 function fortunePack(reading) {
   return buildCustomFortunePack(reading);
@@ -1558,6 +1559,7 @@ function overviewPage(reading, pageNo) {
 
 const TOC_PARTS = [
   { part: "제1부", title: "타고난 본원", blurb: "일간·오행·성격의 뼈대" },
+  { part: "당사주", title: "당사주 종합", blurb: "12성 배치·초중말·평생 참고 풀이" },
   { part: "제2부", title: "재물운", blurb: "재성·쓸 돈과 모을 돈의 리듬" },
   { part: "제3부", title: "직업·진로 적성", blurb: "현대 직종 진로 지침서와 전공 팁" },
   { part: "제4부", title: "사업운", blurb: "창업·확장·동업의 길흉" },
@@ -1568,6 +1570,115 @@ const TOC_PARTS = [
   { part: "제9부", title: "10년 대운·세운", blurb: "앞으로 10년 상승·하락 곡선" },
   { part: "제10부", title: "12개월 월운·개운", blurb: "월운 달력과 개운 7대 비교표" },
 ];
+
+/** 당사주 배치표 HTML */
+function dangSajuPlacementTable(dang) {
+  if (!dang?.placement?.length) return "";
+  const rows = dang.placement
+    .map(
+      (s) => `<tr>
+      <td>${esc(s.periodLabel)} · ${esc(s.role)}</td>
+      <td><strong>${esc(s.name)}</strong> (${esc(s.hanja)})</td>
+      <td>${esc(s.branchKo)} · ${esc(s.fortune === "길" ? "수월한 흐름" : "점검 신호")}</td>
+    </tr>`,
+    )
+    .join("");
+  return `<table class="gloss-table"><thead><tr><th>시기</th><th>12성</th><th>지지</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/**
+ * 당사주 종합 본문 (풀 패키지 약 5~8쪽 목표, 페이지 균형은 balance에 위임)
+ * @returns {string[]}
+ */
+function buildDangSajuBodies(reading, { compact = false, topicId = null } = {}) {
+  const dang = reading.dangSaju;
+  if (!dang) return [];
+  const pt = (t) => p(t);
+  const bodies = [];
+
+  if (compact && topicId) {
+    const topicLines = dang.topics?.[topicId] || dang.topics?.general || [];
+    bodies.push(
+      `${card("당사주 참고 · 선택 주제", [
+        pt("사주명리와 다른 민간 12성 점법입니다. 확정 예언이 아니라 생활 리듬 참고로 읽습니다."),
+        dangSajuPlacementTable(dang),
+        ...topicLines.slice(0, 6).map((line) => pt(line)),
+      ].join(""))}`,
+    );
+    const partnerDangCompact = reading.partner?.dangSaju;
+    if (partnerDangCompact) {
+      const rel = buildDangSajuRelation(dang, partnerDangCompact);
+      bodies.push(
+        `${card("두 사람 당사주 배치", [
+          pt(`본인: ${(dang.placement || []).map((s) => `${s.periodLabel} ${s.name}`).join(" · ")}`),
+          pt(
+            `상대: ${(partnerDangCompact.placement || []).map((s) => `${s.periodLabel} ${s.name}`).join(" · ")}`,
+          ),
+        ].join(""))}
+        ${card("관계·궁합 참고(당사주)", (rel?.lines || []).map((line) => pt(line)).join(""))}`,
+      );
+    }
+    return bodies;
+  }
+
+  bodies.push(
+    `${keepHead("당사주 · 12성 배치", "당1", card("계산 안내", [
+      pt(dang.summary || ""),
+      pt(
+        `음력 ${dang.lunar?.month || "—"}월 ${dang.lunar?.day || "—"}일 · 생년 띠 ${dang.lunar?.yearBranchKo || "—"}${
+          dang.lunar?.leapNormalized ? " · 윤달(월번호 동일)" : ""
+        }. 남녀 모두 순행 · 출발자리=1.`,
+      ),
+      pt(
+        dang.hourUnknown
+          ? "출생 시각이 없어 시성(평생 총운)은 계산하지 않았습니다."
+          : `시진은 천기노트 명식과 동일합니다. ${dang.method?.hourPolicy?.traditionalNote || ""}`,
+      ),
+    ].join("")))}
+    ${card("배치표", dangSajuPlacementTable(dang))}
+    ${card("타고난 성격·기질", (dang.temperament || []).map((line) => pt(line)).join(""))}`,
+  );
+
+  const stageChunks = [];
+  for (const stage of dang.lifeStages || []) {
+    stageChunks.push(
+      card(stage.periodLabel, (stage.lines || []).map((line) => pt(line)).join("")),
+    );
+  }
+  if (stageChunks.length) {
+    bodies.push(`${keepHead("초년·중년·말년·평생", "당2", stageChunks[0])}${stageChunks.slice(1).join("")}`);
+  }
+
+  bodies.push(
+    `${card("재물운·돈의 흐름", (dang.wealth || []).map((line) => pt(line)).join(""))}
+    ${card("직업운·사업운", (dang.career || []).map((line) => pt(line)).join(""))}`,
+  );
+
+  bodies.push(
+    `${card("부부운·가족운", (dang.family || []).map((line) => pt(line)).join(""))}
+    ${card("인간관계·귀인운", (dang.relation || []).map((line) => pt(line)).join(""))}`,
+  );
+
+  bodies.push(
+    `${card("생활 주의·실천", (dang.practice || []).map((line) => pt(line)).join(""))}
+    ${card("사주명리와 당사주의 공통점·차이점", (dang.compareWithBazi || []).map((line) => pt(line)).join(""))}`,
+  );
+
+  // 궁합(상대 당사주) — dual/compat reading
+  const partnerDang = reading.partner?.dangSaju;
+  if (partnerDang) {
+    const rel = buildDangSajuRelation(dang, partnerDang);
+    bodies.push(
+      `${card("두 사람 당사주 배치", [
+        pt(`본인: ${(dang.placement || []).map((s) => `${s.periodLabel} ${s.name}`).join(" · ")}`),
+        pt(`상대: ${(partnerDang.placement || []).map((s) => `${s.periodLabel} ${s.name}`).join(" · ")}`),
+      ].join(""))}
+      ${card("관계·궁합 참고(당사주)", (rel?.lines || []).map((line) => pt(line)).join(""))}`,
+    );
+  }
+
+  return bodies;
+}
 
 function glossRows(names, dict) {
   return names
@@ -2893,6 +3004,28 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   pages.push(...topic.pages);
   n = topic.nextNo;
 
+  {
+    const isCompatDual =
+      Boolean(reading.partner?.dangSaju) &&
+      (item?.id === "compatibility" || topicId === "compatibility");
+    const dangBodies = buildDangSajuBodies(reading, {
+      compact: !isCompatDual,
+      topicId: item?.id || topicId || "general",
+    });
+    if (dangBodies.length) {
+      const dang = appendBodies(pages, dangBodies, n, { chapterFirst: true });
+      if (dang.pages[0]) {
+        dang.pages[0] = markFirstToc(
+          dang.pages[0],
+          "당사주",
+          isCompatDual ? "두 사람 당사주·관계" : "선택 주제 참고",
+        );
+      }
+      pages.push(...dang.pages);
+      n = dang.nextNo;
+    }
+  }
+
   // 심층 신년: 기준연도 1~12월 표·그래프·월별 상세(풀패키지와 동일 엔진 데이터)
   if (isNewyear) {
     {
@@ -2969,6 +3102,12 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
     const topic = appendBodies(pages, buildTopicPages(item, reading, western, `제${index + 2}부`), n);
     pages.push(...topic.pages);
     n = topic.nextNo;
+    const dangBodies = buildDangSajuBodies(reading, { compact: true, topicId: id });
+    if (dangBodies.length) {
+      const dang = appendBodies(pages, dangBodies, n);
+      pages.push(...dang.pages);
+      n = dang.nextNo;
+    }
   });
   pages.push(closingPage(reading, ++n));
   const bank = createVisualBank(reading);
@@ -3012,6 +3151,16 @@ export function generateFullProductHtml(reading, options = {}) {
   n = origin.nextNo;
 
   {
+    const dangBodies = buildDangSajuBodies(reading, { compact: false });
+    if (dangBodies.length) {
+      const dang = appendBodies(pages, dangBodies, n, { chapterFirst: true });
+      if (dang.pages[0]) dang.pages[0] = markFirstToc(dang.pages[0], "당사주", "당사주 종합");
+      pages.push(...dang.pages);
+      n = dang.nextNo;
+    }
+  }
+
+  {
     const list = reading.engines || [];
     const mid = Math.ceil(list.length / 2);
     const mk = (slice, title, num, chapter) =>
@@ -3045,8 +3194,8 @@ export function generateFullProductHtml(reading, options = {}) {
         chapter ? "flow chapter" : "flow",
       );
     if (list.length) {
-      pages.push(mk(list.slice(0, mid), "아홉 갈래 역학 렌즈 · 1", "역학1", true));
-      pages.push(mk(list.slice(mid), "아홉 갈래 역학 렌즈 · 2", "역학2", false));
+      pages.push(mk(list.slice(0, mid), "열 갈래 역학 렌즈 · 1", "역학1", true));
+      pages.push(mk(list.slice(mid), "열 갈래 역학 렌즈 · 2", "역학2", false));
     }
   }
 

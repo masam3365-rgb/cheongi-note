@@ -17,6 +17,7 @@ import { createReading } from "./lib/reading";
 
 const SCHOOLS = [
   ["사주명리", "일간과 십신, 신강신약, 대운"],
+  ["당사주", "12성 배치 · 초년·중년·말년·평생"],
   ["자미두수", "명궁과 재백·관록·부처궁"],
   ["주역", "매화역수의 본괘와 지괘"],
   ["육효", "동효와 세·응"],
@@ -350,7 +351,11 @@ export default function App() {
           </div>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="sm:col-span-2 lg:col-span-5">
+            <p className="text-xs tracking-[0.28em] text-gold">동양 10대 역학</p>
+            <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">열 갈래로 읽는 흐름</h2>
+          </div>
           {SCHOOLS.map(([name, copy]) => (
             <article key={name} className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4">
               <h2 className="font-serif text-lg text-gold">{name}</h2>

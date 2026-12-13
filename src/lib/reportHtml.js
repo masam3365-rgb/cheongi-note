@@ -445,12 +445,12 @@ export function generateLotusReportHtml(sajuData) {
                 ${card("이사·풍수", p(d.moveSummary))}
             `);
 
-  // 제5장 9대 역학
+  // 제5장 10대 역학
   pushCover(
     coverPage(`
                     <div class="lotus-icon" aria-hidden="true">蓮</div>
-                    <h2>제5장. 아홉 갈래의 동양철학</h2>
-                    <p>사주에서 자미·기문·주역까지, 한 사람을 둘러싼 거울들입니다.</p>
+                    <h2>제5장. 열 갈래의 동양철학</h2>
+                    <p>사주·당사주에서 자미·기문·주역까지, 한 사람을 둘러싼 거울들입니다.</p>
                 `).replace('class="chapter-cover"', 'class="chapter-cover soft"'),
   );
 
