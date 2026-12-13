@@ -32,6 +32,13 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
   function choosePlan(nextId) {
     setPlanId(nextId);
     setNotice("");
+    if (nextId === "dual") {
+      setSelected(CUSTOM_CATALOG.map((item) => item.id));
+      setNotice(
+        "2인 종합운세 및 궁합(55,000원)입니다. 본인·상대 출생정보를 각각 준비한 뒤 크몽·당근에서 주문하세요.",
+      );
+      return;
+    }
     if (nextId === "full") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
       setNotice("풀 패키지 구성입니다. 실제 PDF는 크몽·당근 주문 후 판매자가 전달합니다.");
@@ -89,75 +96,79 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
         </div>
       </article>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {Object.values(PLANS)
-          .filter((item) => item.id !== "dual")
-          .map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => choosePlan(item.id)}
-              aria-pressed={planId === item.id}
-              className={`rounded-2xl border p-4 text-left transition ${
-                planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5 hover:border-gold/35"
-              }`}
-            >
-              <p className="font-serif text-lg text-cream">{item.label}</p>
-              <p className="mt-1 text-sm text-gold">참고가 {formatWon(item.price)}</p>
-              <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
-              {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
-            </button>
-          ))}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Object.values(PLANS).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => choosePlan(item.id)}
+            aria-pressed={planId === item.id}
+            className={`rounded-2xl border p-4 text-left transition ${
+              planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5 hover:border-gold/35"
+            }`}
+          >
+            <p className="font-serif text-lg text-cream">{item.label}</p>
+            <p className="mt-1 text-sm text-gold">참고가 {formatWon(item.price)}</p>
+            <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
+            {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
+          </button>
+        ))}
       </div>
-
-      <article className="rounded-2xl border border-gold/25 bg-gold/5 p-4 sm:p-5">
-        <p className="text-xs tracking-[0.18em] text-gold">추가 상품 · 55,000원</p>
-        <h4 className="mt-2 font-serif text-xl text-cream">{PLANS.dual.label}</h4>
-        <p className="mt-1 text-sm text-gold">{formatWon(PLANS.dual.price)}</p>
-        <p className="mt-2 text-sm leading-7 text-mist">{PLAN_DETAILS.dual.lead}</p>
-        <p className="mt-2 text-xs leading-5 text-mist">{PLAN_DETAILS.dual.pages}</p>
-        <p className="mt-3 text-sm leading-7 text-mist">
-          구매 경로: <strong className="text-cream">당근 채팅 문의</strong> 또는{" "}
-          <strong className="text-cream">크몽</strong>에서 주문·결제 후 판매자가 PDF 3종을 전달합니다.
-        </p>
-      </article>
 
       <PlanDetailBox plan={plan} detail={planDetail} />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {pack.items.map((item) => {
-          const on = selected.includes(item.id);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => toggleItem(item.id)}
-              className={`rounded-2xl border p-4 text-left transition ${
-                on ? "border-gold bg-gold/10" : "border-white/10 bg-white/5 hover:border-gold/40"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-serif text-lg text-cream">{item.title}</p>
-                  <p className="mt-1 text-xs text-gold">{item.blurb}</p>
+      {planId !== "dual" ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {pack.items.map((item) => {
+            const on = selected.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => toggleItem(item.id)}
+                className={`rounded-2xl border p-4 text-left transition ${
+                  on ? "border-gold bg-gold/10" : "border-white/10 bg-white/5 hover:border-gold/40"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-serif text-lg text-cream">{item.title}</p>
+                    <p className="mt-1 text-xs text-gold">{item.blurb}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
+                      on ? "bg-gold text-night" : "border border-white/15 text-mist"
+                    }`}
+                  >
+                    {on ? "포함" : "미포함"}
+                  </span>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
-                    on ? "bg-gold text-night" : "border border-white/15 text-mist"
-                  }`}
-                >
-                  {on ? "포함" : "미포함"}
-                </span>
-              </div>
-              <p className="mt-3 text-sm leading-6 text-mist">{item.preview}</p>
-            </button>
-          );
-        })}
-      </div>
+                <p className="mt-3 text-sm leading-6 text-mist">{item.preview}</p>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <article className="rounded-2xl border border-gold/30 bg-gold/5 p-5">
+          <h4 className="font-serif text-xl text-cream">2인 예약 · 두 사람 출생정보</h4>
+          <p className="mt-2 text-sm leading-7 text-mist">
+            상품 ID는 <strong className="text-cream">dual</strong>(55,000원)입니다. 본인 명식은 위에서 이미 풀었고, 아래
+            상대 출생정보를 입력하면 화면 궁합 미리보기를 확인할 수 있습니다. 주문 메시지에는 두 사람의 양력/음력·생년월일·시각·성별을
+            각각 남겨 주세요.
+          </p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-7 text-cream/95">
+            <li>본인 출생정보(이미 입력한 명식)</li>
+            <li>상대 출생정보(아래 입력 · 서로 다른 명식)</li>
+            <li>크몽·당근에서 「2인 종합운세 및 궁합」 주문·결제</li>
+          </ol>
+        </article>
+      )}
 
-      {showCompatForm ? (
+      {showCompatForm || planId === "dual" ? (
         <form onSubmit={submitPartner} className="rounded-2xl border border-gold/30 bg-white/5 p-5">
-          <h4 className="font-serif text-xl text-cream">정밀 궁합 · 상대 미리보기</h4>
+          <h4 className="font-serif text-xl text-cream">
+            {planId === "dual" ? "두 번째 사람 · 출생 정보 입력" : "정밀 궁합 · 상대 미리보기"}
+          </h4>
           <p className="mt-2 text-sm leading-6 text-mist">
             화면에서 궁합 요약을 보려면 상대 정보를 입력하세요. 유료 PDF 본문은 마켓 주문 후 판매자가 생성합니다.
             {reading.compat ? ` 현재: ${reading.compat.pair} · ${reading.compat.score}점` : ""}

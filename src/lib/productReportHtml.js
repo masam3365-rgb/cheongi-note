@@ -18,7 +18,7 @@ import {
 } from "./plainTerms.js";
 import { buildCareerPlaybook, buildRemedyGuide } from "./careerRemedyGuide.js";
 import { buildDaYunLifeFlow } from "./flowCopy.js";
-import { BRANCH_ELEMENT, STEM_ELEMENT, koGz, mainStem, tenGod } from "./ganzhi.js";
+import { BRANCH_ELEMENT, STEM_ELEMENT, koGz } from "./ganzhi.js";
 import {
   LIFE_STAGE_CRITERIA_TEXT,
   daYunDetailTitle,
@@ -49,6 +49,11 @@ import {
 import { reportArtBlock } from "./reportArt.js";
 import { buildConcernDeepContent, hasConcernDeepSection } from "./concernDeepReport.js";
 import { escapeConcernHtml } from "./concernAdvice.js";
+import {
+  buildNatalChartBoardHtml,
+  shenshaForPillar,
+  yongsinSummary,
+} from "./natalChartBoard.js";
 
 function fortunePack(reading) {
   return buildCustomFortunePack(reading);
@@ -721,7 +726,10 @@ h3 {
 }
 .cell .sub { font-size: 9.5px; opacity: .85; margin-top: 1px; }
 .meta-strip {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px;
+}
+@media (min-width: 1px) {
+  .natal-chart-block .meta-strip { grid-template-columns: repeat(3, 1fr); }
 }
 .meta-box {
   border: 1px solid #d0c0a4; background: #fff; padding: 6px 7px; border-radius: 3px;
@@ -1326,49 +1334,6 @@ function chapterPage(inner, pageNo, extraClass = "") {
   return page(inner, pageNo, `chapter ${extraClass}`.trim());
 }
 
-function wxStyle(element) {
-  const c = WX_COLOR[element] || WX_COLOR.토;
-  return `background:${c.bg};color:${c.fg};border-color:${c.border}`;
-}
-
-function orderedPillars(chart) {
-  // 시·일·월·년 (전통 사주 도표 좌→우)
-  const map = Object.fromEntries((chart.pillars || []).map((p) => [p.label, p]));
-  return [map["시주"], map["일주"], map["월주"], map["년주"]].filter(Boolean);
-}
-
-function stemGod(chart, stem) {
-  if (!stem) return "";
-  if (stem === chart.dayStem) return "일원";
-  return tenGod(chart.dayStem, stem) || "";
-}
-
-function shenshaForPillar(chart, pillar) {
-  const s = chart.specials || {};
-  const tags = [];
-  if (s.munchang && (pillar.gan === s.munchang || pillar.zhi === s.munchang || pillar.zhiKo === koGz(s.munchang))) tags.push("문창");
-  if (s.dohwa && pillar.zhi === s.dohwa) tags.push("도화");
-  if (s.yeokma && pillar.zhi === s.yeokma) tags.push("역마");
-  if (String(chart.xunKong || "").includes(pillar.zhiKo) || String(chart.xunKong || "").includes(pillar.zhi)) tags.push("공망");
-  return tags.join("·") || "—";
-}
-
-function branchGodLabel(chart, pillar) {
-  const main = mainStem(pillar.zhi);
-  return stemGod(chart, main) || "—";
-}
-
-function yongsinSummary(chart) {
-  const fav = [...new Set((chart.strength?.favorable || []).filter(Boolean))];
-  const unfav = [...new Set((chart.strength?.unfavorable || []).filter(Boolean))];
-  return {
-    yong: fav[0] || "—",
-    // 필요(용)과 도움(희)을 한 묶음으로 — 같은 오행을 두 번 쓰지 않음
-    hee: fav.slice(0, 2).join("·") || "—",
-    gi: unfav.slice(0, 2).join("·") || "—",
-  };
-}
-
 /** 상품 표지 제목 — 8,000 / 19,000 / 29,000원 구분 (겉표지 디자인은 동일) */
 export function coverPlanLabel(mode, detail = "") {
   if (mode === "single") {
@@ -1509,60 +1474,17 @@ function reportIntroPage(reading, pageNo, options = {}) {
   );
 }
 
-/** 2. 내 사주 한눈에 */
+/** 2. 내 사주 한눈에 — 정식 사주명식표(엔진 계산) + 총평 */
 function overviewPage(reading, pageNo) {
   const chart = reading.chart;
-  const cols = orderedPillars(chart);
-  const head = `<div class="pillar-board">
-    <div class="lab">구분</div>
-    ${cols.map((p) => `<div class="pillar-col"><div class="ptime">${esc(p.label)}</div></div>`).join("")}
-    <div class="lab">천간</div>
-    ${cols
-      .map((p) => {
-        const el = STEM_ELEMENT[p.gan];
-        return `<div class="cell han" style="${wxStyle(el)}">${esc(p.gan)}<span class="sub">${esc(p.ganKo)} · ${esc(el)}</span></div>`;
-      })
-      .join("")}
-    <div class="lab">지지</div>
-    ${cols
-      .map((p) => {
-        const el = BRANCH_ELEMENT[p.zhi];
-        return `<div class="cell han" style="${wxStyle(el)}">${esc(p.zhi)}<span class="sub">${esc(p.zhiKo)} · ${esc(el)}</span></div>`;
-      })
-      .join("")}
-    <div class="lab">천간 역할</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(p.shiShen || stemGod(chart, p.gan) || "—"))}</div>`).join("")}
-    <div class="lab">지지 역할</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(branchGodLabel(chart, p) || "—"))}</div>`).join("")}
-    <div class="lab">지장간</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc((p.hide || []).join(" ") || "—")}</div>`).join("")}
-    <div class="lab">기운의 호흡</div>
-    ${cols.map((p) => `<div class="cell" style="font-size:10px">${esc(termChip(p.diShi || "—"))}</div>`).join("")}
-    <div class="lab">특별 신호</div>
-    ${cols
-      .map((p) => {
-        const tags = shenshaForPillar(chart, p);
-        if (!tags || tags === "—") return `<div class="cell" style="font-size:10px">—</div>`;
-        return `<div class="cell" style="font-size:9.5px">${esc(tags.split("·").map((t) => termChip(t)).join(" · "))}</div>`;
-      })
-      .join("")}
-  </div>`;
-
   const ys = yongsinSummary(chart);
-  const meta = `<div class="meta-strip">
-    <div class="meta-box"><div class="k">느슨해지기 쉬운 자리</div><div class="v">${esc(termChip("공망"))} ${esc(chart.xunKong || "—")}</div></div>
-    <div class="meta-box"><div class="k">체질 온도</div><div class="v">${esc(strengthPhrase(chart.strength?.label))}</div></div>
-    <div class="meta-box"><div class="k">필요·도움 기운</div><div class="v">${esc(favorBundlePhrase(ys.hee))}</div></div>
-    <div class="meta-box"><div class="k">과하면 부담</div><div class="v">${esc(favorBundlePhrase(ys.gi))}</div></div>
-  </div>`;
-
   const character = reading.dashboard?.character?.personality;
   const summaryLines = [
     character?.summary,
     character?.deep,
     character?.balance,
     `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"} 결에 가깝습니다. 오행 개수 목${chart.count?.목 || 0}·화${chart.count?.화 || 0}·토${chart.count?.토 || 0}·금${chart.count?.금 || 0}·수${chart.count?.수 || 0}.`,
-    `도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi)}. 이번 주에는 도움 기운을 들이는 규칙 하나만 메모하세요.`,
+    `용신 ${ys.yong} · 희신 ${favorBundlePhrase(ys.hee)} · 기신 ${favorBundlePhrase(ys.gi)}. 이번 주에는 도움 기운을 들이는 규칙 하나만 메모하세요.`,
     reading.bridge,
     character?.tip || reading.guide?.summary,
   ].filter(Boolean);
@@ -1570,7 +1492,7 @@ function overviewPage(reading, pageNo) {
   return page(
     `<div class="section-head"><h2>내 사주 한눈에</h2><span class="num">四柱圖表</span></div>
     <div class="overview-grid">
-      <div>${head}${meta}</div>
+      <div>${buildNatalChartBoardHtml(chart, { title: "사주명식표", includeWuxingSvg: false })}</div>
       <div class="summary-panel">
         <h3>핵심 기질과 인생 흐름 총평</h3>
         ${summaryLines.map((line) => p(line)).join("")}
@@ -2073,10 +1995,11 @@ function buildOriginPages(reading, western) {
   const pages = [];
   const pt = withTopic("origin");
 
-  // 중심·월주를 한 흐름으로 묶어 하단 공백 장 방지
+  // 제1부 앞머리: 정식 사주명식표(동일 엔진) → 중심·월주 해석. 오행 그래프는 다음 장 유지.
   pages.push(
     `${svgOrnamentLandscape()}
     ${sectionBlocks("제1부 · 타고난 본원", "본원", [
+      buildNatalChartBoardHtml(chart, { title: "사주명식표", includeWuxingSvg: true }),
       evidenceForTopic({ id: "origin", summary: character?.summary }, chart),
       card("나의 중심 기운", [
         pt(`당신의 기본 본성은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}입니다. 이 중심은 ‘내가 세상을 대하는 기본 태도’를 보여 줍니다.`),

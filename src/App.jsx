@@ -273,7 +273,7 @@ export default function App() {
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {[
             ["오늘의 운세", "매일 바뀌는 일진과 한 주", "#today", openToday],
-            ["맞춤 요금제", "8,000·19,000·29,000원 · 마켓 주문", "#reading", openShop],
+            ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 마켓 주문", "#reading", openShop],
             ["10년 세운", "무료 흐름 요약 · 상세는 PDF", "#reading", openTen],
             ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
             ["2027 신년", "무료 요약으로 먼저 살펴보기", "#year-fortune", openYear],

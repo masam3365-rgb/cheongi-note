@@ -1,5 +1,5 @@
 /**
- * 2인 종합운세 및 정밀 궁합 (55,000원)
+ * 2인 종합운세 및 궁합 (55,000원)
  * — 1인 풀 PDF + 2인 풀 PDF + 궁합 PDF (각각 저장)
  * createReading·궁합 엔진·generateProductReportHtml 재사용. 두 사람 정보 혼합 금지.
  */
@@ -96,7 +96,7 @@ export function buildDualPackReports(formA, formB, options = {}) {
 
   return {
     mode: "dual",
-    productLabel: "2인 종합운세 및 정밀 궁합",
+    productLabel: "2인 종합운세 및 궁합",
     analysisYear,
     price: 55000,
     reports: [

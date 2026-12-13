@@ -4,6 +4,7 @@
  */
 
 import { formatWon, PLANS } from "./customFortune.js";
+import { buildNatalChartBoardHtml } from "./natalChartBoard.js";
 import { easeSentence } from "./plainTerms.js";
 
 function esc(value) {
@@ -72,6 +73,27 @@ body { font-family: 'Noto Serif KR', 'Malgun Gothic', serif; margin: 0; padding:
   font-size: 11px; color: #8c857b; border-top: 1px solid #e2dac9; padding-top: 8px;
 }
 .pillars { font-size: 15px; letter-spacing: 0.04em; color: #1a2e22; margin: 10px 0; }
+.section-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin: 0 0 10px; }
+.section-head h2 { margin:0; font-size:16px; color:#1a2e22; border:0; padding:0; }
+.section-head .num { font-size:11px; letter-spacing:0.12em; color:#8a6a1f; }
+.pillar-board {
+  display:grid; grid-template-columns: 4.2rem repeat(4, 1fr); gap:4px; margin: 8px 0 12px;
+  font-size: 11px; text-align:center;
+}
+.pillar-board .lab { display:flex; align-items:center; justify-content:center; font-size:10px; color:#5a6b60; background:#f3eee4; border-radius:4px; padding:4px 2px; }
+.pillar-board .ptime { font-weight:600; color:#1a2e22; padding:4px 0; }
+.pillar-board .cell {
+  border:1px solid #e2dac9; border-radius:4px; padding:6px 2px; background:#fff; min-height:2.4rem;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+}
+.pillar-board .cell.han { font-size:15px; font-weight:600; }
+.pillar-board .cell .sub { font-size:9px; opacity:0.9; }
+.meta-strip { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; margin: 0 0 12px; }
+.meta-box { border:1px solid #e2dac9; border-radius:6px; background:#fff; padding:8px 10px; }
+.meta-box .k { font-size:10px; color:#8a6a1f; }
+.meta-box .v { font-size:12px; color:#1a2e22; margin-top:2px; }
+.visual-slot { margin: 8px 0 12px; }
+.visual-caption { font-size:10px; color:#8c857b; margin:4px 0 0; text-align:center; }
 .price-grid { display: grid; gap: 10px; margin-top: 8px; }
 .price-item { border: 1px solid #e2dac9; border-radius: 6px; padding: 12px 14px; background: #fff; }
 .price-item strong { color: #1a2e22; }
@@ -143,11 +165,12 @@ export function generateFreeSixPageHtml(reading, options = {}) {
     `),
   );
 
-  // 2. 타고난 성격과 기질
+  // 2. 사주명식표 + 타고난 성격
   pages.push(
     page(
       `
-      <h2>타고난 성격과 기질</h2>
+      <h2>사주명식표 · 타고난 성격</h2>
+      ${buildNatalChartBoardHtml(chart, { title: "사주명식표", includeWuxingSvg: true })}
       ${card(
         "한 줄로 보는 성향",
         [
@@ -163,14 +186,6 @@ export function generateFreeSixPageHtml(reading, options = {}) {
         ]
           .filter(Boolean)
           .join("") || p("명식의 일간·월지 기운을 바탕으로 기질을 정리했습니다."),
-      )}
-      ${card(
-        "빛나는 점 · 조심할 점",
-        [
-          p(`잘 빛나는 점: ${(personality?.strengths || []).join(", ") || "성실함과 관찰력"}`),
-          p(`조심하면 좋은 점: ${(personality?.weaknesses || []).join(", ") || "과한 속단과 무리"}`),
-          personality?.tip ? p(personality.tip) : "",
-        ].join(""),
       )}
     `,
       2,

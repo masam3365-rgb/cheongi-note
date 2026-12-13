@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BIRTH_PLACES } from "../lib/birthPlaces";
 import {
   clearBirthMemory,
@@ -48,10 +48,13 @@ export default function ReadingForm({
   const [localNotice, setLocalNotice] = useState("");
   const caution = storageCautionMessage();
   const hasMemory = Boolean(loadBirthMemory());
+  // 저장 메모리로 초기 시드만 하고, 이후 사용자 편집을 initialSelf로 덮어쓰지 않음
+  const seededFromMemory = useRef(Boolean(initialSelf));
 
   useEffect(() => {
-    if (!initialSelf) return;
-    setSelf((prev) => ({ ...emptyPerson(), ...prev, ...initialSelf }));
+    if (!initialSelf || seededFromMemory.current) return;
+    setSelf({ ...emptyPerson(), ...initialSelf });
+    seededFromMemory.current = true;
   }, [initialSelf]);
 
   useEffect(() => {
@@ -100,15 +103,15 @@ export default function ReadingForm({
     <form id="reading" onSubmit={submit} className="min-w-0 scroll-mt-24 rounded-3xl border border-white/10 bg-ink/80 p-4 shadow-2xl shadow-black/30 sm:p-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs tracking-[0.28em] text-gold/80">명식 입력</p>
-          <h2 className="mt-2 break-words-tight font-serif text-2xl text-cream sm:text-3xl">아홉 갈래가 같이 읽는 출생 정보</h2>
+          <p className="text-xs tracking-[0.28em] text-gold/80">출생 정보 입력</p>
+          <h2 className="mt-2 break-words-tight font-serif text-2xl text-cream sm:text-3xl">생년월일시 입력</h2>
           <div className="mt-3">
             <YeonhwaGuideVideo videoId="input" />
           </div>
         </div>
         <p className="max-w-sm text-sm leading-6 text-mist break-keep">
-          생시와 이름이 바뀌면 사주, 자미 명궁, 기문 시반, 주역 동효가 함께 다시 깔립니다. 이름·한자는 서버에 보내지 않으며,
-          아래에서 동의한 경우에만 이 기기 브라우저에 최소 출생정보를 남깁니다.
+          정확한 사주와 운세 풀이를 위해 아래 정보를 입력해 주세요. 값을 바꾼 뒤 다시 풀면 사주명식·오행·십성·대운·세운이
+          새 출생정보에 맞게 다시 계산됩니다. 이름·한자는 서버에 보내지 않으며, 동의한 경우에만 이 기기에 남깁니다.
         </p>
       </div>
       <PersonFields title="본인" value={self} onChange={setSelf} />
@@ -116,7 +119,7 @@ export default function ReadingForm({
         <summary className="cursor-pointer select-none text-sm text-gold">서양 점성술 옵션 · 출생지(선택)</summary>
         <p className="mt-3 text-xs leading-6 text-mist break-keep">
           상승궁·하우스 근사에만 쓰입니다. 비우면 <span className="text-cream">서울</span> 기준으로 참고 계산하며, 기본
-          명식 입력은 그대로입니다.
+          출생 정보 입력은 그대로입니다.
         </p>
         <label className="mt-3 block space-y-1.5 text-sm text-mist">
           태어난 지역

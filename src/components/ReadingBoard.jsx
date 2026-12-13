@@ -13,6 +13,8 @@ import YearFortunePane from "./YearFortunePane";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 import { buildDaYunLifeFlow } from "../lib/flowCopy";
 import { openFreeSixPagePrint } from "../lib/freeSixPageHtml";
+import { BRANCH_ELEMENT, STEM_ELEMENT } from "../lib/ganzhi";
+import { natalChartFingerprint } from "../lib/natalChartBoard";
 import { readingToText } from "../lib/plainText";
 import { isPartneredStatus } from "../lib/profile";
 import { readingToReportHtml } from "../lib/reportHtml";
@@ -204,7 +206,7 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
         <p className="mt-3 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3 text-sm leading-7 text-mist">
           출생지를 선택하지 않아 서양 점성술 상승궁·하우스는{" "}
           <span className="text-cream">{reading.notices.birthPlaceLabel || "서울"}</span> 경도·시간대 기준 근사/참고
-          계산입니다. 명식 입력의 ‘서양 점성술 옵션’에서 지역을 고르면 기준이 바뀝니다.
+          계산입니다. 출생 정보 입력의 ‘서양 점성술 옵션’에서 지역을 고르면 기준이 바뀝니다.
         </p>
       ) : null}
       {reading.notices?.hanjaSuggested ? (
@@ -285,38 +287,87 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
   );
 }
 
+const WX_PILLAR_STYLE = {
+  목: "bg-emerald-950/50 text-emerald-100 border-emerald-500/40",
+  화: "bg-rose-950/50 text-rose-100 border-rose-500/40",
+  토: "bg-amber-950/40 text-amber-100 border-amber-500/40",
+  금: "bg-stone-800/80 text-stone-100 border-gold/40",
+  수: "bg-sky-950/50 text-sky-100 border-sky-500/40",
+};
+
 function ChartPane({ reading }) {
   const { chart } = reading;
-  const max = Math.max(...Object.values(chart.count));
+  const max = Math.max(1, ...Object.values(chart.count || { 목: 0 }));
   const year = reading.guide.year;
+  const cols = natalChartFingerprint(chart).pillars;
+  const ys = {
+    yong: chart.strength?.favorable?.[0] || "—",
+    hee: (chart.strength?.favorable || []).slice(0, 2).join("·") || "—",
+    gi: (chart.strength?.unfavorable || []).slice(0, 2).join("·") || "—",
+  };
+  const rows = [
+    ["천간", (p) => `${p.gan} · ${p.ganKo}`],
+    ["지지", (p) => `${p.zhi} · ${p.zhiKo}`],
+    ["천간 십성", (p) => p.shiShen || "—"],
+    ["지지 십성", (p) => p.branchGod || "—"],
+    ["지장간", (p) => (p.hide || []).join(" ") || "—"],
+    ["12운성", (p) => p.diShi || "—"],
+    ["신살", (p) => p.shensha || "—"],
+  ];
+
   return (
     <div className="space-y-6">
       <p className="text-sm leading-7 text-cream/90">{reading.guide.summary}</p>
       <WuxingPriorityNote chart={chart} lack={reading.guide.lack} />
-      <div className="grid gap-3 md:grid-cols-4">
-        {chart.pillars.map((pillar) => (
-          <article key={pillar.label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs text-gold">{pillar.label}</p>
-            <p className="mt-2 font-serif text-3xl text-cream">{pillar.gzKo}</p>
-            <p className="mt-2 text-sm text-mist">{pillar.shiShen}</p>
-            <p className="text-sm text-mist">{pillar.nayin} · {pillar.diShi}</p>
-            <TraditionEvidence className="mt-2" title="전통 해석 근거 보기">
-              십신 {pillar.shiShen} · 납음 {pillar.nayin} · 12운성 {pillar.diShi} · 지장간 {pillar.hide.join(" ")}
-            </TraditionEvidence>
-          </article>
-        ))}
-      </div>
+
+      <article className="overflow-x-auto rounded-2xl border border-gold/30 bg-white/5 p-4">
+        <h3 className="font-serif text-2xl text-cream">사주명식표</h3>
+        <p className="mt-1 text-xs text-mist">엔진 계산 결과 · 시·일·월·년주 (임의 예시 아님)</p>
+        <table className="mt-4 w-full min-w-[36rem] border-collapse text-center text-sm">
+          <thead>
+            <tr>
+              <th className="border border-white/10 px-2 py-2 text-mist">구분</th>
+              {cols.map((p) => (
+                <th key={p.label} className="border border-white/10 px-2 py-2 text-gold">
+                  {p.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, render]) => (
+              <tr key={label}>
+                <th className="border border-white/10 px-2 py-2 text-left text-mist">{label}</th>
+                {cols.map((p) => {
+                  const el =
+                    label === "천간" ? STEM_ELEMENT[p.gan] : label === "지지" ? BRANCH_ELEMENT[p.zhi] : "";
+                  const tone = el ? WX_PILLAR_STYLE[el] || "" : "text-cream";
+                  return (
+                    <td key={`${label}-${p.label}`} className={`border border-white/10 px-2 py-2 ${tone}`}>
+                      {render(p)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <InfoChip label="일간" value={`${chart.dayMasterKo}${chart.dayElement}`} />
+          <InfoChip label="신강·신약" value={chart.strength.label} />
+          <InfoChip label="용신" value={ys.yong} />
+          <InfoChip label="희신" value={ys.hee} />
+          <InfoChip label="기신" value={ys.gi} />
+          <InfoChip label="공망" value={chart.xunKong || "—"} />
+        </div>
+      </article>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <article className="rounded-2xl border border-white/10 p-4">
-          <h3 className="font-serif text-xl text-cream">오행과 신강신약</h3>
+          <h3 className="font-serif text-xl text-cream">오행 분포</h3>
           <p className="mt-2 text-sm leading-6 text-mist">
-            일간 {chart.dayMasterKo}
-            {chart.dayElement} · {chart.strength.label} · 우선 도움 기운 {chart.strength.favorable.join("·")} · 먼저 채울 기운{" "}
-            {reading.guide.lack}
+            먼저 채울 기운 {reading.guide.lack} · 도움 {ys.hee} · 부담 {ys.gi}
           </p>
-          <TraditionEvidence className="mt-3">
-            희신 {chart.strength.favorable.join("·")} · 기신 {chart.strength.unfavorable.join("·")} · 공망 {chart.xunKong}
-          </TraditionEvidence>
           <div className="mt-4 space-y-2">
             {Object.entries(chart.count).map(([element, count]) => (
               <div key={element} className="grid grid-cols-[2rem_1fr_2rem] items-center gap-2 text-sm">
@@ -351,6 +402,15 @@ function ChartPane({ reading }) {
           </div>
         </article>
       </div>
+    </div>
+  );
+}
+
+function InfoChip({ label, value }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-night/40 px-3 py-2 text-left">
+      <p className="text-[11px] tracking-wide text-gold">{label}</p>
+      <p className="mt-0.5 text-sm text-cream">{value}</p>
     </div>
   );
 }
