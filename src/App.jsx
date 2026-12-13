@@ -143,10 +143,15 @@ export default function App() {
 
   function openQuickToday(event) {
     event.preventDefault();
+    // 방금 풀어 둔 lastForm을 우선 — 저장 메모리만 보면 재계산 직후 수정분이 무시됨
     const memory = loadBirthMemory();
-    const form = formFromBirthMemory(memory, lastForm || {});
+    const fromLast =
+      lastForm && lastForm.year && lastForm.month && lastForm.day && lastForm.gender
+        ? { ...lastForm, partner: null }
+        : null;
+    const form = fromLast || formFromBirthMemory(memory, {});
     if (!form) {
-      setHint("저장된 정보가 없습니다. 명식을 입력한 뒤 ‘이 기기에 내 정보 기억하기’에 동의해 주세요.");
+      setHint("저장된 정보가 없습니다. 출생 정보를 입력한 뒤 무료 요약을 실행하거나 ‘이 기기에 내 정보 기억하기’에 동의해 주세요.");
       const caution = storageCautionMessage();
       if (caution) setMemoryNotice(caution);
       document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -160,9 +165,13 @@ export default function App() {
       setRequestedTab("today");
       setRequestId((value) => value + 1);
       setHint("");
-      setMemoryNotice("저장해 둔 성명·출생정보로 오늘의 운세를 새로 계산했습니다. 서버에는 저장되지 않습니다.");
+      setMemoryNotice(
+        fromLast
+          ? "방금 풀이한 출생정보로 오늘의 운세를 새로 계산했습니다. 서버에는 저장되지 않습니다."
+          : "저장해 둔 성명·출생정보로 오늘의 운세를 새로 계산했습니다. 서버에는 저장되지 않습니다.",
+      );
     } catch (cause) {
-      setHint(cause instanceof Error ? cause.message : "저장된 정보로 오늘의 운세를 열지 못했습니다. 명식을 다시 확인해 주세요.");
+      setHint(cause instanceof Error ? cause.message : "저장된 정보로 오늘의 운세를 열지 못했습니다. 출생 정보를 다시 확인해 주세요.");
       document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
