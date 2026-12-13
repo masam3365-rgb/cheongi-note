@@ -419,11 +419,21 @@ function replaceTocInner(html, rowsHtml) {
 
 function markFirstToc(pageHtml, part, title) {
   if (!pageHtml || !part) return pageHtml;
+  // 페이지에 이미 같은 항목이 있으면 유지. 다른 항목이 있어도 섹션 헤드만 비어 있으면 보강하지 않음(페이지당 1표기).
   if (/data-toc-part=/.test(pageHtml)) return pageHtml;
-  return String(pageHtml).replace(
-    /<div class="section-head"/,
-    `<div class="section-head" data-toc-part="${esc(part)}" data-toc-title="${esc(title || part)}"`,
+  const partEsc = esc(part);
+  const titleEsc = esc(title || part);
+  let out = String(pageHtml).replace(
+    /<div class="page([^"]*)"/,
+    `<div class="page$1" data-toc-part="${partEsc}" data-toc-title="${titleEsc}"`,
   );
+  if (/<div class="section-head"/.test(out)) {
+    out = out.replace(
+      /<div class="section-head"/,
+      `<div class="section-head" data-toc-part="${partEsc}" data-toc-title="${titleEsc}"`,
+    );
+  }
+  return out;
 }
 
 function reportHeader(reading) {
@@ -1431,8 +1441,14 @@ function chapterPage(inner, pageNo, extraClass = "") {
   return page(inner, pageNo, `chapter ${extraClass}`.trim());
 }
 
-/** 상품 표지 제목 — 8,000 / 19,000 / 29,000원 구분 (겉표지 디자인은 동일) */
+/** 상품 표지 제목 — 8,000 / 19,000 / 29,000원 구분 (겉표지 디자인은 동일). 55k는 coverLabel로 덮어씀 */
 export function coverPlanLabel(mode, detail = "") {
+  if (mode === "dualPerson" || mode === "dual-person") {
+    return "2인 프리미엄 종합운세 · 개인별 보고서";
+  }
+  if (mode === "dualCompat" || mode === "dual-compat") {
+    return "2인 프리미엄 종합운세 · 두 사람의 심층 궁합";
+  }
   if (mode === "single") {
     return detail ? `단품(8,000원) · ${detail}` : "단품(8,000원) · 맞춤 운세";
   }
@@ -1440,6 +1456,13 @@ export function coverPlanLabel(mode, detail = "") {
     return detail ? `3종 맞춤(19,000원) · ${detail}` : "3종 맞춤(19,000원)";
   }
   return "평생운세 풀 패키지(29,000원) · 심층 명리";
+}
+
+/** options.coverLabel 우선, 없으면 mode 기준 기본 라벨 */
+export function resolveCoverPlanLabel(mode, detail = "", options = {}) {
+  const override = String(options?.coverLabel || "").trim();
+  if (override) return override;
+  return coverPlanLabel(mode, detail);
 }
 
 function resolveReportAnalysisYear(reading, options = {}) {
@@ -3045,7 +3068,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
   });
   const item = pack.items.find((row) => row.id === topicId) || pack.items[0];
-  const planLabel = coverPlanLabel("single", item.title);
+  const planLabel = resolveCoverPlanLabel("single", item.title, options);
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const isNewyear = item?.id === "newyear" || topicId === "newyear";
   // 심층 신년: 관리자 맞춤 질문이 있으면 본문·목차에 반드시 포함
@@ -3074,6 +3097,9 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     ? null
     : [
         { part: "심층", title: item.title || "선택 주제", blurb: "원인·성향·현황·흐름·주의·실천" },
+        ...(item?.id === "career"
+          ? [{ part: "심층", title: "진로 지침서", blurb: "현대 직종·차선·전공 팁" }]
+          : []),
         {
           part: "당사주",
           title: isCompatDual ? "두 사람 당사주·관계" : "당사주 참고",
@@ -3090,9 +3116,17 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
         : {}),
     }),
   );
-  const topic = appendBodies(pages, buildTopicPages(item, reading, western, "심층"), n);
+  const topic = appendBodies(pages, buildTopicPages(item, reading, western, "심층"), n, {
+    chapterFirst: true,
+  });
   if (topic.pages[0]) {
     topic.pages[0] = markFirstToc(topic.pages[0], "심층", item.title || "심층 신년운세");
+  }
+  if (item?.id === "career") {
+    const guideIdx = topic.pages.findIndex((pg) => /진로 지침서/.test(pg));
+    if (guideIdx > 0 && !/data-toc-part=/.test(topic.pages[guideIdx])) {
+      topic.pages[guideIdx] = markFirstToc(topic.pages[guideIdx], "심층", "진로 지침서");
+    }
   }
   pages.push(...topic.pages);
   n = topic.nextNo;
@@ -3172,7 +3206,7 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
       birthPlaceId: reading.birthPlaceId || reading.chart?.birthPlaceId || "",
     });
   const titles = ids.map((id) => pack.items.find((row) => row.id === id)?.title).filter(Boolean);
-  const planLabel = coverPlanLabel("triple", titles.join(" · ") || "선택 구성");
+  const planLabel = resolveCoverPlanLabel("triple", titles.join(" · ") || "선택 구성", options);
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const pages = [];
   let n = 0;
@@ -3189,11 +3223,19 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
     if (!item) return;
+    const part = `제${index + 1}부`;
     tripleSeed.push({
-      part: `제${index + 1}부`,
+      part,
       title: item.title,
       blurb: "선택 주제 심층 풀이",
     });
+    if (id === "career") {
+      tripleSeed.push({
+        part,
+        title: "진로 지침서",
+        blurb: "현대 직종·차선·전공 팁",
+      });
+    }
     tripleSeed.push({
       part: "당사주",
       title: `${item.title} · 당사주 참고`,
@@ -3210,15 +3252,25 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
     if (!item) return;
-    const topic = appendBodies(pages, buildTopicPages(item, reading, western, `제${index + 1}부`), n);
+    const part = `제${index + 1}부`;
+    const topic = appendBodies(pages, buildTopicPages(item, reading, western, part), n, {
+      chapterFirst: true,
+    });
     if (topic.pages[0]) {
-      topic.pages[0] = markFirstToc(topic.pages[0], `제${index + 1}부`, item.title);
+      topic.pages[0] = markFirstToc(topic.pages[0], part, item.title);
+    }
+    if (id === "career") {
+      const guideIdx = topic.pages.findIndex((pg) => /진로 지침서/.test(pg));
+      // 주제 첫 장과 분리된 진로 지침서 페이지에만 하위 목차 표기
+      if (guideIdx > 0 && !/data-toc-part=/.test(topic.pages[guideIdx])) {
+        topic.pages[guideIdx] = markFirstToc(topic.pages[guideIdx], part, "진로 지침서");
+      }
     }
     pages.push(...topic.pages);
     n = topic.nextNo;
     const dangBodies = buildDangSajuBodies(reading, { compact: true, topicId: id });
     if (dangBodies.length) {
-      const dang = appendBodies(pages, dangBodies, n);
+      const dang = appendBodies(pages, dangBodies, n, { chapterFirst: true });
       if (dang.pages[0]) {
         dang.pages[0] = markFirstToc(dang.pages[0], "당사주", `${item.title} · 당사주 참고`);
       }
@@ -3251,7 +3303,9 @@ export function generateFullProductHtml(reading, options = {}) {
   const pages = [];
   let n = 0;
 
-  pages.push(traditionalCover(reading, coverPlanLabel("full"), options));
+  pages.push(
+    traditionalCover(reading, resolveCoverPlanLabel("full", "", options), options),
+  );
   n = 1;
   pages.push(reportIntroPage(reading, ++n, options));
   pages.push(overviewPage(reading, ++n));

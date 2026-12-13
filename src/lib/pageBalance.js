@@ -396,11 +396,19 @@ function extractSectionHead(html) {
   return m ? m[0] : "";
 }
 
-/** 병합 시 앞에 붙는 중복 절 제목(keep-block/section-head) 제거 */
+/** 병합 시 앞에 붙는 중복 절 제목(keep-block/section-head) 제거 — data-toc 속성이 있는 헤더는 유지 */
 function stripLeadingSectionHead(html) {
-  return String(html || "")
-    .replace(/^\s*<div class="keep-block">\s*<div class="section-head">[\s\S]*?<\/div>\s*<\/div>\s*/i, "")
-    .replace(/^\s*<div class="section-head">[\s\S]*?<\/div>\s*/i, "")
+  const s = String(html || "");
+  // 목차 앵커가 있는 헤더는 제거하지 않음(19k/29k 목차 누락 방지)
+  if (/^\s*(?:<div class="keep-block">\s*)?<div class="section-head"[^>]*data-toc-part=/.test(s)) {
+    return s.replace(/^\s*<hr class="rule"\s*\/?>\s*/i, "");
+  }
+  return s
+    .replace(
+      /^\s*<div class="keep-block">\s*<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*<\/div>\s*/i,
+      "",
+    )
+    .replace(/^\s*<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*/i, "")
     .replace(/^\s*<hr class="rule"\s*\/?>\s*/i, "");
 }
 
@@ -717,11 +725,17 @@ export function balanceBodyList(bodies, bank, opts = {}) {
 
 function rebuildPage(shellHtml, body) {
   const cls = (shellHtml.match(/class="page([^"]*)"/) || [, ""])[1];
+  const tocPart = (shellHtml.match(/\sdata-toc-part="([^"]*)"/) || [])[1];
+  const tocTitle = (shellHtml.match(/\sdata-toc-title="([^"]*)"/) || [])[1];
+  const tocAttrs =
+    tocPart != null && tocPart !== ""
+      ? ` data-toc-part="${tocPart}" data-toc-title="${tocTitle || tocPart}"`
+      : "";
   const header = (shellHtml.match(/<div class="report-header">[\s\S]*?<\/div>/) || [""])[0];
   const footer = (shellHtml.match(/<div class="footer">[\s\S]*?<\/div>/) || [""])[0];
   const dense = ensureBalancedDivs(body);
   const denseCls = /data-art=/.test(dense) ? "dense has-report-art" : "dense";
-  return `<div class="page${cls}">${header}<div class="${denseCls}">${dense}</div>${footer}</div>`;
+  return `<div class="page${cls}"${tocAttrs}>${header}<div class="${denseCls}">${dense}</div>${footer}</div>`;
 }
 
 function extractDense(html) {
@@ -1014,7 +1028,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     }
     // 합치면 넘칠 때: 제목을 다음 장 앞으로 이동(고립 제목 방지)
     finalPages[i + 1] = rebuildPage(next, `${extractSectionHead(body) || ""}${nextBody}`);
-    const stripped = body.replace(/<div class="section-head">[\s\S]*?<\/div>/, "").trim();
+    const stripped = body.replace(/<div class="section-head"[^>]*>[\s\S]*?<\/div>/, "").trim();
     if (stripped && estimateBodyWeight(stripped) >= 200) {
       finalPages[i] = rebuildPage(cur, stripped);
       i += 1;
