@@ -23,8 +23,8 @@ function withLastPage(chunk) {
   );
 }
 
-/* @page margin 11+11 → 본문 가용 높이 275mm */
-const A4_CONTENT_PX = (275 * 96) / 25.4;
+/* .page padding 15mm×2 → 본문 가용 높이 267mm (CSS zoom 미사용) */
+const A4_CONTENT_PX = (267 * 96) / 25.4;
 
 const COMPACT_CSS = `
   .page, .dense, .card p, .evidence p, .solid-card p, p {
@@ -181,10 +181,9 @@ function stripInlineZoom(chunk) {
     .replace(/style="zoom:[^"]*;\s*/g, 'style="');
 }
 
-function applyZoom(chunk, z) {
-  const base = stripInlineZoom(chunk).replace(/\s*last-page\b/g, "");
-  if (!z || z >= 0.999) return base;
-  return base.replace(/<div class="page([^"]*)"/, `<div class="page$1" style="zoom:${z.toFixed(4)}"`);
+function applyZoom(chunk, _z) {
+  // zoom은 A4 좌상단 축소·우측 공백을 만들므로 적용하지 않음
+  return stripInlineZoom(chunk).replace(/\s*last-page\b/g, "");
 }
 
 function extractDenseInner(chunk) {
@@ -262,49 +261,32 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         return dense.getBoundingClientRect().height / limit;
       }, A4_CONTENT_PX);
 
-      // zoom으로 1장 수납 시도 — 실제 page.pdf로 검증해 빈 꼬리 쪽 방지
-      let z = ratio > 0.88 ? Math.max(0.78, 0.88 / ratio) : 1;
-      let candidate = applyZoom(chunk, z);
+      // CSS zoom 금지 — 1장 수납되면 그대로, 넘치면 여백 압축 후 dense 분할
+      let candidate = applyZoom(chunk, 1);
       let ok = false;
-      for (let attempt = 0; attempt < 8; attempt += 1) {
-        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
-          waitUntil: "domcontentloaded",
-          timeout: 180000,
-        });
-        await page.emulateMediaType("print");
-        await page.addStyleTag({
-          content: `.page { zoom: ${(z || 1).toFixed(4)} !important; }`,
-        });
-        const sheets = await page.pdf({
-          format: "A4",
-          printBackground: true,
-          preferCSSPageSize: true,
-          margin: { top: "0", right: "0", bottom: "0", left: "0" },
-        });
-        const sheetCount = (await PDFDocument.load(sheets)).getPageCount();
-        if (sheetCount <= 1) {
-          ok = true;
-          fitted.push(candidate);
-          break;
-        }
-        // 2장인데 둘째가 빈 꼬리면 더 강하게 축소
-        z = Math.max(0.7, z * 0.9);
-        candidate = applyZoom(chunk, z);
+      await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page.emulateMediaType("print");
+      let sheets = await page.pdf({
+        format: "A4",
+        printBackground: true,
+        preferCSSPageSize: true,
+        margin: { top: "0", right: "0", bottom: "0", left: "0" },
+      });
+      if ((await PDFDocument.load(sheets)).getPageCount() <= 1) {
+        fitted.push(candidate);
+        ok = true;
       }
-      if (!ok) {
-        // 최후: dense 높이 상한으로 빈 꼬리 시트 억제(본문 삭제 아님 — 소폭 클리핑만)
-        candidate = applyZoom(chunk, Math.max(0.7, z));
-        candidate = candidate.replace(
-          /<div class="dense">/,
-          '<div class="dense" style="max-height:255mm;overflow:hidden">',
-        );
+      if (!ok && ratio > 1.0) {
         await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
           waitUntil: "domcontentloaded",
           timeout: 180000,
         });
         await page.emulateMediaType("print");
-        await page.addStyleTag({ content: `.page { zoom: ${Math.max(0.7, z).toFixed(4)} !important; }` });
-        const sheets = await page.pdf({
+        await page.addStyleTag({ content: COMPACT_CSS });
+        sheets = await page.pdf({
           format: "A4",
           printBackground: true,
           preferCSSPageSize: true,
@@ -317,7 +299,6 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       }
       if (ok) continue;
 
-      // zoom으로도 2장+ → dense 분할
       await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(chunk))), {
         waitUntil: "domcontentloaded",
         timeout: 180000,
@@ -331,42 +312,13 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
           if (si > 0) {
             html = html.replace(/\bchapter\b/g, "").replace(/class="page\s+"/g, 'class="page "');
           }
-          await page.setContent(wrapPageDoc(style, running, withLastPage(html)), {
-            waitUntil: "domcontentloaded",
-            timeout: 180000,
-          });
-          await page.emulateMediaType("print");
-          const r = await page.evaluate((limit) => {
-            const dense =
-              document.querySelector(".page .dense") || document.querySelector(".page");
-            if (!dense) return 1;
-            return dense.getBoundingClientRect().height / limit;
-          }, A4_CONTENT_PX);
-          let pieceZ = r > 0.88 ? Math.max(0.76, 0.88 / r) : 1;
-          let piece = applyZoom(html, pieceZ);
-          for (let attempt = 0; attempt < 5; attempt += 1) {
-            await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(piece))), {
-              waitUntil: "domcontentloaded",
-              timeout: 180000,
-            });
-            await page.emulateMediaType("print");
-            await page.addStyleTag({ content: `.page { zoom: ${pieceZ.toFixed(4)} !important; }` });
-            const sheets = await page.pdf({
-              format: "A4",
-              printBackground: true,
-              preferCSSPageSize: true,
-              margin: { top: "0", right: "0", bottom: "0", left: "0" },
-            });
-            if ((await PDFDocument.load(sheets)).getPageCount() <= 1) break;
-            pieceZ = Math.max(0.74, pieceZ * 0.92);
-            piece = applyZoom(html, pieceZ);
-          }
+          const piece = applyZoom(html, 1);
           fitted.push(piece);
         }
         continue;
       }
 
-      fitted.push(applyZoom(chunk, Math.max(0.74, 0.85 / Math.max(ratio, 1))));
+      fitted.push(applyZoom(chunk, 1));
     }
   } finally {
     await page.close();
@@ -407,35 +359,8 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
     absorbed.push(chunk);
   }
 
-  // 흡수 후 다시 한 번 zoom만 보정
-  const page2 = await browser.newPage();
-  const finalChunks = [];
-  try {
-    for (const chunk of absorbed) {
-      if (/cover-page/.test(chunk)) {
-        finalChunks.push(chunk);
-        continue;
-      }
-      if (/has-roomy-art/.test(chunk) && /sparse-art-rest/.test(chunk)) {
-        finalChunks.push(stripInlineZoom(chunk));
-        continue;
-      }
-      await page2.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(chunk))), {
-        waitUntil: "domcontentloaded",
-        timeout: 180000,
-      });
-      await page2.emulateMediaType("print");
-      const r = await page2.evaluate((limit) => {
-        const dense =
-          document.querySelector(".page .dense") || document.querySelector(".page");
-        if (!dense) return 1;
-        return dense.getBoundingClientRect().height / limit;
-      }, A4_CONTENT_PX);
-      finalChunks.push(applyZoom(chunk, r > 0.92 ? Math.max(0.8, 0.92 / r) : 1));
-    }
-  } finally {
-    await page2.close();
-  }
+  // zoom 보정 없이 인라인 zoom만 제거
+  const finalChunks = absorbed.map((chunk) => stripInlineZoom(chunk));
 
   const renumbered = finalChunks.map((html, idx) =>
     String(html).replace(/(천기노트 — 참고용 안내 자료 &nbsp;\|&nbsp; )\d+/g, `$1${idx + 1}`),
@@ -482,31 +407,15 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
       });
       await page.emulateMediaType("print");
 
-      let mildOverflow = false;
       if (!isCover) {
         const ratio = await page.evaluate((limit) => {
           const el = document.querySelector(".page .dense") || document.querySelector(".page");
           if (!el) return 1;
           return el.getBoundingClientRect().height / limit;
         }, A4_CONTENT_PX);
-        mildOverflow = ratio > 1.01 && ratio <= 1.35;
+        // 오버플로는 여백·행간만 압축(글자 12.5pt·zoom 금지 — 좌측 치우침 방지)
         if (ratio > 1.01 && ratio < 1.7) {
           await page.addStyleTag({ content: COMPACT_CSS });
-        }
-        // 轻度 오버플로는 여백·행간 + 필요 시 zoom으로 1장 수납(글자 12.5pt 유지)
-        if (mildOverflow) {
-          const z = Math.max(0.9, 0.985 / ratio);
-          await page.addStyleTag({
-            content: `
-              .page, .dense, .card p, .evidence p, p { font-size: 12.5pt !important; }
-              .card { padding: 5px 7px !important; margin-bottom: 3px !important; }
-              .card p, .evidence p, p { margin: 0 0 0.2em !important; line-height: 1.48 !important; }
-              .visual-slot svg { max-height: 100px !important; }
-              .ornament { max-height: 32px !important; }
-              .section-head { margin: 0 0 4px !important; }
-              .page { zoom: ${z.toFixed(4)}; }
-            `,
-          });
         }
       }
 
@@ -589,53 +498,14 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
               piecePart = await PDFDocument.load(pieceBuf);
               pieceIdx = piecePart.getPageIndices();
             }
-            // 여전히 2쪽이면 Chrome zoom으로 레이아웃 축소(≤8%) — 본문·12.5pt 유지
-            if (pieceIdx.length > 1) {
-              const r2 = await page.evaluate((limit) => {
-                const el = document.querySelector(".page .dense") || document.querySelector(".page");
-                if (!el) return 1;
-                return el.getBoundingClientRect().height / limit;
-              }, A4_CONTENT_PX);
-              if (r2 > 1.01 && r2 <= 1.45) {
-                const z = Math.max(0.88, 0.975 / r2);
-                await page.addStyleTag({
-                  content: `
-                    .page { zoom: ${z.toFixed(4)}; }
-                    .page, .dense, .card p, p { font-size: 12.5pt !important; }
-                  `,
-                });
-                pieceBuf = await pdfOne(page);
-                piecePart = await PDFDocument.load(pieceBuf);
-                pieceIdx = piecePart.getPageIndices();
-              }
-            }
             if (pieceIdx.length > 1) {
               pieceIdx = await usablePageIndices(probe, pieceBuf);
             }
+            if (pieceIdx.length > 1) pieceIdx = [pieceIdx[0]];
             const copied = await merged.copyPages(piecePart, pieceIdx);
             copied.forEach((p) => merged.addPage(p));
           }
           continue;
-        }
-      }
-
-      if (!isCover && !isToc && indices.length > 1) {
-        const rMain = await page.evaluate((limit) => {
-          const el = document.querySelector(".page .dense") || document.querySelector(".page");
-          if (!el) return 1;
-          return el.getBoundingClientRect().height / limit;
-        }, A4_CONTENT_PX);
-        if (rMain > 1.01 && rMain <= 1.45) {
-          const z = Math.max(0.88, 0.975 / rMain);
-          await page.addStyleTag({
-            content: `
-              .page { zoom: ${z.toFixed(4)}; }
-              .page, .dense, .card p, p { font-size: 12.5pt !important; }
-            `,
-          });
-          buf = await pdfOne(page);
-          part = await PDFDocument.load(buf);
-          indices = part.getPageIndices();
         }
       }
 
@@ -645,51 +515,7 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
         indices = [indices[0]];
       } else if (indices.length > 1) {
         indices = await usablePageIndices(probe, buf);
-        // 마지막 쪽이 아주 짧은 꼬리면 원본을 zoom 0.86으로 다시 1장 시도
-        if (indices.length > 1) {
-          const tailShort = await probe.evaluate(async (data, lastIdx) => {
-            const raw = atob(data);
-            const bytes = new Uint8Array(raw.length);
-            for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-            // eslint-disable-next-line no-undef
-            const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
-            const pg = await doc.getPage(lastIdx + 1);
-            const tc = await pg.getTextContent();
-            let text = tc.items.map((it) => it.str).join("").replace(/\s+/g, "");
-            text = text
-              .replace(/천기노트\|.*?맞춤리포트/g, "")
-              .replace(/천기노트—참고용안내자료/g, "")
-              .replace(/천기노트.*?참고용안내자료/g, "");
-            return text.length;
-          }, Buffer.from(buf).toString("base64"), indices[indices.length - 1]);
-          if (tailShort < 200) {
-            await page.addStyleTag({
-              content: `
-                .page { zoom: 0.86; }
-                .page, .dense, .card p, p { font-size: 12.5pt !important; }
-              `,
-            });
-            buf = await pdfOne(page);
-            part = await PDFDocument.load(buf);
-            indices = part.getPageIndices();
-            if (indices.length > 1) indices = await usablePageIndices(probe, buf);
-          }
-        }
-        // 논리 1장=PDF 1쪽 유지를 위해 최후 zoom(본문 12.5pt 유지)
-        if (indices.length > 1) {
-          await page.addStyleTag({
-            content: `
-              .page { zoom: 0.82; }
-              .page, .dense, .card p, p { font-size: 12.5pt !important; }
-              .card { padding: 3px 5px !important; margin-bottom: 2px !important; }
-              p { margin: 0 0 0.12em !important; line-height: 1.4 !important; }
-            `,
-          });
-          buf = await pdfOne(page);
-          part = await PDFDocument.load(buf);
-          indices = part.getPageIndices();
-          if (indices.length > 1) indices = [indices[0]];
-        }
+        if (indices.length > 1) indices = [indices[0]];
       }
       const copied = await merged.copyPages(part, indices);
       copied.forEach((p) => merged.addPage(p));

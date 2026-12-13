@@ -385,9 +385,8 @@ const WX_COLOR = {
 };
 
 const STYLES = `
-/* 상·하 안전 여백 — 제목 잘림·고정 바닥글 겹침 방지 */
-/* 하단 여백은 고정 안내문구만 확보 — 과도한 28mm는 본문 한도를 줄여 빈 꼬리 쪽을 만듦 */
-/* 여백은 .page padding으로만 — @page margin과 높이 잠금이 겹치면 인쇄 쪽수가 불어남 */
+/* A4 중앙 배치: @page margin=0, 여백은 .page padding 15mm(좌우·상하 동일) */
+/* CSS zoom으로 장을 맞추지 않음 — zoom은 좌상단 축소로 오른쪽 공백을 만듦 */
 @page { size: A4 portrait; margin: 0; }
 * {
   -webkit-print-color-adjust: exact !important;
@@ -404,6 +403,7 @@ html, body {
   line-height: 1.6;
   word-break: keep-all;
   overflow-wrap: break-word;
+  text-align: left;
 }
 p {
   orphans: 2;
@@ -411,13 +411,16 @@ p {
   margin: 0 0 0.5em;
   break-inside: auto;
   page-break-inside: auto;
+  text-align: left;
 }
 .page {
-  width: 100%;
+  width: 210mm;
   max-width: 210mm;
-  /* 화면 미리보기: A4 본문 높이로 바닥글을 항상 같은 하단에 */
-  min-height: 262mm;
-  padding: 0;
+  margin-left: auto;
+  margin-right: auto;
+  /* 화면·인쇄 공통: 좌우·상하 15mm — 본문 블록이 A4 정중앙 */
+  min-height: calc(297mm - 30mm);
+  padding: 15mm;
   position: relative;
   background: #f7f1e6;
   display: flex;
@@ -429,8 +432,11 @@ p {
   break-after: auto;
 }
 .page .dense {
+  width: 100%;
   max-width: 100%;
+  margin: 0 auto;
   overflow-x: hidden;
+  text-align: left;
 }
 .sheet-root > .page:last-child,
 .page.last-page {
@@ -862,9 +868,11 @@ h3 {
 .dense > .report-art,
 .dense.has-report-art > .report-art {
   margin-top: auto;
-  margin-bottom: 14mm;
+  margin-bottom: 4mm;
   flex: 0 0 auto;
   min-height: 0;
+  align-self: center;
+  width: 100%;
 }
 .report-art {
   margin: 8px auto 2px;
@@ -879,9 +887,10 @@ h3 {
   width: auto;
   max-width: 100%;
   height: auto;
+  max-height: min(140mm, 48vh);
   margin: 0 auto;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center center;
   border: 1px solid #d0c0a4;
   border-radius: 2px;
   background: linear-gradient(180deg, #f7f1e6 0%, #f3eadc 100%);
@@ -975,7 +984,7 @@ td, th {
     width: 210mm !important;
     max-width: 210mm !important;
     box-shadow: none !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     page-break-after: auto !important;
     break-after: auto !important;
     page-break-inside: avoid !important;
@@ -983,12 +992,13 @@ td, th {
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
-    /* A4 1장 = 297mm, 여백은 padding ( @page margin=0 ) */
+    /* A4 1장 = 297mm, 여백은 padding 15mm ( @page margin=0 ) — zoom 금지 */
     height: 297mm !important;
     max-height: 297mm !important;
     min-height: 297mm !important;
-    padding: 8mm 12mm !important;
+    padding: 15mm !important;
     overflow: hidden !important;
+    zoom: 1 !important;
   }
   .page.cover-page {
     padding: 0 !important;
@@ -1019,16 +1029,23 @@ td, th {
   .page .dense {
     flex: 1 1 auto !important;
     min-height: 0 !important;
+    width: 100% !important;
     max-width: 100% !important;
+    margin: 0 auto !important;
     overflow-x: hidden !important;
     overflow-y: hidden !important;
     padding-bottom: 0 !important;
+    text-align: left !important;
   }
   .page .dense table,
   .page .dense .card,
   .page .dense .table-block,
   .page .dense .chart-wrap,
-  .page .dense .month-pack {
+  .page .dense .month-pack,
+  .page .dense .visual-slot,
+  .page .dense .toc,
+  .page .dense .natal-board,
+  .page .dense .section-head {
     max-width: 100% !important;
     box-sizing: border-box !important;
   }
@@ -1036,7 +1053,10 @@ td, th {
     display: block !important;
     position: relative !important;
     flex: 0 0 auto !important;
+    width: 100% !important;
     margin-top: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
     margin-bottom: 0 !important;
     padding: 2.5mm 0 0 !important;
     border-top: 1px solid #e2dac9 !important;
@@ -1143,16 +1163,22 @@ td, th {
   .dense > .report-art,
   .dense.has-report-art > .report-art {
     margin-top: auto !important;
-    margin-bottom: 14mm !important;
+    margin-bottom: 3mm !important;
+    align-self: center !important;
   }
   .report-art {
     margin: 6px auto 1px !important;
     max-width: 94% !important;
+    text-align: center !important;
   }
   .report-art img {
     width: auto !important;
     max-width: 100% !important;
     height: auto !important;
+    max-height: 130mm !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    object-fit: contain !important;
   }
   .report-art.is-portrait { max-width: min(72%, 400px) !important; }
   .report-art.is-square { max-width: min(78%, 420px) !important; }
@@ -1210,10 +1236,10 @@ td, th {
 @media screen {
   body { background: #d9d0c0; padding: 12px 0 56px; }
   .page {
-    width: 210mm; max-width: 100%; margin: 0 auto 10px;
-    padding: 16mm 15mm; box-shadow: 0 8px 24px rgba(0,0,0,.1);
-    /* 미리보기에서도 A4 본문 높이 유지 → 바닥글이 모든 장 동일 하단 */
-    min-height: calc(297mm - 32mm);
+    width: 210mm; max-width: min(210mm, 100%); margin: 0 auto 10px;
+    padding: 15mm; box-shadow: 0 8px 24px rgba(0,0,0,.1);
+    /* 화면·인쇄 동일 15mm — 바닥글이 모든 장 동일 하단 */
+    min-height: calc(297mm - 30mm);
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -1221,7 +1247,7 @@ td, th {
   /* 화면에서도 PDF와 같은 붉은 선장본 표지(금색 연꽃 표지와 혼동 방지) */
   .page.cover-page { padding: 0; min-height: min(265mm, 92svh); }
   .page.cover-page .book-cover {
-    min-height: calc(297mm - 32mm);
+    min-height: calc(297mm - 30mm);
     border-color: #5c1a1a !important;
   }
   .print-hint {
@@ -1259,7 +1285,7 @@ td, th {
 /** 관리자 브라우저 인쇄(window.print) = 화면 논리 .page 수. 넘치는 장만 소폭 zoom. */
 const PRINT_FIT_SCRIPT = `<script>
 (function () {
-  /* @page margin=0, .page padding 8mm → 본문 가용 높이 ≈ 281mm */
+  /* @page margin=0, .page padding 15mm → 본문 가용 높이 ≈ 267mm */
   var CONTENT_MM = 297 - 16;
   function limitPx() { return (CONTENT_MM * 96) / 25.4; }
   function clearFit() {

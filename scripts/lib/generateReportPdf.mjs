@@ -32,40 +32,15 @@ function stampTotalPages(html, total) {
  * @param {import('puppeteer').Browser} browser
  * @param {string} html
  */
-export async function injectPrintFitZoom(browser, html) {
-  const A4_CONTENT_PX = (275 * 96) / 25.4;
-  const page = await browser.newPage();
-  try {
-    await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 300000 });
-    await page.emulateMediaType("print");
-    const zooms = await page.evaluate((limit) => {
-      return [...document.querySelectorAll(".page")].map((el) => {
-        if (/cover-page/.test(el.className)) return 1;
-        if (/has-roomy-art/.test(el.innerHTML || "")) return 1;
-        if (/style="zoom:/.test(el.getAttribute("style") || "")) return 1;
-        const dense = el.querySelector(".dense") || el;
-        const ratio = dense.getBoundingClientRect().height / limit;
-        if (ratio > 1.01 && ratio <= 1.5) {
-          return Math.max(0.86, Math.min(0.99, 0.98 / ratio));
-        }
-        return 1;
-      });
-    }, A4_CONTENT_PX);
-
-    let idx = 0;
-    const out = String(html).replace(/<div class="page([^"]*)"([^>]*)>/g, (m, cls, rest) => {
-      const z = zooms[idx] ?? 1;
-      idx += 1;
-      if (!z || z >= 0.999) return m;
-      if (/style=/.test(rest)) {
-        return `<div class="page${cls}"${rest.replace(/style="/, `style="zoom:${z.toFixed(4)};`)}>`;
-      }
-      return `<div class="page${cls}" style="zoom:${z.toFixed(4)}"${rest}>`;
-    });
-    return out;
-  } finally {
-    await page.close();
-  }
+/**
+ * 예전 인쇄 맞춤 zoom 주입 — 좌상단 축소로 오른쪽 공백이 생기므로 비활성.
+ * 넘치는 장은 refitHtmlPagesForPrint의 분할로만 처리한다.
+ */
+export async function injectPrintFitZoom(_browser, html) {
+  return String(html || "")
+    .replace(/\sstyle="zoom:[^"]*"/g, "")
+    .replace(/style="zoom:[^"]*;\s*/g, 'style="')
+    .replace(/style=""\s*/g, "");
 }
 
 /**
