@@ -46,7 +46,11 @@ import {
   svgTenYearFlow,
   svgWuxingBalance,
 } from "./reportVisuals.js";
-import { reportArtBlock } from "./reportArt.js";
+import {
+  REPORT_ART_CATALOG,
+  artSizeForWeight,
+  pickReportArt,
+} from "./reportArt.js";
 import { buildConcernDeepContent, hasConcernDeepSection } from "./concernDeepReport.js";
 import { escapeConcernHtml } from "./concernAdvice.js";
 import {
@@ -846,53 +850,74 @@ h3 {
   print-color-adjust: exact !important;
 }
 .ornament.is-lotus { margin-top: 10px; margin-bottom: 4px; }
-/* 전통 삽화 — 본문 아래 빈 공간용, 과대 채움·추가 빈 쪽 방지 */
+.dense.has-report-art {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dense > .report-art,
+.dense.has-report-art > .report-art {
+  margin-top: auto;
+  margin-bottom: 14mm;
+  flex: 0 0 auto;
+  min-height: 0;
+}
 .report-art {
-  margin: 12px auto 6px;
-  max-width: 460px;
+  margin: 8px auto 2px;
+  max-width: 94%;
+  width: 100%;
   text-align: center;
   break-inside: avoid;
   page-break-inside: avoid;
 }
 .report-art img {
   display: block;
-  width: 100%;
-  max-width: 460px;
-  max-height: 168px;
+  width: auto;
+  max-width: 100%;
   height: auto;
   margin: 0 auto;
   object-fit: contain;
+  object-position: center bottom;
   border: 1px solid #d0c0a4;
-  background: #f7f1e6;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f7f1e6 0%, #f3eadc 100%);
+  box-shadow: inset 0 0 0 3px rgba(247,241,230,.65);
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
 }
+.report-art.is-portrait { max-width: min(72%, 420px); }
+.report-art.is-square { max-width: min(78%, 440px); }
+.report-art.is-hero { max-width: min(96%, 580px); }
+.report-art.is-hero img { max-height: min(155mm, 58vh); }
+.report-art.is-large { max-width: min(94%, 540px); }
+.report-art.is-large img { max-height: min(120mm, 46vh); }
+.report-art.is-medium { max-width: min(90%, 460px); }
+.report-art.is-medium img { max-height: min(85mm, 34vh); }
+.report-art.is-roomy { max-width: min(92%, 500px); }
+.report-art.is-roomy img { max-height: min(100mm, 40vh); }
+.report-art.is-small { max-width: min(86%, 360px); }
+.report-art.is-small img { max-height: min(55mm, 22vh); }
+.report-art.is-portrait.is-hero img,
+.report-art.is-portrait.is-large img { max-height: min(170mm, 62vh); }
+.report-art.is-square.is-hero img,
+.report-art.is-square.is-large img { max-height: min(140mm, 52vh); }
 .report-art-caption {
-  margin: 5px 8px 0;
+  margin: 4px 10px 0;
   font-size: 9.5pt;
-  line-height: 1.45;
+  line-height: 1.4;
   color: #6a5a4a;
   letter-spacing: .02em;
 }
-/* 잔여 공백 장: 본문 아래 남는 공간의 세로 중앙(padding — 빈 div 붕괴 방지) */
-.dense.has-roomy-art {
-  box-sizing: border-box;
-}
+.dense.has-roomy-art { box-sizing: border-box; }
 .sparse-art-rest {
   width: 100%;
   text-align: center;
   margin: 8px 0 0;
-  /* 과도한 세로 padding은 빈 장·한 줄 페이지를 만듦 — 최소만 유지 */
-  padding: 8mm 0 4mm;
+  padding: 6mm 0 3mm;
   box-sizing: border-box;
-}
-.report-art.is-roomy {
-  margin: 0 auto;
-  max-width: 360px;
-}
-.report-art.is-roomy img {
-  max-width: 360px;
-  max-height: 200px;
 }
 .year-points { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
 .year-points li { font-size: 12pt; line-height: 1.55; color: #3a342e; margin: 0 0 6px; list-style: none; }
@@ -1109,13 +1134,41 @@ td, th {
     text-align: center;
   }
   .visual-slot svg { max-height: 140px !important; }
+  .dense.has-report-art {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+  .dense > .report-art,
+  .dense.has-report-art > .report-art {
+    margin-top: auto !important;
+    margin-bottom: 14mm !important;
+  }
   .report-art {
-    margin: 10px auto 4px !important;
-    max-width: 440px !important;
+    margin: 6px auto 1px !important;
+    max-width: 94% !important;
   }
   .report-art img {
-    max-height: 155px !important;
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
   }
+  .report-art.is-portrait { max-width: min(72%, 400px) !important; }
+  .report-art.is-square { max-width: min(78%, 420px) !important; }
+  .report-art.is-hero { max-width: min(96%, 560px); }
+  .report-art.is-hero img { max-height: 150mm; }
+  .report-art.is-large { max-width: min(94%, 520px); }
+  .report-art.is-large img { max-height: 115mm; }
+  .report-art.is-medium { max-width: min(90%, 440px); }
+  .report-art.is-medium img { max-height: 82mm; }
+  .report-art.is-roomy { max-width: min(92%, 480px); }
+  .report-art.is-roomy img { max-height: 95mm; }
+  .report-art.is-small { max-width: min(86%, 340px); }
+  .report-art.is-small img { max-height: 52mm; }
+  .report-art.is-portrait.is-hero img,
+  .report-art.is-portrait.is-large img { max-height: 165mm; }
+  .report-art.is-square.is-hero img,
+  .report-art.is-square.is-large img { max-height: 135mm; }
   .report-art-caption {
     font-size: 9pt !important;
     margin: 4px 6px 0 !important;
@@ -1123,15 +1176,8 @@ td, th {
   .sparse-art-rest {
     width: 100% !important;
     text-align: center !important;
-    padding: 6mm 0 4mm !important;
+    padding: 6mm 0 3mm !important;
     box-sizing: border-box !important;
-  }
-  .report-art.is-roomy {
-    margin: 0 auto !important;
-    max-width: 340px !important;
-  }
-  .report-art.is-roomy img {
-    max-height: 190px !important;
   }
   .evidence { break-inside: auto !important; page-break-inside: auto !important; }
   .evidence > h3,
@@ -2885,7 +2931,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
 
   pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
-  const balanced = balanceWrappedPages(pages, bank);
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
     `${reading.displayName} · ${item.title} · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
@@ -2926,7 +2972,7 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   });
   pages.push(closingPage(reading, ++n));
   const bank = createVisualBank(reading);
-  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
     `${reading.displayName} · 3가지 맞춤 · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
@@ -3162,35 +3208,124 @@ export function generateFullProductHtml(reading, options = {}) {
 
   // 전체 페이지: 얇은 장 병합·실데이터 도표/삽화로 하단 공백 보정(임의 수치·반복 삽화 금지)
   const bank = createVisualBank(reading);
-  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank));
+  const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
     `${reading.displayName} · 천기노트 풀 패키지 · ${analysisYear}년`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
 
-/** 실천 삽화만 같은 페이지에 보강 — 한 줄·빈 장 분리는 하지 않음 */
-function applyPaidReportArtPass(pageList) {
+/**
+ * 공백이 큰 페이지에만 오행·산수 삽화 배치.
+ * 본문이 충분한 장은 생략하고, 연속 동일 그림은 교체한다.
+ */
+function applyPaidReportArtPass(pageList, reading = null) {
   const balanced = [...pageList];
-  const sunrise = reportArtBlock("sunrise");
-  if (sunrise && !balanced.some((h) => /data-art="sunrise"/.test(h))) {
-    for (let i = 0; i < balanced.length; i += 1) {
-      const html = balanced[i];
-      if (/cover-page|toc-page|目次/.test(html)) continue;
-      if (!/생활 속 실천/.test(html)) continue;
-      if (/data-art=/.test(html)) continue;
-      const dense = (html.match(/<div class="dense">([\s\S]*)<\/div>\s*<div class="footer">/) || [])[1];
-      if (dense == null) continue;
-      const w = estimateBodyWeight(dense);
-      if (w > 780 || w < 280) continue;
-      balanced[i] = html.replace(
-        /(<div class="dense">)([\s\S]*)(<\/div>\s*<div class="footer">)/,
-        `$1$2\n${sunrise}$3`,
-      );
-      break;
-    }
+  const used = new Set();
+  for (const html of balanced) {
+    for (const m of String(html).matchAll(/data-art="([^"]+)"/g)) used.add(m[1]);
   }
-  // 예전: ‘지금 실천할 일 한 가지’를 단독 keep-apart 장으로 분리 → 한 줄·대공백 페이지 유발. 제거.
+  const chart = reading?.chart || {};
+  const chartCtx = {
+    dayElement: chart.dayElement || "",
+    favorable: chart.strength?.favorable || [],
+    count: chart.count || {},
+  };
+  const recent = [];
+  const recentKinds = [];
+
+  const topicFrom = (dense) => {
+    const t = String(dense || "");
+    if (/주의할 점|관재|갈등 예방/.test(t)) return "caution";
+    if (/맞춤[123]|궁금한 질문/.test(t)) return "concern";
+    if (/오행|지장간|본원|십신|십성|용어|data-visual="wuxing"|data-visual="shishen"/.test(t)) {
+      return "origin";
+    }
+    if (/재물|금전/.test(t)) return "wealth";
+    if (/사업|창업/.test(t)) return "business";
+    if (/직업|진로|직장/.test(t)) return "career";
+    if (/결혼|가족|자녀|궁합|애정/.test(t)) return "family";
+    if (/건강/.test(t)) return "health";
+    if (/대운|평생|data-visual="dayun"|data-visual="tenyear"/.test(t)) return "dayun-only";
+    if (/월운|월별/.test(t)) return "month";
+    if (/신년|연운/.test(t)) return "newyear";
+    return "general";
+  };
+
+  for (let i = 0; i < balanced.length; i += 1) {
+    const html = balanced[i];
+    if (/cover-page|toc-page|目次|book-cover/.test(html)) continue;
+    if (/data-art=/.test(html)) {
+      for (const m of String(html).matchAll(/data-art="([^"]+)"/g)) {
+        recentKinds.unshift(m[1]);
+        const el = REPORT_ART_CATALOG[m[1]]?.element;
+        if (el) recent.unshift(el);
+      }
+      if (recentKinds.length > 6) recentKinds.length = 6;
+      if (recent.length > 4) recent.length = 4;
+      continue;
+    }
+    const denseMatch = html.match(
+      /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+    );
+    const dense = denseMatch?.[1];
+    if (dense == null) continue;
+    const w = estimateBodyWeight(dense);
+    const chartish =
+      /data-visual="(wuxing|shishen|dayun|tenyear)"/.test(dense) ||
+      /오행 분포|오행 균형|십성 분포|십신 분포|대운 타임|평생 대운/.test(dense);
+    const weightForArt = chartish ? Math.max(100, w - 120) : w;
+    let size = artSizeForWeight(weightForArt, 680);
+    if (!size && chartish && w < 620) size = "large";
+    if (!size && w < 420) size = "medium";
+    if (!size) continue;
+    if (weightForArt >= 560 && !chartish) continue;
+    if (size === "medium" && weightForArt >= 480 && !chartish) continue;
+    const hint = topicFrom(dense);
+    const picked = pickReportArt(hint, size, used, chartCtx, recent, recentKinds);
+    if (!picked?.html) continue;
+    used.add(picked.kind);
+    recentKinds.unshift(picked.kind);
+    if (recentKinds.length > 6) recentKinds.length = 6;
+    if (picked.element) {
+      recent.unshift(picked.element);
+      if (recent.length > 4) recent.length = 4;
+    }
+    balanced[i] = html
+      .replace(/<div class="dense(?: has-report-art)?"/, '<div class="dense has-report-art"')
+      .replace(
+        /(<div class="dense has-report-art">)([\s\S]*)(<\/div>\s*<div class="footer">)/,
+        `$1$2\n${picked.html}$3`,
+      );
+  }
+
+  let prevKind = "";
+  for (let i = 0; i < balanced.length; i += 1) {
+    const kind = (String(balanced[i]).match(/data-art="([^"]+)"/) || [])[1] || "";
+    if (!kind) {
+      prevKind = "";
+      continue;
+    }
+    if (kind !== prevKind) {
+      prevKind = kind;
+      continue;
+    }
+    const size = (String(balanced[i]).match(/data-art-size="([^"]+)"/) || [])[1] || "medium";
+    const dense =
+      (String(balanced[i]).match(
+        /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+      ) || [])[1] || "";
+    const hint = topicFrom(dense);
+    const avoid = new Set([kind, prevKind]);
+    const alt = pickReportArt(hint, size, avoid, chartCtx, [], [kind, prevKind]);
+    if (!alt?.html) {
+      prevKind = kind;
+      continue;
+    }
+    balanced[i] = String(balanced[i]).replace(/<div class="report-art[\s\S]*?<\/div>/, alt.html);
+    used.add(alt.kind);
+    prevKind = alt.kind;
+  }
   return balanced;
 }
 
