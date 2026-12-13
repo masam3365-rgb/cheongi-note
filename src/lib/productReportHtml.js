@@ -284,16 +284,55 @@ export function restampReportNavigation(fullHtml, totalOverride) {
   );
 }
 
-/** 본문 data-toc-* / 주요 h2를 스캔해 목차 페이지를 실제 쪽수·순서로 재작성 */
-function stampDynamicToc(pageHtmlList) {
-  const pages = [...(pageHtmlList || [])];
-  const tocIdx = pages.findIndex((h) => /toc-page|目次/.test(h) && !/cover-page/.test(h));
-  if (tocIdx < 0) return pages;
+function isTocPageHtml(html) {
+  return /toc-page|目次/.test(String(html || "")) && !/cover-page/.test(String(html || ""));
+}
 
+function tocRowsHtml(entries) {
+  return (entries || [])
+    .map(
+      (e) =>
+        `<div class="toc-row"><div class="part">${esc(e.part)}</div><div class="topic">${esc(e.title)}<small>${e.page}쪽</small></div><div class="toc-page-no">${e.page}</div></div>`,
+    )
+    .join("");
+}
+
+/** 1장에 무리 없이 들어가는 목차 행 수(글자 축소 없이). 초과 시 2장으로 나눔 */
+const TOC_ONE_PAGE_MAX = 16;
+
+function tocSplitIndex(entries) {
+  const n = entries.length;
+  if (n <= TOC_ONE_PAGE_MAX) return n;
+  // 주제 장(～제14부) / 대운·월운·개운·총운·맞춤·맺음
+  const prefer15 = entries.findIndex((e) => e.part === "제15부");
+  if (prefer15 >= 10 && prefer15 <= 16) return prefer15;
+  return Math.min(14, Math.ceil(n / 2));
+}
+
+function buildTocContinuedPage(templateHtml, rowsHtml) {
+  let html = String(templateHtml || "");
+  html = html.replace(/class="page([^"]*)"/, (m, cls) => {
+    let next = cls;
+    if (!/\bkeep-apart\b/.test(next)) next += " keep-apart";
+    if (!/\btoc-continued\b/.test(next)) next += " toc-continued";
+    return `class="page${next}"`;
+  });
+  html = html.replace(/<h2>[^<]*<\/h2>/, "<h2>目次 · 차례 (계속)</h2>");
+  html = html.replace(
+    /<p class="quiet">[\s\S]*?<\/p>/,
+    `<p class="quiet">목차 이어짐 · 전체 __TOTAL_PAGES__페이지 · 쪽수는 본문 시작 페이지와 같습니다.</p>`,
+  );
+  html = replaceTocInner(html, rowsHtml);
+  return html;
+}
+
+function collectTocEntries(pages, tocStartIdx, tocCount) {
   const entries = [];
   const seen = new Set();
+  const bodyStart = tocStartIdx + Math.max(tocCount, 1);
   pages.forEach((html, idx) => {
-    if (idx <= tocIdx) return;
+    if (idx < bodyStart) return;
+    if (isTocPageHtml(html)) return;
     const partM = html.match(/data-toc-part="([^"]*)"/);
     const titleM = html.match(/data-toc-title="([^"]*)"/);
     if (partM && titleM) {
@@ -303,7 +342,6 @@ function stampDynamicToc(pageHtmlList) {
       entries.push({ part: partM[1], title: titleM[1], page: idx + 1 });
       return;
     }
-    // fallback: 맞춤·맺음
     if (/개인 맞춤 심층 분석/.test(html) && /맞춤1/.test(html) && !seen.has("concern")) {
       seen.add("concern");
       entries.push({ part: "맞춤", title: "가장 궁금한 한 가지 – 개인 맞춤 심층 분석", page: idx + 1 });
@@ -313,22 +351,45 @@ function stampDynamicToc(pageHtmlList) {
       entries.push({ part: "맺음", title: "종합 결론", page: idx + 1 });
     }
   });
+  return entries;
+}
 
+/** 본문 data-toc-* / 주요 h2를 스캔해 목차 페이지를 실제 쪽수·순서로 재작성(필요 시 2장) */
+function stampDynamicToc(pageHtmlList) {
+  const pages = [...(pageHtmlList || [])];
+  const tocIdx = pages.findIndex((h) => isTocPageHtml(h));
+  if (tocIdx < 0) return pages;
+
+  let tocCount = 0;
+  while (tocIdx + tocCount < pages.length && isTocPageHtml(pages[tocIdx + tocCount])) {
+    tocCount += 1;
+  }
+
+  let entries = collectTocEntries(pages, tocIdx, tocCount);
   if (!entries.length) return pages;
 
-  const rows = entries
-    .map(
-      (e) =>
-        `<div class="toc-row"><div class="part">${esc(e.part)}</div><div class="topic">${esc(e.title)}<small>${e.page}쪽</small></div><div class="toc-page-no">${e.page}</div></div>`,
-    )
-    .join("");
+  const needTwo = entries.length > TOC_ONE_PAGE_MAX;
+  if (needTwo && tocCount === 1) {
+    pages.splice(tocIdx + 1, 0, buildTocContinuedPage(pages[tocIdx], ""));
+    tocCount = 2;
+    entries = collectTocEntries(pages, tocIdx, tocCount);
+  } else if (!needTwo && tocCount > 1) {
+    pages.splice(tocIdx + 1, tocCount - 1);
+    tocCount = 1;
+    entries = collectTocEntries(pages, tocIdx, tocCount);
+  }
 
-  pages[tocIdx] = replaceTocInner(pages[tocIdx], rows);
-  pages[tocIdx] = pages[tocIdx].replace(
-    /<h2>[^<]*目次[^<]*<\/h2>/,
-    "<h2>目次 · 차례</h2>",
-  );
-  // 표지·목차 안내의 전체 쪽수는 finalize에서 __TOTAL_PAGES__로 치환
+  const splitAt = tocSplitIndex(entries);
+  pages[tocIdx] = replaceTocInner(pages[tocIdx], tocRowsHtml(entries.slice(0, splitAt)));
+  pages[tocIdx] = pages[tocIdx].replace(/<h2>[^<]*<\/h2>/, "<h2>目次 · 차례</h2>");
+
+  if (needTwo && tocCount >= 2) {
+    pages[tocIdx + 1] = buildTocContinuedPage(
+      pages[tocIdx + 1],
+      tocRowsHtml(entries.slice(splitAt)),
+    );
+  }
+
   return pages;
 }
 
@@ -758,13 +819,14 @@ h3 {
   border-bottom: 1px solid #e2dac9; padding-bottom: 4px;
 }
 
-/* —— 목차 (한 장 압축) —— */
+/* —— 목차 (항목 많으면 2장; 글자 축소로 1장 억지 수납하지 않음) —— */
 .toc { border: 1px solid #c4a574; background: #fffdf8; padding: 2px 0; }
 .toc-row {
   display: grid; grid-template-columns: 64px 1fr 2.4em; gap: 6px;
   padding: 5px 12px; border-bottom: 1px dashed #e2dac9;
   align-items: start;
 }
+.page.toc-continued .toc-row { padding: 5px 12px; }
 .toc-row:last-child { border-bottom: none; }
 .toc-row .part { color: #8b1e1e; font-weight: 700; font-size: 11.5pt; line-height: 1.35; }
 .toc-row .topic { font-size: 11.5pt; color: #2a2420; line-height: 1.4; }
