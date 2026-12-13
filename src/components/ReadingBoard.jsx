@@ -13,11 +13,10 @@ import YearFortunePane from "./YearFortunePane";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 import { buildDaYunLifeFlow } from "../lib/flowCopy";
 import { openFreeSixPagePrint } from "../lib/freeSixPageHtml";
-import { BRANCH_ELEMENT, STEM_ELEMENT } from "../lib/ganzhi";
-import { natalChartFingerprint } from "../lib/natalChartBoard";
 import { readingToText } from "../lib/plainText";
 import { isPartneredStatus } from "../lib/profile";
 import { readingToReportHtml } from "../lib/reportHtml";
+import NatalChartPanel from "./NatalChartPanel";
 
 function buildTabs(profile) {
   const married = isPartneredStatus(profile?.status);
@@ -216,8 +215,9 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
       ) : null}
       <p className="mt-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm leading-7 text-mist">
         {reading.notices?.reportHint ||
-          "오늘의 운세는 전체 무료입니다. 1년·월별과 10년 세운은 핵심 요약만 무료이며, 상세 분석은 유료 맞춤 PDF(8,000·19,000·29,000·55,000원)로 크몽·당근 주문 후 판매자가 전달합니다."}
+          "오늘의 운세는 전체 무료입니다. 1년·월별과 10년 세운은 핵심 요약만 무료이며, 상세 분석은 유료 맞춤 PDF(8,000·19,000·29,000·55,000원 2인 종합운세 및 궁합)로 크몽·당근 주문 후 판매자가 전달합니다."}
       </p>
+      <NatalChartPanel chart={reading.chart} className="mt-5" />
       <p className="mt-4 text-sm leading-7 text-cream/90">{reading.bridge}</p>
       <TraditionEvidence className="mt-3">{reading.bridgeEvidence}</TraditionEvidence>
       <p className="mt-3 text-xs leading-6 text-mist/80">
@@ -287,130 +287,35 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
   );
 }
 
-const WX_PILLAR_STYLE = {
-  목: "bg-emerald-950/50 text-emerald-100 border-emerald-500/40",
-  화: "bg-rose-950/50 text-rose-100 border-rose-500/40",
-  토: "bg-amber-950/40 text-amber-100 border-amber-500/40",
-  금: "bg-stone-800/80 text-stone-100 border-gold/40",
-  수: "bg-sky-950/50 text-sky-100 border-sky-500/40",
-};
-
 function ChartPane({ reading }) {
   const { chart } = reading;
-  const max = Math.max(1, ...Object.values(chart.count || { 목: 0 }));
   const year = reading.guide.year;
-  const cols = natalChartFingerprint(chart).pillars;
-  const ys = {
-    yong: chart.strength?.favorable?.[0] || "—",
-    hee: (chart.strength?.favorable || []).slice(0, 2).join("·") || "—",
-    gi: (chart.strength?.unfavorable || []).slice(0, 2).join("·") || "—",
-  };
-  const rows = [
-    ["천간", (p) => `${p.gan} · ${p.ganKo}`],
-    ["지지", (p) => `${p.zhi} · ${p.zhiKo}`],
-    ["천간 십성", (p) => p.shiShen || "—"],
-    ["지지 십성", (p) => p.branchGod || "—"],
-    ["지장간", (p) => (p.hide || []).join(" ") || "—"],
-    ["12운성", (p) => p.diShi || "—"],
-    ["신살", (p) => p.shensha || "—"],
-  ];
-
   return (
     <div className="space-y-6">
       <p className="text-sm leading-7 text-cream/90">{reading.guide.summary}</p>
       <WuxingPriorityNote chart={chart} lack={reading.guide.lack} />
-
-      <article className="overflow-x-auto rounded-2xl border border-gold/30 bg-white/5 p-4">
-        <h3 className="font-serif text-2xl text-cream">사주명식표</h3>
-        <p className="mt-1 text-xs text-mist">엔진 계산 결과 · 시·일·월·년주 (임의 예시 아님)</p>
-        <table className="mt-4 w-full min-w-[36rem] border-collapse text-center text-sm">
-          <thead>
-            <tr>
-              <th className="border border-white/10 px-2 py-2 text-mist">구분</th>
-              {cols.map((p) => (
-                <th key={p.label} className="border border-white/10 px-2 py-2 text-gold">
-                  {p.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, render]) => (
-              <tr key={label}>
-                <th className="border border-white/10 px-2 py-2 text-left text-mist">{label}</th>
-                {cols.map((p) => {
-                  const el =
-                    label === "천간" ? STEM_ELEMENT[p.gan] : label === "지지" ? BRANCH_ELEMENT[p.zhi] : "";
-                  const tone = el ? WX_PILLAR_STYLE[el] || "" : "text-cream";
-                  return (
-                    <td key={`${label}-${p.label}`} className={`border border-white/10 px-2 py-2 ${tone}`}>
-                      {render(p)}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          <InfoChip label="일간" value={`${chart.dayMasterKo}${chart.dayElement}`} />
-          <InfoChip label="신강·신약" value={chart.strength.label} />
-          <InfoChip label="용신" value={ys.yong} />
-          <InfoChip label="희신" value={ys.hee} />
-          <InfoChip label="기신" value={ys.gi} />
-          <InfoChip label="공망" value={chart.xunKong || "—"} />
+      <NatalChartPanel chart={chart} />
+      <article className="rounded-2xl border border-white/10 p-4">
+        <h3 className="font-serif text-xl text-cream">대운 {chart.daYun.forward ? "순행" : "역행"}</h3>
+        <p className="mt-2 text-sm text-mist">{chart.daYun.startText} 뒤 본 대운</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {chart.daYun.cycles.map((cycle) => {
+            const current = year >= cycle.startYear && year <= cycle.endYear;
+            return (
+              <span
+                key={`${cycle.startYear}-${cycle.gzKo}`}
+                className={`rounded-2xl border px-3 py-2 text-sm ${current ? "border-gold bg-gold/10" : "border-white/10"}`}
+              >
+                <b className="text-gold">{cycle.gzKo}</b>
+                <span className="mt-1 block text-xs text-mist">
+                  {cycle.startYear}–{cycle.endYear} · {cycle.startAge}–{cycle.endAge}세
+                  {current ? " · 지금" : ""}
+                </span>
+              </span>
+            );
+          })}
         </div>
       </article>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <article className="rounded-2xl border border-white/10 p-4">
-          <h3 className="font-serif text-xl text-cream">오행 분포</h3>
-          <p className="mt-2 text-sm leading-6 text-mist">
-            먼저 채울 기운 {reading.guide.lack} · 도움 {ys.hee} · 부담 {ys.gi}
-          </p>
-          <div className="mt-4 space-y-2">
-            {Object.entries(chart.count).map(([element, count]) => (
-              <div key={element} className="grid grid-cols-[2rem_1fr_2rem] items-center gap-2 text-sm">
-                <span>{element}</span>
-                <span className="h-1.5 rounded-full bg-white/10">
-                  <span className="block h-full rounded-full bg-gold" style={{ width: `${(count / max) * 100}%` }} />
-                </span>
-                <span className="text-mist">{count}</span>
-              </div>
-            ))}
-          </div>
-        </article>
-        <article className="rounded-2xl border border-white/10 p-4">
-          <h3 className="font-serif text-xl text-cream">대운 {chart.daYun.forward ? "순행" : "역행"}</h3>
-          <p className="mt-2 text-sm text-mist">{chart.daYun.startText} 뒤 본 대운</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {chart.daYun.cycles.map((cycle) => {
-              const current = year >= cycle.startYear && year <= cycle.endYear;
-              return (
-                <span
-                  key={`${cycle.startYear}-${cycle.gzKo}`}
-                  className={`rounded-2xl border px-3 py-2 text-sm ${current ? "border-gold bg-gold/10" : "border-white/10"}`}
-                >
-                  <b className="text-gold">{cycle.gzKo}</b>
-                  <span className="mt-1 block text-xs text-mist">
-                    {cycle.startYear}–{cycle.endYear} · {cycle.startAge}–{cycle.endAge}세
-                    {current ? " · 지금" : ""}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-        </article>
-      </div>
-    </div>
-  );
-}
-
-function InfoChip({ label, value }) {
-  return (
-    <div className="rounded-xl border border-white/10 bg-night/40 px-3 py-2 text-left">
-      <p className="text-[11px] tracking-wide text-gold">{label}</p>
-      <p className="mt-0.5 text-sm text-cream">{value}</p>
     </div>
   );
 }

@@ -21,10 +21,11 @@ export function statusLabel(id) {
 }
 
 export function productPriceLabel(productId) {
+  // productId 고정 · 금액은 PLANS와 동일 (single/triple/full/dual)
   const map = {
-    single: { label: "기본운세", amount: 8000 },
-    triple: { label: "종합운세", amount: 19000 },
-    full: { label: "프리미엄 평생 종합운세", amount: 29000 },
+    single: { label: "1가지 개별", amount: 8000 },
+    triple: { label: "3가지 맞춤", amount: 19000 },
+    full: { label: "전체운·평생운 풀 패키지", amount: 29000 },
     dual: { label: "2인 종합운세 및 궁합", amount: 55000 },
   };
   return map[productId] || null;

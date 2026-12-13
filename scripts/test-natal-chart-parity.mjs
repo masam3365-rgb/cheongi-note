@@ -89,4 +89,21 @@ for (const form of samples) {
   );
 }
 
+// 가장 궁금한 한 가지 → 유료 풀패키지 별도 항목
+{
+  const form = {
+    ...samples[0],
+    concern: "올해 이직이 맞을지, 재물 흐름이 궁금합니다.",
+  };
+  const reading = createReading(form, { analysisYear: 2027 });
+  assert.ok(reading.concern, "concern sanitized");
+  const { hasConcernDeepSection } = await import("../src/lib/concernDeepReport.js");
+  assert.equal(hasConcernDeepSection(reading), true);
+  const html = generateProductReportHtml(reading, { mode: "full", analysisYear: 2027 });
+  assert.match(html, /가장 궁금한 한 가지/);
+  assert.match(html, /개인 맞춤 심층 분석/);
+  assert.ok(html.includes("이직") || html.includes(reading.concern.slice(0, 8)), "concern text in paid html");
+  console.log("concern-deep-in-full-pdf: ok");
+}
+
 console.log("natal-chart-parity: ok");

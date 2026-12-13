@@ -9,6 +9,7 @@ import {
   formatWon,
   toggleCustomSelection,
 } from "../lib/customFortune.js";
+import OrderApplyForm from "./OrderApplyForm";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
 /**
@@ -185,29 +186,49 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
 
       {notice ? <p className="rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3 text-sm text-gold">{notice}</p> : null}
 
+      <OrderApplyForm
+        defaultProductId={planId}
+        selectedTopics={selected}
+        note={
+          planId === "dual" && reading?.compat
+            ? `2인·궁합미리보기:${reading.compat.pair || ""}/${reading.compat.score ?? ""}`
+            : ""
+        }
+      />
+
       <article className="rounded-2xl border border-dashed border-gold/40 bg-night/40 p-5 text-sm leading-7 text-mist">
         <p className="text-xs tracking-[0.18em] text-gold">구매·전달 안내</p>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-cream/95">
-          <li>크몽 또는 당근에서 상품을 주문하고 결제를 완료합니다.</li>
-          <li>주문 메시지에 출생 정보(양력/음력, 생년월일, 시각, 성별)를 남깁니다.</li>
-          <li>판매자가 결제·주문을 확인한 뒤, 판매자 PC에서 심층 PDF를 생성합니다.</li>
+          <li>위에서 사이트로 신청해 주문번호를 받거나, 크몽·당근에서 상품을 주문·결제합니다.</li>
+          <li>마켓 결제 시 출생 정보(양력/음력, 생년월일, 시각, 성별)를 메시지에 남깁니다. 2인 상품은 두 사람 정보를 각각 남깁니다.</li>
+          <li>판매자가 결제·주문을 확인한 뒤 심층 PDF를 생성합니다. 사이트 신청만으로 결제 완료가 되지 않습니다.</li>
           <li>익명 파일명으로 플랫폼 채팅·작업물 발송을 통해 전달받습니다.</li>
         </ol>
         <p className="mt-4 text-xs text-mist">
-          관심 구성: {selectedMeta.map((item) => item.title).join(" · ") || "없음"} ({selected.length}/{plan.max}) · 참고가{" "}
-          {formatWon(plan.price)}
+          관심 구성: {selectedMeta.map((item) => item.title).join(" · ") || "없음"}
+          {planId === "dual" ? "" : ` (${selected.length}/${plan.max})`} · 참고가 {formatWon(plan.price)} · productId=
+          {plan.id}
         </p>
       </article>
 
       <div className="shop-dock safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-gold/30 bg-night/95 px-3 py-3 backdrop-blur-md sm:px-4">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-xs text-gold">{plan.label} · 사이트 내 결제 없음</p>
+            <p className="text-xs text-gold">{plan.label} · {formatWon(plan.price)} · 사이트 내 결제 없음</p>
             <p className="truncate text-sm text-cream">
-              {selectedMeta.length ? selectedMeta.map((item) => item.title).join(" · ") : "구성을 살펴 보세요"}
+              {planId === "dual"
+                ? "2인 종합운세 및 궁합"
+                : selectedMeta.length
+                  ? selectedMeta.map((item) => item.title).join(" · ")
+                  : "구성을 살펴 보세요"}
             </p>
           </div>
-          <p className="shrink-0 text-sm text-mist">PDF는 마켓 주문 후 판매자가 전달합니다</p>
+          <a
+            href="#order-apply"
+            className="touch-target inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-medium text-night"
+          >
+            운세 신청하기 · {formatWon(plan.price)}
+          </a>
         </div>
       </div>
     </div>

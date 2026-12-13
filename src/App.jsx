@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
+import OrderLookup from "./components/OrderLookup";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
@@ -219,6 +220,12 @@ export default function App() {
               연도·월별
             </a>
             <a
+              href="#orders"
+              className="touch-target inline-flex items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
+            >
+              내 신청 내역 확인
+            </a>
+            <a
               href="#reading"
               className="touch-target inline-flex items-center rounded-full bg-gold px-3 py-2 text-xs font-medium text-night sm:px-4 sm:text-sm"
             >
@@ -264,6 +271,12 @@ export default function App() {
               >
                 오늘의 무료 운세 바로 보기
               </button>
+              <a
+                href="#orders"
+                className="inline-flex touch-target items-center rounded-full border border-white/20 px-6 py-3 text-sm text-mist transition hover:border-gold/50 hover:text-gold"
+              >
+                내 신청 내역 확인
+              </a>
               <YeonhwaGuideVideo videoId="welcome" />
             </div>
             {canQuickToday ? (
@@ -366,6 +379,7 @@ export default function App() {
             onPartnerSubmit={updatePartner}
           />
         ) : null}
+        <OrderLookup />
         {reading ? (
           <section
             id="thanks-guide"
