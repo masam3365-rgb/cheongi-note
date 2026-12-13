@@ -1282,57 +1282,19 @@ td, th {
 }
 `;
 
-/** 관리자 브라우저 인쇄(window.print) = 화면 논리 .page 수. 넘치는 장만 소폭 zoom. */
+/** 관리자 브라우저 인쇄(window.print). CSS zoom 금지(좌상단 축소→우측 공백). */
 const PRINT_FIT_SCRIPT = `<script>
 (function () {
-  /* @page margin=0, .page padding 15mm → 본문 가용 높이 ≈ 267mm */
-  var CONTENT_MM = 297 - 16;
-  function limitPx() { return (CONTENT_MM * 96) / 25.4; }
   function clearFit() {
     document.querySelectorAll(".sheet-root > .page").forEach(function (page) {
       page.style.zoom = "";
       page.classList.remove("print-fit-ready");
     });
   }
-  function measurePage(page) {
-    var dense = page.querySelector(".dense") || page;
-    var footer = page.querySelector(".footer");
-    /* flex:1로 늘어난 높이가 아니라 본문 실제 스크롤 높이만 사용 */
-    var prevFlex = dense.style.flex;
-    dense.style.flex = "0 0 auto";
-    var h = Math.max(dense.scrollHeight || 0, dense.getBoundingClientRect().height || 0);
-    if (footer) h += Math.max(footer.scrollHeight || 0, footer.getBoundingClientRect().height || 0, 20);
-    dense.style.flex = prevFlex;
-    return h + 4;
-  }
   function fitForPrint() {
-    var limit = limitPx();
+    /* 넘치는 장은 서버 PDF refit 분할로 처리. 브라우저 인쇄는 zoom 없이 중앙 여백만 유지 */
     document.querySelectorAll(".sheet-root > .page").forEach(function (page) {
       page.style.zoom = "";
-      page.classList.remove("print-fit-ready");
-      /* 측정 중에는 고정 높이를 풀어 실제 본문 높이만 본다 */
-      page.style.height = "auto";
-      page.style.maxHeight = "none";
-      page.style.minHeight = "0";
-      page.style.overflow = "visible";
-      if (page.classList.contains("cover-page")) {
-        page.style.height = "";
-        page.style.maxHeight = "";
-        page.style.minHeight = "";
-        page.style.overflow = "";
-        page.classList.add("print-fit-ready");
-        return;
-      }
-      var h = measurePage(page);
-      /* 1~2% 오차는 고정 A4 높이·padding으로 흡수 — 실제 과대만 zoom */
-      if (h > limit * 1.03) {
-        var z = Math.max(0.78, Math.min(0.99, (limit * 0.94) / h));
-        page.style.zoom = String(z);
-      }
-      page.style.height = "";
-      page.style.maxHeight = "";
-      page.style.minHeight = "";
-      page.style.overflow = "";
       page.classList.add("print-fit-ready");
     });
   }
@@ -1821,7 +1783,7 @@ function glossaryGuidePages(reading, startNo) {
       <h3>이 사주에서 먼저 기억할 키워드</h3>
       <ul class="year-points" style="grid-template-columns:1fr">${tips || "<li>명식 용어를 준비 중입니다.</li>"}</ul>
     </div>`;
-  // 십신·운성·신살을 한 장에 모아 하단 공백 장을 없앰 (넘치면 refit/zoom이 1장 수납)
+  // 십신·운성·신살을 한 장에 모아 하단 공백 장을 없앰 (넘치면 refit 분할)
   return [p1, page(`${godBody}\n<hr class="rule" />\n${breathBody}`, startNo + 1, "flow")];
 }
 
