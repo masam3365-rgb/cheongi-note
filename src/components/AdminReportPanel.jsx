@@ -416,8 +416,10 @@ export default function AdminReportPanel({ form = null, reading = null }) {
           <p className="text-xs tracking-[0.22em] text-rose/90">관리자 전용</p>
           <h3 className="mt-1 font-serif text-xl text-cream sm:text-2xl">전체 보고서 보기</h3>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-mist">
-            서버에서 관리자 세션을 확인한 뒤에만 단품·3종·풀 패키지 <strong className="text-cream">유료 전체 보고서</strong>를
-            생성합니다. 무료 요약 실행은 필요하지 않으며, 고객 정보는 서버에 저장하지 않습니다.
+            서버에서 관리자 세션을 확인한 뒤에만 단품·3종·풀·2인{" "}
+            <strong className="text-cream">유료 전체 보고서</strong>를 생성합니다. 무료 요약만으로는 서버에 고객
+            명식을 남기지 않습니다. 고객이 신청 시 ‘보고서용 정보 저장’에 동의한 경우에만 성명·출생정보·질문이 주문에
+            함께 저장되며, 신청 목록에서 불러와 보고서를 만들 수 있습니다.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -627,7 +629,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
           </div>
 
           <label className="block rounded-2xl border border-white/10 bg-night/40 p-4 text-xs text-mist">
-            가장 궁금한 한 가지 (선택 · 최대 500자 · 저장 안 함)
+            가장 궁금한 한 가지 (선택 · 최대 500자 · 보고서 생성용. 주문 동의 시에만 신청에 저장됨)
             <textarea
               className="mt-2 min-h-[5.5rem] w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
               maxLength={500}

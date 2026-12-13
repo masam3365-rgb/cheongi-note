@@ -1598,12 +1598,29 @@ function buildDangSajuBodies(reading, { compact = false, topicId = null } = {}) 
 
   if (compact && topicId) {
     const topicLines = dang.topics?.[topicId] || dang.topics?.general || [];
+    const packItems = fortunePack(reading)?.items || [];
+    const topicTitle =
+      packItems.find((row) => row.id === topicId)?.title ||
+      ({
+        wealth: "재물운",
+        career: "직업·직장운",
+        business: "사업운",
+        marriage: "결혼·인연운",
+        family: "가족운",
+        children: "자녀운",
+        compatibility: "궁합",
+        health: "건강운",
+        moving: "이사운",
+        travel: "여행운",
+        newyear: "신년운세",
+        general: "선택 주제",
+      }[topicId] || "선택 주제");
     bodies.push(
-      `${card("당사주 참고 · 선택 주제", [
+      `${keepHead(`당사주 참고 · ${topicTitle}`, "당", card("당사주 배치·주제 풀이", [
         pt("사주명리와 다른 민간 12성 점법입니다. 확정 예언이 아니라 생활 리듬 참고로 읽습니다."),
         dangSajuPlacementTable(dang),
         ...topicLines.slice(0, 6).map((line) => pt(line)),
-      ].join(""))}`,
+      ].join("")))}`,
     );
     const partnerDangCompact = reading.partner?.dangSaju;
     if (partnerDangCompact) {
@@ -1802,20 +1819,22 @@ function singleNewyearTocParts(analysisYear, hasConcern) {
   return parts;
 }
 
-/** 3. 차례 — 풀패키지는 10부, 단품 신년은 실제 구성 (+ 맞춤 질문) */
+/** 3. 차례 — 풀패키지·단품·3종 시드. 최종 쪽수는 stampDynamicToc가 data-toc-*로 재작성 */
 function tocPage(pageNo, analysisYear, options = {}) {
   const year = Number.isFinite(Number(analysisYear)) ? Number(analysisYear) : null;
   const tenBlurb = year
     ? `${year}~${year + 9}년 세운·해당 대운 곡선`
     : "앞으로 10년 상승·하락 곡선";
   const monthBlurb = year ? `${year}년 월운 달력과 개운 7대 비교표` : "월운 달력과 개운 7대 비교표";
-  const seedParts = options.singleNewyear
-    ? singleNewyearTocParts(analysisYear, options.hasConcern)
-    : TOC_PARTS;
+  const seedParts = Array.isArray(options.seedParts)
+    ? options.seedParts
+    : options.singleNewyear
+      ? singleNewyearTocParts(analysisYear, options.hasConcern)
+      : TOC_PARTS;
   const rows = seedParts
     .map((row) => {
-      let blurb = row.blurb;
-      if (!options.singleNewyear) {
+      let blurb = row.blurb || "";
+      if (!options.singleNewyear && !options.seedParts) {
         if (row.part === "제9부") blurb = tenBlurb;
         if (row.part === "제10부") blurb = monthBlurb;
       }
@@ -1823,7 +1842,7 @@ function tocPage(pageNo, analysisYear, options = {}) {
     })
     .join("");
   const concernRow =
-    !options.singleNewyear && options.hasConcern
+    !options.singleNewyear && !options.seedParts && options.hasConcern
       ? `<div class="toc-row"><div class="part">맞춤</div><div class="topic">가장 궁금한 한 가지 – 개인 맞춤 심층 분석<small>${
           year ? `${year}년 기준 · 질문 원문과 원국·대운·세운 맞춤 풀이` : "질문 원문과 원국·대운·세운 맞춤 풀이"
         }</small></div></div>`
@@ -1831,11 +1850,15 @@ function tocPage(pageNo, analysisYear, options = {}) {
   const yearNote = year
     ? ` · 운세 분석 기준연도 ${year}년(세운·월운·10년 세운 실계산)`
     : "";
-  const tocTitle = options.singleNewyear
-    ? "目次 · 심층 신년 차례"
-    : options.hasConcern
-      ? "目次 · 차례"
-      : "目次 · 열 부의 차례";
+  const tocTitle = options.tocTitle
+    ? options.tocTitle
+    : options.singleNewyear
+      ? "目次 · 심층 신년 차례"
+      : options.seedParts
+        ? "目次 · 차례"
+        : options.hasConcern
+          ? "目次 · 차례"
+          : "目次 · 열 부의 차례";
   return page(
     `<div class="toc-page">
     <div class="section-head"><h2>${esc(tocTitle)}</h2><span class="num">CONTENTS</span></div>
@@ -2994,9 +3017,29 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
       gloss.includes("keep-apart") ? gloss : String(gloss).replace(/class="page /, 'class="page keep-apart '),
     );
   }
-  if (isNewyear) {
-    pages.push(tocPage(++n, analysisYear, { hasConcern, singleNewyear: true }));
-  }
+  const isCompatDual =
+    Boolean(reading.partner?.dangSaju) &&
+    (item?.id === "compatibility" || topicId === "compatibility");
+  const singleSeed = isNewyear
+    ? null
+    : [
+        { part: "심층", title: item.title || "선택 주제", blurb: "원인·성향·현황·흐름·주의·실천" },
+        {
+          part: "당사주",
+          title: isCompatDual ? "두 사람 당사주·관계" : "당사주 참고",
+          blurb: "12성 배치·선택 주제 풀이",
+        },
+        { part: "맺음", title: "종합 결론", blurb: "점검 목록·생활 메모" },
+      ];
+  pages.push(
+    tocPage(++n, analysisYear, {
+      hasConcern,
+      singleNewyear: isNewyear,
+      ...(singleSeed
+        ? { seedParts: singleSeed, tocTitle: "目次 · 단품 차례" }
+        : {}),
+    }),
+  );
   const topic = appendBodies(pages, buildTopicPages(item, reading, western, "심층"), n);
   if (topic.pages[0]) {
     topic.pages[0] = markFirstToc(topic.pages[0], "심층", item.title || "심층 신년운세");
@@ -3005,9 +3048,6 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   n = topic.nextNo;
 
   {
-    const isCompatDual =
-      Boolean(reading.partner?.dangSaju) &&
-      (item?.id === "compatibility" || topicId === "compatibility");
     const dangBodies = buildDangSajuBodies(reading, {
       compact: !isCompatDual,
       topicId: item?.id || topicId || "general",
@@ -3018,7 +3058,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
         dang.pages[0] = markFirstToc(
           dang.pages[0],
           "당사주",
-          isCompatDual ? "두 사람 당사주·관계" : "선택 주제 참고",
+          isCompatDual ? "두 사람 당사주·관계" : "당사주 참고",
         );
       }
       pages.push(...dang.pages);
@@ -3095,21 +3135,48 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
     pages.push(...gloss);
     n += gloss.length - 1;
   }
-  pages.push(tocPage(++n, analysisYear));
+  const tripleSeed = [];
   ids.forEach((id, index) => {
     const item = pack.items.find((row) => row.id === id);
     if (!item) return;
-    const topic = appendBodies(pages, buildTopicPages(item, reading, western, `제${index + 2}부`), n);
+    tripleSeed.push({
+      part: `제${index + 1}부`,
+      title: item.title,
+      blurb: "선택 주제 심층 풀이",
+    });
+    tripleSeed.push({
+      part: "당사주",
+      title: `${item.title} · 당사주 참고`,
+      blurb: "12성 배치·주제 참고",
+    });
+  });
+  tripleSeed.push({ part: "맺음", title: "종합 결론", blurb: "점검 목록·생활 메모" });
+  pages.push(
+    tocPage(++n, analysisYear, {
+      seedParts: tripleSeed,
+      tocTitle: "目次 · 3가지 맞춤 차례",
+    }),
+  );
+  ids.forEach((id, index) => {
+    const item = pack.items.find((row) => row.id === id);
+    if (!item) return;
+    const topic = appendBodies(pages, buildTopicPages(item, reading, western, `제${index + 1}부`), n);
+    if (topic.pages[0]) {
+      topic.pages[0] = markFirstToc(topic.pages[0], `제${index + 1}부`, item.title);
+    }
     pages.push(...topic.pages);
     n = topic.nextNo;
     const dangBodies = buildDangSajuBodies(reading, { compact: true, topicId: id });
     if (dangBodies.length) {
       const dang = appendBodies(pages, dangBodies, n);
+      if (dang.pages[0]) {
+        dang.pages[0] = markFirstToc(dang.pages[0], "당사주", `${item.title} · 당사주 참고`);
+      }
       pages.push(...dang.pages);
       n = dang.nextNo;
     }
   });
-  pages.push(closingPage(reading, ++n));
+  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
