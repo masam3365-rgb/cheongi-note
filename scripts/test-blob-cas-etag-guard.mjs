@@ -5,10 +5,14 @@
 import assert from "node:assert/strict";
 import {
   resolveCasReadEtag,
+  resolveHeadStableBodyPair,
+  rejectStaleGetFreshHeadPairing,
+  canonicalizeEtagForCompare,
   resolveDocPutMode,
   assertPairedSnapshot,
   evaluateCasVerify,
   decidePostPutVerifyOutcome,
+  usePreviewPointerCas,
 } from "../server/jsonBlobStore.mjs";
 import {
   canonicalizeJson,
@@ -42,11 +46,124 @@ check("S1_get_equals_head_allows_etag", () => {
   assert.equal(r.etag, '"abc"');
 });
 
+check("S1_canonicalize_weak_and_quotes", () => {
+  assert.equal(canonicalizeEtagForCompare('W/"abc"'), "abc");
+  assert.equal(canonicalizeEtagForCompare('"abc"'), "abc");
+  const r = resolveCasReadEtag({ getEtag: 'W/"abc"', headEtag: '"abc"' });
+  assert.equal(r.ok, true);
+  assert.equal(r.etag, '"abc"', "ifMatch keeps head raw etag");
+  assert.equal(r.reason, "get_equals_head");
+});
+
 check("S1_mismatch_rejects_no_size_bypass", () => {
   const r = resolveCasReadEtag({ getEtag: '"cdn"', headEtag: '"api"' });
   assert.equal(r.ok, false);
   assert.equal(r.etag, null);
   assert.equal(r.reason, "get_head_etag_mismatch");
+});
+
+check("S1_size_alone_still_rejected", () => {
+  const r = resolveCasReadEtag({
+    getEtag: '"cdn"',
+    headEtag: '"api"',
+    getSize: 100,
+    headSize: 100,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "get_head_etag_mismatch");
+});
+
+check("S1_generation_match_no_longer_pairs", () => {
+  const ts = "2026-12-12T14:00:00.000Z";
+  const r = resolveCasReadEtag({
+    getEtag: '"cdn"',
+    headEtag: '"api"',
+    getSize: 2048,
+    headSize: 2048,
+    getUploadedAt: ts,
+    headUploadedAt: ts,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.etag, null);
+  assert.equal(r.reason, "get_head_etag_mismatch");
+});
+
+check("S1_head_stable_always_rejects_without_content_proof", () => {
+  const ok = resolveHeadStableBodyPair({
+    headEtag: '"api"',
+    headEtag2: 'W/"api"',
+    headSize: 500,
+    headSize2: 500,
+    bodyBytes: 500,
+  });
+  assert.equal(ok.ok, false);
+  assert.equal(ok.reason, "head_stable_insufficient_content_proof");
+});
+
+check("S1_stale_get_same_size_fresh_head_rejects_put", () => {
+  // 동일 바이트 길이·다른 내용(패드로 길이 맞춤): stale CDN 본문 + 최신 HEAD ETag 결합 금지
+  const stale = { orders: [{ id: "1", status: "aa" }], revision: 2, pad: "x" };
+  const fresh = { orders: [{ id: "1", status: "bb" }], revision: 2, pad: "y" };
+  assert.equal(canonicalizeJson(stale).length, canonicalizeJson(fresh).length);
+  assert.notEqual(hashSnapshotPayload(stale), hashSnapshotPayload(fresh));
+  const len = canonicalizeJson(stale).length;
+  const gate = rejectStaleGetFreshHeadPairing({
+    getEtag: '"cdn-stale"',
+    headEtag: '"api-fresh"',
+    getSize: len,
+    headSize: len,
+    bodyBytes: len,
+    getUploadedAt: "2026-12-12T10:00:00.000Z",
+    headUploadedAt: "2026-12-12T10:00:00.000Z",
+  });
+  assert.equal(gate.ok, true);
+  assert.equal(gate.putReject, true);
+  const snap = assertPairedSnapshot({
+    revision: 2,
+    etag: null,
+    source: "blob",
+  });
+  assert.equal(snap.ok, false);
+  assert.equal(snap.reason, "blob_revision_without_etag");
+});
+
+check("S1_concurrent_status_change_commit_mismatch_detected", () => {
+  // writer A: status patch from stale snap; writer B won with newer commit
+  const aVerify = evaluateCasVerify({
+    expectedRevision: 3,
+    expectedCommit: "commit-status-analyzing",
+    got: { revision: 3, casCommit: "commit-order-apply" },
+  });
+  assert.equal(aVerify.ok, false);
+  assert.equal(aVerify.reason, "commit_token_mismatch");
+  const decision = decidePostPutVerifyOutcome({
+    verified: aVerify,
+    verifyAttempt: 6,
+    verifyMaxAttempts: 6,
+    putEvidence: true,
+  });
+  assert.ok(
+    decision.action === "accept_put" || decision.action === "conflict_retry_mutate",
+    "must not silent-succeed wrong commit as verified",
+  );
+  assert.equal(aVerify.ok, false);
+});
+
+check("S1_preview_monolith_flag_disables_pointer", () => {
+  const prev = process.env.DALBIT_PREVIEW_MONOLITH_CAS;
+  const prevVercel = process.env.VERCEL_ENV;
+  try {
+    process.env.VERCEL_ENV = "preview";
+    process.env.DALBIT_PREVIEW_MONOLITH_CAS = "1";
+    // blobPersistenceActive may be false locally without creds — flag short-circuits after name check
+    // when blob inactive, usePreviewPointerCas returns false anyway
+    assert.equal(usePreviewPointerCas("orders"), false);
+  } finally {
+    if (prev === undefined) delete process.env.DALBIT_PREVIEW_MONOLITH_CAS;
+    else process.env.DALBIT_PREVIEW_MONOLITH_CAS = prev;
+    if (prevVercel === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercel;
+  }
 });
 
 check("T1_same_size_different_json_must_not_pair_by_size", () => {

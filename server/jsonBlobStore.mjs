@@ -10,10 +10,12 @@
  *
  * Preview 실측(2026-12-12): 장기 orders.json 에서 get(CDN) ETag ≠ head(API) ETag 가 sticky 가능.
  * → ifMatch 는 API ETag 공간. get ETag 단독 ifMatch 는 반복 precondition 실패.
- * 방안 1 가드: get.etag === head.etag 일 때만 CAS ifMatch 에 사용. 불일치 시 etag=null → put 거부·재시도·최종 409.
- * size 만으로 head ETag 를 채택하지 않음(동일 크기·다른 본문 유실 위험).
+ * 방안 1 가드: get·head ETag 정규화 문자열이 동일할 때만 head 원문 ETag 를 ifMatch 에 사용.
+ * size·uploadedAt·head 안정성만으로 head ETag 채택 금지(동일 크기·다른 본문 + stale GET 유실 위험).
+ * sticky unpaired 를 CAS_MAX_ATTEMPTS 끝까지 돌리지 않음 → 15s 함수 타임아웃(504) 방지, 409로 조기 종료.
  * 첫 주문: 조건부 put 성공 후 verify RYW 를 mutate 재시도로 오인하지 않음(accept_put / verify-only).
  * Preview orders·reviews 방안 2: {name}/v2/pointer + snapshots (monolith json 삭제·덮어쓰기 금지, 전환 후 쓰기 폴백 금지).
+ * DALBIT_PREVIEW_MONOLITH_CAS=1 → Preview 에서도 pointer off(운영 monolith 재현 전용). Production 에는 설정하지 않음.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -36,6 +38,11 @@ const CAS_VERIFY_MAX_ATTEMPTS = 6;
 export const BLOB_ROOT_PRODUCTION = "dalbit-store";
 /** Preview 전용 Blob 루트 — 테스트 데이터만 */
 export const BLOB_ROOT_PREVIEW = "dalbit-preview-store";
+/**
+ * Preview pointer-off(monolith CAS) 재현 전용 루트.
+ * dalbit-preview-store(pointer) 와 경로 격리. Production 루트 사용 금지.
+ */
+export const BLOB_ROOT_PREVIEW_MONOLITH = "dalbit-preview-monolith-store";
 /** vercel dev 등 development 환경 */
 export const BLOB_ROOT_DEVELOPMENT = "dalbit-dev-store";
 
@@ -51,9 +58,20 @@ function currentVercelEnv() {
 }
 
 /**
+ * Preview 전용 monolith CAS 강제.
+ * Production 에서는 절대 true 가 되면 안 됨(운영 pointer/env 변경 없음).
+ * 배포: --env 와 --build-env 모두 DALBIT_PREVIEW_MONOLITH_CAS=1 (PowerShell 따옴표 필수).
+ */
+export function isPreviewMonolithCasForced() {
+  if (currentVercelEnv() === "production") return false;
+  return envTrim("DALBIT_PREVIEW_MONOLITH_CAS") === "1";
+}
+
+/**
  * VERCEL_ENV 기준으로 Blob 저장 루트를 결정한다.
  * - production → dalbit-store (기존 운영 경로 유지)
  * - preview → dalbit-preview-store
+ * - preview + DALBIT_PREVIEW_MONOLITH_CAS=1 → dalbit-preview-monolith-store (pointer 데이터 격리)
  * - development → dalbit-dev-store
  * - 로컬(비 Vercel): 루트 null → 로컬 파일. Blob을 쓰려면 DALBIT_BLOB_ROOT(운영 루트 제외)
  * - Vercel인데 환경 판별 실패 → ok:false (저장 차단)
@@ -67,6 +85,9 @@ export function resolveBlobStoreRoot() {
     return { ok: true, env: "production", root: BLOB_ROOT_PRODUCTION };
   }
   if (vercelEnv === "preview") {
+    if (isPreviewMonolithCasForced()) {
+      return { ok: true, env: "preview", root: BLOB_ROOT_PREVIEW_MONOLITH };
+    }
     return { ok: true, env: "preview", root: BLOB_ROOT_PREVIEW };
   }
   if (vercelEnv === "development") {
@@ -406,6 +427,8 @@ export function usePreviewPointerCas(name) {
   const n = String(name);
   if (n !== "orders" && n !== "reviews") return false;
   if (!blobPersistenceActive()) return false;
+  // Preview monolith 재현: pointer off + 격리 루트. Production 에서는 isPreviewMonolithCasForced()===false.
+  if (isPreviewMonolithCasForced()) return false;
   return resolveBlobStoreRoot().env === "preview";
 }
 
@@ -440,24 +463,129 @@ export function describeEtag(etag) {
 }
 
 /**
+ * 비교용 ETag 정규화 — weak 접두·따옴표 차이만 제거. ifMatch 전달값은 변형하지 않음.
+ * @param {string | null | undefined} etag
+ */
+export function canonicalizeEtagForCompare(etag) {
+  let s = etag == null ? "" : String(etag).trim();
+  if (!s) return "";
+  if (/^W\//i.test(s)) s = s.slice(2).trim();
+  if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
+    s = s.slice(1, -1);
+  }
+  return s;
+}
+
+/**
  * 방안 1: CAS ifMatch 에 쓸 ETag 결정.
- * - get·head ETag 문자열이 동일할 때만 채택 (API/CDN 동일 버전 증명)
- * - size 일치만으로 head ETag 채택 금지
+ * - get·head ETag 정규화 문자열이 동일할 때만 head 원문 ETag 채택 (API ifMatch 공간)
+ * - size / uploadedAt / head 안정성만으로는 채택하지 않음
+ *   (동일 바이트 길이·다른 JSON + stale GET 본문에 최신 HEAD ETag 결합 → 유실)
  * - 불일치 시 etag null → 호출측이 put 하지 않음
  *
- * @param {{ getEtag?: string | null, headEtag?: string | null }} input
+ * getSize/headSize/uploadedAt 인자는 하위 호환·관측용으로 받지만 페어링에 사용하지 않음.
+ *
+ * @param {{
+ *   getEtag?: string | null,
+ *   headEtag?: string | null,
+ *   getSize?: number | null,
+ *   headSize?: number | null,
+ *   getUploadedAt?: Date | string | number | null,
+ *   headUploadedAt?: Date | string | number | null,
+ * }} input
  * @returns {{ ok: boolean, etag: string | null, reason: string }}
  */
-export function resolveCasReadEtag({ getEtag, headEtag }) {
-  const g = getEtag == null ? "" : String(getEtag);
-  const h = headEtag == null ? "" : String(headEtag);
+export function resolveCasReadEtag({
+  getEtag,
+  headEtag,
+  getSize = null,
+  headSize = null,
+  getUploadedAt = null,
+  headUploadedAt = null,
+} = {}) {
+  void getSize;
+  void headSize;
+  void getUploadedAt;
+  void headUploadedAt;
+  const gRaw = getEtag == null ? "" : String(getEtag);
+  const hRaw = headEtag == null ? "" : String(headEtag);
+  const g = canonicalizeEtagForCompare(gRaw);
+  const h = canonicalizeEtagForCompare(hRaw);
   if (!g || !h) {
     return { ok: false, etag: null, reason: "missing_get_or_head_etag" };
   }
-  if (g !== h) {
-    return { ok: false, etag: null, reason: "get_head_etag_mismatch" };
+  if (g === h) {
+    // ifMatch 는 head(API) ETag 원문 유지
+    return { ok: true, etag: hRaw, reason: "get_equals_head" };
   }
-  return { ok: true, etag: h, reason: "get_equals_head" };
+  return { ok: false, etag: null, reason: "get_head_etag_mismatch" };
+}
+
+/**
+ * 과거 head_stable_body_bytes_match 후보 — 내용 증명 없이 size+head 안정만으로는
+ * stale GET 본문 + 최신 HEAD ETag 결합이 가능하므로 항상 거부.
+ *
+ * @param {{
+ *   headEtag?: string | null,
+ *   headEtag2?: string | null,
+ *   headSize?: number | null,
+ *   headSize2?: number | null,
+ *   bodyBytes?: number | null,
+ *   getEtag?: string | null,
+ * }} input
+ * @returns {{ ok: boolean, etag: string | null, reason: string }}
+ */
+export function resolveHeadStableBodyPair(_input = {}) {
+  return {
+    ok: false,
+    etag: null,
+    reason: "head_stable_insufficient_content_proof",
+  };
+}
+
+/**
+ * stale GET 본문 + 최신 HEAD 시나리오가 put 모드를 열지 않는지 검증용.
+ * @returns {{ ok: false, reason: string, putReject: true }}
+ */
+export function rejectStaleGetFreshHeadPairing({
+  getEtag,
+  headEtag,
+  getSize,
+  headSize,
+  bodyBytes,
+  getUploadedAt,
+  headUploadedAt,
+} = {}) {
+  const paired = resolveCasReadEtag({
+    getEtag,
+    headEtag,
+    getSize,
+    headSize,
+    getUploadedAt,
+    headUploadedAt,
+  });
+  if (paired.ok) {
+    return { ok: false, reason: "unexpected_pair", putReject: true };
+  }
+  const stable = resolveHeadStableBodyPair({
+    headEtag,
+    headEtag2: headEtag,
+    headSize,
+    headSize2: headSize,
+    bodyBytes: bodyBytes ?? getSize,
+    getEtag,
+  });
+  if (stable.ok) {
+    return { ok: false, reason: "unexpected_stable_pair", putReject: true };
+  }
+  const put = resolveDocPutMode({ etag: null, expectedRevision: 2 });
+  return {
+    ok: true,
+    reason: "stale_get_fresh_head_rejected",
+    pairReason: paired.reason,
+    stableReason: stable.reason,
+    putReject: put.reject === true,
+  };
 }
 
 /** get↔head 정합 재시도 (일시적 불일치). sticky 불일치는 최종 etag=null */
@@ -671,7 +799,10 @@ async function blobGetJsonDetailed(pathname, options = {}) {
         return { status: "error", reason: "json_parse" };
       }
       lastData = data;
+      const bodyBytes = Buffer.byteLength(text, "utf8");
       const getEtag = result.blob?.etag ? String(result.blob.etag) : null;
+      const getSize = result.blob?.size != null ? Number(result.blob.size) : bodyBytes;
+      const getUploadedAt = result.blob?.uploadedAt ?? null;
 
       if (!requireHeadPair) {
         // 스냅샷 본문만 — CAS ifMatch 는 pointer etag 사용
@@ -679,18 +810,34 @@ async function blobGetJsonDetailed(pathname, options = {}) {
       }
 
       let headEtag = null;
+      let headSize = null;
+      let headUploadedAt = null;
       try {
         const meta = await head(pathname, auth);
         headEtag = meta?.etag ? String(meta.etag) : null;
+        headSize = meta?.size != null ? Number(meta.size) : null;
+        headUploadedAt = meta?.uploadedAt ?? null;
       } catch {
         headEtag = null;
+        headSize = null;
+        headUploadedAt = null;
       }
 
-      const paired = resolveCasReadEtag({ getEtag, headEtag });
+      // 본문·ETag 동일 버전 증명: 정규화 get≡head 만 허용.
+      // size/uploadedAt/head 안정성으로 head ETag 를 붙이지 않음(stale GET 유실 방지).
+      const paired = resolveCasReadEtag({
+        getEtag,
+        headEtag,
+        getSize,
+        headSize,
+        getUploadedAt,
+        headUploadedAt,
+      });
       lastPairReason = paired.reason;
       if (paired.ok) {
         return { status: "ok", data, etag: paired.etag };
       }
+      void bodyBytes;
 
       logCasEvent({
         name: pathname.slice(0, 40),
@@ -1724,6 +1871,8 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
   try {
     assertDurableWritesAllowed();
     let lastError = null;
+    /** sticky get≠head 로 pair 실패가 반복되면 15s 504 전에 409로 종료 */
+    let unpairedStreak = 0;
 
     for (let attempt = 1; attempt <= CAS_MAX_ATTEMPTS; attempt += 1) {
       // 저장 직전: consistent load + etag (ifMatch용)
@@ -1786,10 +1935,20 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
             hasIfMatch: false,
           });
           lastError = pair.reason;
+          if (pair.reason === "blob_revision_without_etag") {
+            unpairedStreak += 1;
+            // get_head 정렬 3회 × mutate 2회면 이미 sticky — 추가 루프는 504만 유발
+            if (unpairedStreak >= 2) {
+              break;
+            }
+          } else {
+            unpairedStreak = 0;
+          }
           await new Promise((r) => setTimeout(r, 40 * attempt + Math.floor(Math.random() * 40)));
           continue;
         }
       }
+      unpairedStreak = 0;
       const previousData = structuredClone(data);
       const store = structuredClone(data);
       let result;
@@ -1869,7 +2028,9 @@ export async function mutateJsonDocument(name, emptyFactory, normalize, mutator,
     err.code =
       lastError === "pointer_etag_mismatch_escalate_kv"
         ? "STORAGE_POINTER_ETAG_MISMATCH"
-        : "STORAGE_CONFLICT";
+        : lastError === "blob_revision_without_etag"
+          ? "STORAGE_ETAG_UNPAIRED"
+          : "STORAGE_CONFLICT";
     if (lastError === "pointer_etag_mismatch_escalate_kv") {
       err.escalateToKv = true;
     }
@@ -1931,7 +2092,8 @@ export function persistenceHint() {
     };
   }
   if (blobPersistenceActive()) {
-    const pointerPreview = creds.env === "preview";
+    // env===preview 만으로 pointer 로 보고하지 않음 — monolith 강제 시 blob-cas
+    const pointerPreview = usePreviewPointerCas("orders");
     return {
       mode: pointerPreview ? "blob-pointer-cas" : "blob-cas",
       durable: true,

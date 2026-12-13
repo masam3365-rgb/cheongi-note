@@ -33,8 +33,11 @@ try {
     assertDurableWritesAllowed,
     BLOB_ROOT_PRODUCTION,
     BLOB_ROOT_PREVIEW,
+    BLOB_ROOT_PREVIEW_MONOLITH,
     BLOB_ROOT_DEVELOPMENT,
     persistenceHint,
+    usePreviewPointerCas,
+    isPreviewMonolithCasForced,
   } = await import("../server/jsonBlobStore.mjs");
 
   // Production: BLOB_* 만
@@ -55,10 +58,34 @@ try {
 
   // Preview OIDC: STORE_ID만으로 허용 (RW 토큰 불필요). 운영 BLOB_* 폴백 금지
   process.env.VERCEL_ENV = "preview";
+  delete process.env.DALBIT_PREVIEW_MONOLITH_CAS;
   delete process.env.PREVIEW_BLOB_READ_WRITE_TOKEN;
   process.env.PREVIEW_BLOB_STORE_ID = "store_preview_test";
   r = resolveBlobStoreRoot();
   assert.equal(r.root, BLOB_ROOT_PREVIEW);
+  assert.equal(isPreviewMonolithCasForced(), false);
+  assert.equal(usePreviewPointerCas("orders"), true);
+  assert.equal(persistenceHint().mode, "blob-pointer-cas");
+
+  // Preview monolith 강제: 격리 루트 + pointer off + hint blob-cas
+  process.env.DALBIT_PREVIEW_MONOLITH_CAS = "1";
+  assert.equal(isPreviewMonolithCasForced(), true);
+  r = resolveBlobStoreRoot();
+  assert.equal(r.root, BLOB_ROOT_PREVIEW_MONOLITH);
+  assert.equal(usePreviewPointerCas("orders"), false);
+  assert.equal(persistenceHint().mode, "blob-cas");
+  assert.equal(persistenceHint().root, BLOB_ROOT_PREVIEW_MONOLITH);
+  delete process.env.DALBIT_PREVIEW_MONOLITH_CAS;
+
+  // Production 에서는 monolith 플래그가 있어도 무시
+  process.env.VERCEL_ENV = "production";
+  process.env.DALBIT_PREVIEW_MONOLITH_CAS = "1";
+  assert.equal(isPreviewMonolithCasForced(), false);
+  r = resolveBlobStoreRoot();
+  assert.equal(r.root, BLOB_ROOT_PRODUCTION);
+  delete process.env.DALBIT_PREVIEW_MONOLITH_CAS;
+  process.env.VERCEL_ENV = "preview";
+  process.env.PREVIEW_BLOB_STORE_ID = "store_preview_test";
   c = resolveBlobCredentials();
   assert.equal(c.ok, true);
   assert.equal(c.source, "PREVIEW_BLOB");

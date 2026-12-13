@@ -19,7 +19,7 @@ $ErrorActionPreference = "Stop"
 try { Set-PSReadLineOption -HistorySaveStyle SaveNothing -ErrorAction SilentlyContinue } catch { }
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-$Target = "https://dalbit-sajugwan-gf6ej3lqj-masam3365-3236.vercel.app"
+$Target = if ($env:PREVIEW_E2E_DEPLOY) { $env:PREVIEW_E2E_DEPLOY } else { "https://dalbit-sajugwan-fu186htm3-masam3365-3236.vercel.app" }
 
 function Clear-DiagClipboard {
   try { Set-Clipboard -Value "" -ErrorAction Stop } catch {
