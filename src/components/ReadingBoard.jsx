@@ -65,7 +65,13 @@ const ZIWEI_BOARD = [
   ["寅", "丑", "子", "亥"],
 ];
 
-export default function ReadingBoard({ reading, requestedTab = "home", requestId = 0, onPartnerSubmit }) {
+export default function ReadingBoard({
+  reading,
+  requestedTab = "home",
+  requestId = 0,
+  onPartnerSubmit,
+  profileForm = null,
+}) {
   const [tab, setTab] = useState(requestedTab);
   const [stamp, setStamp] = useState(requestId);
   const [year, setYear] = useState(reading.forecast[0].years[0].year);
@@ -260,7 +266,14 @@ export default function ReadingBoard({ reading, requestedTab = "home", requestId
       </div>
 
       <div className="mt-6" role="tabpanel">
-        {tab === "shop" ? <CustomFortuneSystem reading={reading} onPartnerSubmit={onPartnerSubmit} onNote={setNote} /> : null}
+        {tab === "shop" ? (
+          <CustomFortuneSystem
+            reading={reading}
+            onPartnerSubmit={onPartnerSubmit}
+            onNote={setNote}
+            profileForm={profileForm}
+          />
+        ) : null}
         {tab === "today" ? <TodayFortune reading={reading} onNote={setNote} /> : null}
         {tab === "ten" ? <TenYearFortune reading={reading} /> : null}
         {tab === "year" ? <YearFortunePane reading={reading} onNote={setNote} /> : null}

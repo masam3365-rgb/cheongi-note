@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHanjaNameFields from "./AdminHanjaNameFields.jsx";
+import AdminOrdersPanel from "./AdminOrdersPanel.jsx";
 import {
   emptyAdminDraft,
   isAdminDraftReady,
@@ -45,6 +46,30 @@ function downloadBlob(blob, filename) {
  * 관리자 전용 — 세션은 서버 쿠키로만 확인.
  * 무료 요약 실행 없이도 명식 입력 후 유료 generateProductReportHtml 보고서를 생성한다.
  */
+function personToDraft(person, concern = "") {
+  if (!person) return emptyAdminDraft();
+  return {
+    ...emptyAdminDraft(),
+    surname: String(person.surname || ""),
+    given: String(person.given || ""),
+    surnameHanja: String(person.surnameHanja || ""),
+    givenHanja: String(person.givenHanja || ""),
+    year: String(person.year ?? ""),
+    month: String(person.month ?? ""),
+    day: String(person.day ?? ""),
+    hour: person.unknownTime ? "" : String(person.hour ?? ""),
+    minute: person.unknownTime ? "" : String(person.minute ?? "0"),
+    unknownTime: Boolean(person.unknownTime),
+    yaja: Boolean(person.yaja),
+    gender: person.gender === "female" ? "female" : "male",
+    calendar: person.calendar === "lunar" ? "lunar" : "solar",
+    status: person.status || "single",
+    role: person.role || "",
+    birthPlaceId: String(person.birthPlaceId || ""),
+    concern: String(concern || ""),
+  };
+}
+
 export default function AdminReportPanel({ form = null, reading = null }) {
   const [authed, setAuthed] = useState(false);
   const [openLogin, setOpenLogin] = useState(false);
@@ -61,6 +86,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const [tallPreview, setTallPreview] = useState(true);
   const [draft, setDraft] = useState(emptyAdminDraft);
   const [partnerDraft, setPartnerDraft] = useState(emptyAdminDraft);
+  const [orderSeedToken, setOrderSeedToken] = useState(0);
 
   const yearQuick = useMemo(() => analysisYearQuickPicks(), []);
   const analysisYearOptions = useMemo(() => listAnalysisYears(), []);
@@ -74,14 +100,48 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     product === "single" ? 1 : product === "triple" ? 3 : product === "dual" ? 0 : CUSTOM_CATALOG.length;
 
   useEffect(() => {
-    if (!seed) return;
+    if (!seed || orderSeedToken) return;
     setDraft((prev) => {
       // 이미 관리자가 직접 입력 중이면 덮어쓰지 않음 (빈 초안일 때만 시드)
       const prevEmpty = !prev.year && !prev.surname && !prev.given;
       if (!prevEmpty && (prev.surname || prev.year)) return prev;
       return { ...emptyAdminDraft(), ...seed };
     });
-  }, [seed]);
+  }, [seed, orderSeedToken]);
+
+  function loadOrderForReport(order) {
+    const profile = order?.reportProfile;
+    if (!profile?.person) {
+      setMessage("주문에 보고서용 출생정보가 없습니다.");
+      return;
+    }
+    const nextProduct = ["single", "triple", "full", "dual"].includes(order.productId)
+      ? order.productId
+      : "full";
+    setProduct(nextProduct);
+    if (nextProduct === "full") {
+      setSelected(CUSTOM_CATALOG.map((item) => item.id));
+    } else if (nextProduct === "dual") {
+      setSelected([]);
+    } else if (nextProduct === "triple") {
+      const topics = (profile.selected || []).filter(Boolean).slice(0, 3);
+      setSelected(topics.length === 3 ? topics : ["wealth", "career", "marriage"]);
+    } else {
+      const topics = (profile.selected || []).filter(Boolean);
+      setSelected(topics.length ? [topics[0]] : ["wealth"]);
+    }
+    setDraft(personToDraft(profile.person, profile.concern || ""));
+    setPartnerDraft(
+      nextProduct === "dual" && profile.partner
+        ? personToDraft(profile.partner)
+        : emptyAdminDraft(),
+    );
+    clearGeneratedReport();
+    setOrderSeedToken((n) => n + 1);
+    setMessage(
+      `주문 ${order.orderNumber}(${order.productLabel || nextProduct}) 정보를 불러왔습니다. 「유료 보고서 생성」을 누르세요.`,
+    );
+  }
 
   const selectionHint = useMemo(() => {
     if (product === "full") return "풀 패키지는 전 주제·평생 총운·10년 세운·12개월 월운이 모두 포함됩니다.";
@@ -407,7 +467,9 @@ export default function AdminReportPanel({ form = null, reading = null }) {
 
       {authed ? (
         <div className="mt-4 space-y-4">
-          <div className="rounded-2xl border border-white/10 bg-night/40 p-4">
+          <AdminOrdersPanel authed={authed} onGenerateFromOrder={loadOrderForReport} />
+
+          <div id="admin-report-compose" className="scroll-mt-28 rounded-2xl border border-white/10 bg-night/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs tracking-[0.18em] text-gold">보고서용 명식 (무료 요약 불필요)</p>
               {seed ? (

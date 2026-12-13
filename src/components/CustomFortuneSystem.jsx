@@ -17,12 +17,14 @@ import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
  * 유료 PDF 생성·테스트 결제·generateProductReportHtml 호출은 포함하지 않음.
  * 심층 PDF는 판매자 PC 도구(scripts/seller-report.mjs)에서만 생성.
  */
-export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }) {
+export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, profileForm = null }) {
   const pack = useMemo(() => buildCustomFortunePack(reading), [reading]);
   const [planId, setPlanId] = useState("full");
   const [selected, setSelected] = useState(() => CUSTOM_CATALOG.map((item) => item.id));
   const [notice, setNotice] = useState("");
-  const [partner, setPartner] = useState(emptyPerson);
+  const [partner, setPartner] = useState(() =>
+    profileForm?.partner ? { ...emptyPerson(), ...profileForm.partner } : emptyPerson(),
+  );
   const [partnerError, setPartnerError] = useState("");
 
   const plan = PLANS[planId];
@@ -189,6 +191,15 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote }
       <OrderApplyForm
         defaultProductId={planId}
         selectedTopics={selected}
+        profileForm={profileForm}
+        reading={reading}
+        partnerForm={
+          planId === "dual"
+            ? partner?.year && partner?.gender
+              ? partner
+              : profileForm?.partner || null
+            : null
+        }
         note={
           planId === "dual" && reading?.compat
             ? `2인·궁합미리보기:${reading.compat.pair || ""}/${reading.compat.score ?? ""}`

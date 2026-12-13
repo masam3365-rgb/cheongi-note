@@ -82,6 +82,61 @@ function publicOrderView(order) {
   };
 }
 
+/** 신청 시 명시 동의한 보고서용 출생·질문만 보관(관리자 전용). 공개 lookup에는 절대 포함하지 않음. */
+function sanitizePersonProfile(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const gender = raw.gender === "female" || raw.gender === "male" ? raw.gender : "";
+  const calendar = raw.calendar === "lunar" ? "lunar" : "solar";
+  const year = Number(raw.year);
+  const month = Number(raw.month);
+  const day = Number(raw.day);
+  if (!gender || !Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+  const surname = String(raw.surname || "").trim().slice(0, 5);
+  const given = String(raw.given || "").trim().slice(0, 5);
+  if (!surname || !given) return null;
+  const unknownTime = Boolean(raw.unknownTime || raw.hour === "" || raw.hour == null);
+  return {
+    surname,
+    given,
+    surnameHanja: String(raw.surnameHanja || "")
+      .replace(/[^\u4e00-\u9fff\u3400-\u4dbf]/g, "")
+      .slice(0, 6),
+    givenHanja: String(raw.givenHanja || "")
+      .replace(/[^\u4e00-\u9fff\u3400-\u4dbf]/g, "")
+      .slice(0, 6),
+    year,
+    month,
+    day,
+    hour: unknownTime ? "" : String(Number(raw.hour)),
+    minute: unknownTime ? "" : String(Number(raw.minute === "" || raw.minute == null ? 0 : raw.minute)),
+    unknownTime,
+    yaja: Boolean(raw.yaja),
+    gender,
+    calendar,
+    leap: calendar === "lunar" ? Boolean(raw.leap) : false,
+    status: String(raw.status || "").trim().slice(0, 24),
+    role: String(raw.role || "").trim().slice(0, 24),
+    birthPlaceId: String(raw.birthPlaceId || "").trim().slice(0, 40),
+  };
+}
+
+function sanitizeReportProfile(body) {
+  if (!body || (body.consentStoreProfile !== true && body.consentStoreProfile !== "1")) return null;
+  const person = sanitizePersonProfile(body.person || body.profile || body.reportPerson);
+  if (!person) return null;
+  const partner = sanitizePersonProfile(body.partner || body.reportPartner);
+  const selected = Array.isArray(body.selected)
+    ? body.selected.map((t) => String(t).trim()).filter(Boolean).slice(0, 20)
+    : [];
+  return {
+    consentAt: new Date().toISOString(),
+    person,
+    partner: partner || null,
+    concern: String(body.concern || "").trim().slice(0, 500),
+    selected,
+  };
+}
+
 function adminOrderView(order) {
   return {
     id: order.id,
@@ -97,6 +152,9 @@ function adminOrderView(order) {
     note: order.note || "",
     channel: order.channel || "",
     source: order.source || "",
+    // 관리자 인증 응답에만 포함 — publicOrderView에는 없음
+    reportProfile: order.reportProfile || null,
+    hasReportProfile: Boolean(order.reportProfile?.person),
   };
 }
 
@@ -250,6 +308,7 @@ export async function createCustomerApplication(body) {
     const topics = Array.isArray(body.selected)
       ? body.selected.map((t) => String(t).trim()).filter(Boolean).slice(0, 20)
       : [];
+    const reportProfile = sanitizeReportProfile(body);
 
     const order = {
       id: randomUUID(),
@@ -266,6 +325,7 @@ export async function createCustomerApplication(body) {
       note: topics.length ? `선택주제: ${topics.join(",")}` : String(body.note || "").trim().slice(0, 500),
       channel: "site",
       source: "customer",
+      ...(reportProfile ? { reportProfile } : {}),
     };
     store.orders.unshift(order);
     return {
