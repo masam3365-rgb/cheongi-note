@@ -313,6 +313,18 @@ function topicBundle(placement, key) {
   });
 }
 
+/** 주제 도입 한 줄 — 별별 문장과 겹치지 않는 읽기 안내 */
+function topicLead(placement, theme) {
+  const names = placement.map((s) => `${s.periodLabel} ${s.name}`).join(" · ");
+  const leads = {
+    wealth: `돈의 흐름은 ${names}의 결을 시기별로 나눠 읽습니다. ‘크게 번다/잃는다’가 아니라, 모으기·쓰기·기다리기의 리듬 참고입니다.`,
+    career: `일과 사업의 적성은 ${names}를 이어서 봅니다. 직함보다 ‘어떤 페이스의 일자리’가 오래가는지에 초점을 둡니다.`,
+    family: `부부·가족 분위기는 ${names}의 온도로 가늠합니다. 점수나 길흉 한마디로 관계를 단정하지 않습니다.`,
+    relation: `인간관계·귀인은 ${names}에서 누가 힘이 되는지 힌트를 줍니다. 만남의 성패보다 신뢰·연락 리듬을 점검하세요.`,
+  };
+  return leads[theme] || "";
+}
+
 function buildCompareWithBazi() {
   return [
     "공통점: 둘 다 태어난 연·월·일·시를 재료로 삶의 리듬을 참고합니다. 결정은 본인의 선택과 준비가 최종입니다.",
@@ -400,10 +412,10 @@ export function buildDangSaju(chart) {
     ...core,
     temperament: buildTemperament(placement),
     lifeStages: buildLifeStages(core.stars),
-    wealth: topicBundle(placement, "wealth"),
-    career: topicBundle(placement, "career"),
-    family: topicBundle(placement, "family"),
-    relation: topicBundle(placement, "relation"),
+    wealth: [topicLead(placement, "wealth"), ...topicBundle(placement, "wealth")],
+    career: [topicLead(placement, "career"), ...topicBundle(placement, "career")],
+    family: [topicLead(placement, "family"), ...topicBundle(placement, "family")],
+    relation: [topicLead(placement, "relation"), ...topicBundle(placement, "relation")],
     practice: buildPractice(placement),
     compareWithBazi: buildCompareWithBazi(),
     topics,

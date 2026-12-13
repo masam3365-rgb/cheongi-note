@@ -1650,17 +1650,17 @@ function buildDangSajuBodies(reading, { compact = false, topicId = null } = {}) 
   }
 
   bodies.push(
-    `${card("재물운·돈의 흐름", (dang.wealth || []).map((line) => pt(line)).join(""))}
+    `${keepHead("재물·직업·사업", "당3", card("재물운·돈의 흐름", (dang.wealth || []).map((line) => pt(line)).join("")))}
     ${card("직업운·사업운", (dang.career || []).map((line) => pt(line)).join(""))}`,
   );
 
   bodies.push(
-    `${card("부부운·가족운", (dang.family || []).map((line) => pt(line)).join(""))}
+    `${keepHead("가족·귀인", "당4", card("부부운·가족운", (dang.family || []).map((line) => pt(line)).join("")))}
     ${card("인간관계·귀인운", (dang.relation || []).map((line) => pt(line)).join(""))}`,
   );
 
   bodies.push(
-    `${card("생활 주의·실천", (dang.practice || []).map((line) => pt(line)).join(""))}
+    `${keepHead("생활 조언·명리와 비교", "당5", card("생활 주의·실천", (dang.practice || []).map((line) => pt(line)).join("")))}
     ${card("사주명리와 당사주의 공통점·차이점", (dang.compareWithBazi || []).map((line) => pt(line)).join(""))}`,
   );
 
@@ -3153,7 +3153,8 @@ export function generateFullProductHtml(reading, options = {}) {
   {
     const dangBodies = buildDangSajuBodies(reading, { compact: false });
     if (dangBodies.length) {
-      const dang = appendBodies(pages, dangBodies, n, { chapterFirst: true });
+      // keep-apart: 당사주 5개 본문이 균형 병합으로 4쪽 이하로 뭉개지지 않게 함(반복 패딩 금지)
+      const dang = appendBodies(pages, dangBodies, n, { chapterFirst: true, keepApart: true });
       if (dang.pages[0]) dang.pages[0] = markFirstToc(dang.pages[0], "당사주", "당사주 종합");
       pages.push(...dang.pages);
       n = dang.nextNo;
