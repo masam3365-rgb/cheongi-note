@@ -1473,6 +1473,44 @@ function resolveReportAnalysisYear(reading, options = {}) {
   return new Date().getFullYear();
 }
 
+function coverLeapWord(isLeap) {
+  return isLeap ? "윤달" : "평달";
+}
+
+function coverLunarDate(chart) {
+  if (chart?.lunarYear && chart?.lunarMonth && chart?.lunarDay) {
+    return `${chart.lunarYear}년 ${chart.lunarMonth}월 ${chart.lunarDay}일`;
+  }
+  return String(chart?.lunarText || "").replace(/^음력\s*/, "").trim();
+}
+
+/** 표지 생년월일 — 입력 력과 변환 력을 나누고, 윤달·출생시간을 함께 적는다. */
+function coverBirthLines(chart, namePrefix = "") {
+  if (!chart) return [];
+  const tag = namePrefix ? `${namePrefix} ` : "";
+  const gender = String(chart.genderLabel || "").trim();
+  const time = chart.hourUnknown
+    ? "출생시간 미입력"
+    : chart.clock
+      ? `출생시간 ${chart.clock}`
+      : "";
+  const lunarDate = coverLunarDate(chart);
+  const solarDate = String(chart.solarText || "").trim();
+  const who = [gender, time].filter(Boolean);
+  if (chart.calendarLabel === "음력") {
+    return [
+      [`${tag}입력 음력 ${lunarDate}`, coverLeapWord(Boolean(chart.leap) || Boolean(chart.lunarLeap)), ...who]
+        .filter(Boolean)
+        .join(" · "),
+      [`${tag}변환 양력 ${solarDate}`].filter(Boolean).join(" · "),
+    ];
+  }
+  return [
+    [`${tag}입력 양력 ${solarDate}`, ...who].filter(Boolean).join(" · "),
+    [`${tag}변환 음력 ${lunarDate}`, coverLeapWord(Boolean(chart.lunarLeap))].filter(Boolean).join(" · "),
+  ];
+}
+
 /** 1. 선장본 표지(표준) — 붉은 전통 책표지. HTML·PDF·관리자 다운로드 공통 */
 function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
   const chart = reading.chart;
@@ -1481,15 +1519,12 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
   const nameLine = hanja
     ? `${esc(reading.displayName)} (${esc(hanja)}) 님`
     : `${esc(reading.displayName)} 님`;
-  const birthBits = [
-    chart.calendarLabel,
-    chart.solarText,
-    chart.genderLabel,
-    chart.clock,
-  ]
-    .filter(Boolean)
-    .map((x) => String(x).trim())
-    .filter(Boolean);
+  const birthBits = coverBirthLines(chart);
+  const partner = reading.partner;
+  if (partner?.chart) {
+    const partnerName = String(partner.displayName || "상대").trim();
+    birthBits.push(...coverBirthLines(partner.chart, `상대 ${partnerName}`));
+  }
   const placeLabel = reading.notices?.birthPlaceLabel || reading.western?.place?.label || "";
   if (placeLabel && !reading.notices?.birthPlaceAssumed) {
     birthBits.push(`출생지 ${placeLabel}`);
@@ -1514,7 +1549,8 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
         <div class="guest-name"><em>貴人</em>${nameLine}</div>
         <p class="sub cover-meta-lines">
           작성일 ${esc(formatReportDate())}<br/>
-          생년월일 ${esc(birthBits.join(" · ") || "—")}<br/>
+          생년월일<br/>
+          ${birthBits.map((line) => esc(line)).join("<br/>") || "—"}<br/>
           운세 분석 기준연도 ${esc(String(analysisYear))}년 · 10년 ${esc(String(analysisYear))}~${esc(String(tenEnd))}년<br/>
           총 __TOTAL_PAGES__페이지
         </p>

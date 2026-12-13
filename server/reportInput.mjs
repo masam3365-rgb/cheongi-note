@@ -44,6 +44,7 @@ export function buildFormFromInput(input) {
     minute: Number.isFinite(minute) ? minute : 0,
     unknownTime: Boolean(input.unknownTime),
     yaja: Boolean(input.yaja),
+    leap: calendar === "lunar" && Boolean(input.leap),
     status: normalizeStatus(input.status),
     role: normalizeRole(input.role),
     concern: sanitizeConcern(input.concern),

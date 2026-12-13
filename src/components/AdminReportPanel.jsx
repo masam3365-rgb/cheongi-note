@@ -63,6 +63,7 @@ function personToDraft(person, concern = "") {
     yaja: Boolean(person.yaja),
     gender: person.gender === "female" ? "female" : "male",
     calendar: person.calendar === "lunar" ? "lunar" : "solar",
+    leap: person.calendar === "lunar" && Boolean(person.leap),
     status: person.status || "single",
     role: person.role || "",
     birthPlaceId: String(person.birthPlaceId || ""),
@@ -504,12 +505,27 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 <select
                   className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
                   value={draft.calendar}
-                  onChange={(e) => patchDraft({ calendar: e.target.value })}
+                  onChange={(e) =>
+                    patchDraft({
+                      calendar: e.target.value,
+                      leap: e.target.value === "lunar" ? draft.leap : false,
+                    })
+                  }
                 >
                   <option value="solar">양력</option>
                   <option value="lunar">음력</option>
                 </select>
               </label>
+              {draft.calendar === "lunar" ? (
+                <label className="flex items-end gap-2 text-xs text-mist pb-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.leap)}
+                    onChange={(e) => patchDraft({ leap: e.target.checked })}
+                  />
+                  윤달
+                </label>
+              ) : null}
               <label className="text-xs text-mist">
                 연
                 <input
@@ -729,6 +745,32 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                     <option value="male">남</option>
                   </select>
                 </label>
+                <label className="text-xs text-mist">
+                  력
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={partnerDraft.calendar}
+                    onChange={(e) =>
+                      patchPartnerDraft({
+                        calendar: e.target.value,
+                        leap: e.target.value === "lunar" ? partnerDraft.leap : false,
+                      })
+                    }
+                  >
+                    <option value="solar">양력</option>
+                    <option value="lunar">음력</option>
+                  </select>
+                </label>
+                {partnerDraft.calendar === "lunar" ? (
+                  <label className="flex items-end gap-2 text-xs text-mist pb-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(partnerDraft.leap)}
+                      onChange={(e) => patchPartnerDraft({ leap: e.target.checked })}
+                    />
+                    윤달
+                  </label>
+                ) : null}
                 <label className="text-xs text-mist">
                   혼인
                   <select

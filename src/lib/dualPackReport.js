@@ -66,6 +66,7 @@ export function buildDualPackReports(formA, formB, options = {}) {
         minute: formB.minute,
         unknownTime: formB.unknownTime,
         yaja: formB.yaja,
+        leap: Boolean(formB.leap),
       },
     },
     { analysisYear },
