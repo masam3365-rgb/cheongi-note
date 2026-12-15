@@ -53,7 +53,7 @@ const TOPIC_RULES = [
   {
     id: "career",
     keys: ["직장", "이직", "승진", "취업", "면접", "커리어", "회사", "업무", "평가", "퇴사", "연봉"],
-    phrases: ["직업 안정", "직업의 안정", "직장 안정", "고용 안정", "일자리 안정"],
+    phrases: ["직업 안정", "직업의 안정", "직장 안정", "고용 안정", "일자리 안정", "계속 다닐", "직장을 계속", "다닐 수 있"],
     // ‘직업’은 단독 키로도 인정하되 ‘안정’ 단독은 제외
     softKeys: ["직업"],
   },
@@ -95,7 +95,7 @@ const TOPIC_RULES = [
   },
   {
     id: "marriage",
-    keys: ["결혼", "혼인", "배우자", "연애", "소개팅", "약혼", "예식", "연인"],
+    keys: ["결혼", "혼인", "배우자", "연애", "소개팅", "약혼", "예식", "연인", "애정"],
     phrases: ["결혼운", "배우자궁"],
   },
   {
@@ -115,8 +115,8 @@ const TOPIC_RULES = [
   },
   {
     id: "moving",
-    keys: ["이사", "부동산", "집", "매매", "전세", "월세", "계약", "등기", "아파트"],
-    phrases: [],
+    keys: ["이사", "부동산", "집", "매매", "전세", "월세", "등기", "아파트"],
+    phrases: ["집 계약", "전세 계약", "매매 계약"],
   },
   {
     id: "health",
@@ -289,12 +289,67 @@ export function matchConcernTopics(concernText, { limit = 3 } = {}) {
     }
   }
 
-  const scored = [...byId.values()];
+  let scored = [...byId.values()];
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     return TIE_PRIORITY.indexOf(a.topicId) - TIE_PRIORITY.indexOf(b.topicId);
   });
+  scored = scored.map((row) => decorateConcernMatch(text, row));
+  scored = suppressOffTopic(text, scored);
   return scored.slice(0, Math.max(1, limit));
+}
+
+function decorateConcernMatch(text, row) {
+  const next = { ...row };
+  if (
+    next.topicId === "career" &&
+    !next.studyTrack &&
+    !next.creativeTrack &&
+    /계속\s*다닐|다닐\s*수\s*있|직업의\s*안정|직장\s*안정|고용\s*안정/.test(text)
+  ) {
+    next.stayTrack = true;
+    next.title = "직장 지속";
+  }
+  if (next.topicId === "marriage" && /애정/.test(text) && !/결혼|혼인|배우자|약혼|예식/.test(text)) {
+    next.loveTrack = true;
+    next.title = "애정운";
+  }
+  if (next.topicId === "children" && /관계|사이/.test(text) && !/진로|취업|적성|학교|시험/.test(text)) {
+    next.title = "자녀 관계";
+  }
+  if (next.topicId === "moving" && /이사/.test(text) && !/부동산|매매|전세|월세/.test(text)) {
+    next.title = "이사·거처";
+  }
+  if (next.topicId === "business" && /시작|창업|열어도|해도 될|새로운 사업|새 사업/.test(text)) {
+    next.startTrack = true;
+  }
+  return next;
+}
+
+function suppressOffTopic(text, scored) {
+  const has = (re) => re.test(text);
+  let next = scored;
+  const healthHit = next.some((t) => t.topicId === "health");
+  if (healthHit) {
+    const explicit = {
+      wealth: /재물|금전|재정|돈|빚|부채|상환|대출|수입|지출|저축|투자|통장|월급|미수/,
+      business: /사업|창업|개업|동업|가게|자영업|장사|매출/,
+      career: /직장|이직|승진|취업|면접|회사|업무|퇴사|연봉|직업|시험|합격|공부|진학|입시|수능|자격/,
+      moving: /이사|부동산|전세|월세|매매|등기|아파트|집\s*계약|집/,
+    };
+    next = next.filter((t) => {
+      if (t.topicId === "wealth" && !has(explicit.wealth)) return false;
+      if (t.topicId === "business" && !has(explicit.business)) return false;
+      if (t.topicId === "career" && !has(explicit.career)) return false;
+      if (t.topicId === "moving" && !has(explicit.moving)) return false;
+      return true;
+    });
+  }
+  const specific = next.filter((t) => t.topicId !== "newyear");
+  if (specific.length && next.some((t) => t.topicId === "newyear")) {
+    next = specific;
+  }
+  return next;
 }
 
 /**

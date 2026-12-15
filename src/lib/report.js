@@ -1,6 +1,7 @@
 import { MONTH_BASIS_NOTE } from "./monthLabel.js";
 import { buildAptitudeJobFreeLines, buildCareerGuideFreeLines } from "./careerFreeSummary.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
+import { briefHealthElementLines } from "./healthElementReading.js";
 
 function page(title, paragraphs, options) {
   return { title, paragraphs: paragraphs.filter(Boolean).map((line) => easeSentence(line, options)) };
@@ -78,6 +79,7 @@ export function buildReport(reading) {
     ]),
     page("건강과 몸", [
       health.summary,
+      ...briefHealthElementLines(chart),
       "검진과 수면은 운이 나쁠 때 찾는 응급이 아니라, 운이 좋을 때 미리 잡아 두는 일정입니다.",
       `부족한 ${guide.table.element} 기운의 식탁은 ${guide.table.foods.join(", ")}입니다. ${guide.table.habit}`,
     ]),

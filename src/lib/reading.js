@@ -21,6 +21,7 @@ import { buildYearFortuneBook } from "./yearFortune.js";
 import { buildZiwei } from "./ziwei.js";
 import { buildDangSaju, dangSajuEngineFromChart } from "./dangSaju.js";
 import { preferredGiven, preferredSurname } from "./hanjaSuggest.js";
+import { resolvePublicName } from "./publicPerson.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { clampAnalysisYear } from "./analysisYear.js";
 
@@ -34,7 +35,11 @@ function hanjaChars(value) {
   return [...value].filter((ch) => /\p{Script=Han}/u.test(ch)).join("");
 }
 
-function cleanPerson(input, label) {
+function cleanPerson(input, label, { allowMissingName = false } = {}) {
+  if (allowMissingName) {
+    const named = resolvePublicName(input, label);
+    return { ...input, ...named };
+  }
   const surname = normalizeName(input.surname);
   const given = normalizeName(input.given);
   const surnameHanja = hanjaChars(normalizeName(input.surnameHanja));
@@ -48,7 +53,21 @@ function cleanPerson(input, label) {
   if (surnameHanja && ([...surnameHanja].length !== [...surname].length || [...givenHanja].length !== [...given].length)) {
     throw new Error(`${label} 한자 글자 수가 한글과 같지 않습니다.`);
   }
-  return { ...input, surname, given, surnameHanja, givenHanja };
+  return { ...input, surname, given, surnameHanja, givenHanja, nameMissing: false };
+}
+
+function missingNameology() {
+  return {
+    id: "name",
+    name: "성명학",
+    title: "성명학",
+    summary: "이름을 입력하지 않아 성명학은 계산하지 않았습니다. 사주와 운세는 생년월일 기준으로 풀었습니다.",
+    points: ["성명학과 이름이 필요한 유료 풀이는 한글 성명을 입력한 뒤 신청해 주세요."],
+    hangul: null,
+    hanja: null,
+    main: null,
+    nameMissing: true,
+  };
 }
 
 function baziEngine(chart) {
@@ -151,11 +170,14 @@ function stripChart(chart) {
  */
 export function createReading(raw, options = {}) {
   const profile = readProfile(raw);
-  const selfInput = cleanPerson(raw, "본인");
+  const allowMissingName = options.allowMissingName === true;
+  const selfInput = cleanPerson(raw, "본인", { allowMissingName });
   const chart = buildChart(selfInput);
   const hasAnalysisYear = options.analysisYear != null && Number.isFinite(Number(options.analysisYear));
   const analysisYear = hasAnalysisYear ? clampAnalysisYear(options.analysisYear) : null;
-  const name = buildNameology(selfInput.surname, selfInput.given, selfInput.surnameHanja, selfInput.givenHanja);
+  const name = selfInput.nameMissing
+    ? missingNameology()
+    : buildNameology(selfInput.surname, selfInput.given, selfInput.surnameHanja, selfInput.givenHanja);
   const ziwei = buildZiwei(chart);
   const qimen = buildQimen(chart);
   const yijing = buildYijing(chart);
@@ -173,19 +195,25 @@ export function createReading(raw, options = {}) {
   if (raw.partner) {
     const partnerInput = cleanPerson(raw.partner, "상대");
     const partnerChart = buildChart(partnerInput);
-    const partnerName = buildNameology(
-      partnerInput.surname,
-      partnerInput.given,
-      partnerInput.surnameHanja,
-      partnerInput.givenHanja,
-    );
+    const partnerName = partnerInput.nameMissing
+      ? missingNameology()
+      : buildNameology(
+          partnerInput.surname,
+          partnerInput.given,
+          partnerInput.surnameHanja,
+          partnerInput.givenHanja,
+        );
     compat = compatibility(chart, partnerChart);
-    const gap = nameScore(name) - nameScore(partnerName);
-    compat.lines.push(
-      gap >= 0
-        ? "성명 수리는 본인 격이 더 단정합니다. 호칭과 체면을 맞추면 합이 편해집니다."
-        : "성명 수리는 상대 격이 더 단정합니다. 이름을 부르는 예의가 관계의 온도가 됩니다.",
-    );
+    if (!selfInput.nameMissing && !partnerInput.nameMissing) {
+      const gap = nameScore(name) - nameScore(partnerName);
+      compat.lines.push(
+        gap >= 0
+          ? "성명 수리는 본인 격이 더 단정합니다. 호칭과 체면을 맞추면 합이 편해집니다."
+          : "성명 수리는 상대 격이 더 단정합니다. 이름을 부르는 예의가 관계의 온도가 됩니다.",
+      );
+    } else {
+      compat.lines.push("이름을 입력하지 않아 성명 수리 비교는 생략했습니다.");
+    }
     compat.pair = `${selfInput.surname}${selfInput.given} · ${partnerInput.surname}${partnerInput.given}`;
     partnerDangSaju = buildDangSaju(partnerChart);
     partner = {
@@ -226,8 +254,8 @@ export function createReading(raw, options = {}) {
     profile,
     analysisYear != null ? analysisYear : undefined,
   );
-  const autoSurname = preferredSurname(selfInput.surname);
-  const autoGiven = preferredGiven(selfInput.given);
+  const autoSurname = selfInput.nameMissing ? "" : preferredSurname(selfInput.surname);
+  const autoGiven = selfInput.nameMissing ? "" : preferredGiven(selfInput.given);
   const hanjaEmpty = !selfInput.surnameHanja && !selfInput.givenHanja;
   // 한자 미입력 시에는 추천 한자를 넣지 않음. 추천 목록 첫 글자와 같을 때만 "참고용" 표시
   const hanjaSuggested =
@@ -237,11 +265,12 @@ export function createReading(raw, options = {}) {
     selfInput.surnameHanja === autoSurname &&
     selfInput.givenHanja === autoGiven;
   const packed = {
-    displayName: `${selfInput.surname}${selfInput.given}`,
+    displayName: selfInput.nameMissing ? "고객" : `${selfInput.surname}${selfInput.given}`,
     hanja: `${selfInput.surnameHanja}${selfInput.givenHanja}`,
     chart: plainChart,
     notices: {
       hourUnknown: Boolean(chart.hourUnknown),
+      nameMissing: Boolean(selfInput.nameMissing),
       hanjaSuggested,
       birthPlaceAssumed: Boolean(western.placeAssumed),
       birthPlaceLabel: western.place?.label || "서울(기본·미선택)",

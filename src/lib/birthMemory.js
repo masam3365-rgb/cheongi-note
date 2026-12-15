@@ -142,13 +142,15 @@ export function saveBirthMemory(form) {
     if (!fields.year || !fields.month || !fields.day || !fields.gender || !fields.status || !fields.role) {
       return { ok: false, reason: "incomplete", message: "생년월일·성별·생활환경을 모두 입력한 뒤에 기억할 수 있습니다." };
     }
-    if (!fields.surname || !fields.given) {
+    const typedName = `${form?.surname || ""}${form?.given || ""}`.trim();
+    if ((fields.surname && !fields.given) || (!fields.surname && fields.given) || (typedName && (!fields.surname || !fields.given))) {
       return {
         ok: false,
         reason: "incomplete_name",
-        message: "동의 시 한글 성·이름도 함께 기억합니다. 성명을 입력한 뒤 다시 시도해 주세요.",
+        message: "성명을 기억하려면 한글 성과 이름을 함께 입력해 주세요. 이름 없이 출생정보만 기억할 수도 있습니다.",
       };
     }
+    const named = Boolean(fields.surname && fields.given);
     const payload = {
       ...fields,
       rememberAt: new Date().toISOString(),
@@ -161,7 +163,9 @@ export function saveBirthMemory(form) {
       reliable: isStorageReliable(),
       message:
         caution ||
-        "이 기기에 성명·한자·출생정보를 기억해 두었습니다. 서버로는 보내지 않으며, 이 기기 브라우저에만 남습니다.",
+        (named
+          ? "이 기기에 성명·한자·출생정보를 기억해 두었습니다. 서버로는 보내지 않으며, 이 기기 브라우저에만 남습니다."
+          : "이 기기에 출생정보를 기억해 두었습니다. 이름은 입력되지 않아 저장하지 않았습니다. 서버로는 보내지 않습니다."),
     };
   } catch {
     return {
@@ -206,12 +210,12 @@ export function personFieldsFromBirthMemory(memory) {
   };
 }
 
-/** 바로 보기용 — 저장된 성명 우선, 구버전(이름 없음)만 placeholder */
+/** 바로 보기용 — 저장된 성명이 있으면 쓰고, 없으면 이름 없이 출생정보만 반환 */
 export function formFromBirthMemory(memory, basePerson = {}) {
   if (!memory) return null;
   const fields = personFieldsFromBirthMemory(memory);
-  const surname = fields.surname || hangulName(basePerson.surname) || "손";
-  const given = fields.given || hangulName(basePerson.given) || "님";
+  const surname = fields.surname || hangulName(basePerson.surname) || "";
+  const given = fields.given || hangulName(basePerson.given) || "";
   const surnameHanja = fields.surnameHanja || hanjaName(basePerson.surnameHanja) || "";
   const givenHanja = fields.givenHanja || hanjaName(basePerson.givenHanja) || "";
   return {

@@ -15,7 +15,7 @@ function setField(value, onChange, key, next) {
   onChange({ ...value, [key]: next });
 }
 
-export default function PersonFields({ value, onChange, title }) {
+export default function PersonFields({ value, onChange, title, nameOptional = false }) {
   const auto = useRef({ surname: "", given: "" });
   const composing = useRef({ surname: false, given: false });
   const [givenDraft, setGivenDraft] = useState([]);
@@ -72,6 +72,11 @@ export default function PersonFields({ value, onChange, title }) {
   return (
     <fieldset className="space-y-4">
       <legend className="font-serif text-xl text-gold">{title}</legend>
+      {nameOptional ? (
+        <p className="text-sm leading-6 text-mist">
+          일반 무료 사주운세는 이름 없이 생년월일만으로 볼 수 있습니다. 성명학과 이름이 필요한 유료 상품은 한글 성명을 입력해야 합니다.
+        </p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1.5 text-sm text-mist">
           한글 성

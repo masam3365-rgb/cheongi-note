@@ -252,7 +252,7 @@ export function buildNameology(surname, given, surnameHanja, givenHanja) {
 }
 
 export function nameScore(nameology) {
-  if (!nameology) return 0;
+  if (!nameology?.main?.grids) return 0;
   const weights = { 길: 8, 반: 2, 흉: -8 };
   return nameology.main.grids.reduce((sum, item) => sum + (weights[item.luck] || 0), 0);
 }

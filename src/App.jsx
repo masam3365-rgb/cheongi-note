@@ -57,6 +57,8 @@ export default function App() {
   const [memoryNotice, setMemoryNotice] = useState("");
   const [memoryTick, setMemoryTick] = useState(0);
   const [adminGate, setAdminGate] = useState(isAdminGateOpen);
+  const [focusYear, setFocusYear] = useState(null);
+  const [pendingFocusYear, setPendingFocusYear] = useState(null);
 
   const rememberedSelf = useMemo(() => personFieldsFromBirthMemory(loadBirthMemory()), [memoryTick, formKey]);
   const canQuickToday = Boolean(rememberedSelf) || hasBirthMemory();
@@ -90,17 +92,20 @@ export default function App() {
       setMemoryNotice("");
       setMemoryTick((value) => value + 1);
     }
+    const nextFocus = pendingFocusYear;
+    setPendingFocusYear(null);
+    setFocusYear(nextFocus);
     setLastForm(readingForm);
-    setRequestedTab("shop");
+    setRequestedTab(nextFocus ? "year" : "home");
     setRequestId((value) => value + 1);
-    setReading(createReading(readingForm));
+    setReading(createReading(readingForm, { allowMissingName: true }));
   }
 
   function updatePartner(partner) {
     if (!lastForm) throw new Error("본인 명식을 먼저 풀어 주세요.");
     const next = { ...lastForm, partner };
     setLastForm(next);
-    setReading(createReading(next));
+    setReading(createReading(next, { allowMissingName: true }));
     setRequestedTab("shop");
     setRequestId((value) => value + 1);
   }
@@ -114,6 +119,8 @@ export default function App() {
     setFormKey((value) => value + 1);
     setMemoryTick((value) => value + 1);
     setMemoryNotice("");
+    setFocusYear(null);
+    setPendingFocusYear(null);
     setHint("입력하신 사주 정보와 풀이 결과, 이 기기에 기억해 둔 성명·출생정보를 모두 지웠습니다. 서버에는 저장되지 않습니다.");
     document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -125,6 +132,8 @@ export default function App() {
 
   function openTab(event, tab, emptyHint) {
     event.preventDefault();
+    setFocusYear(null);
+    setPendingFocusYear(null);
     if (!reading) {
       setHint(emptyHint);
       document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -161,7 +170,7 @@ export default function App() {
     }
     try {
       // 날짜별 운세는 캐시하지 않고 createReading → buildToday로 매번 새로 계산
-      const nextReading = createReading({ ...form, partner: null });
+      const nextReading = createReading({ ...form, partner: null }, { allowMissingName: true });
       setLastForm({ ...form, partner: null });
       setReading(nextReading);
       setRequestedTab("today");
@@ -180,6 +189,22 @@ export default function App() {
 
   function openYear(event) {
     openTab(event, "year", "생년월일을 먼저 풀면, 원하는 연도의 세운과 월별 운세가 바로 열립니다.");
+  }
+
+  function open2027(event) {
+    event.preventDefault();
+    if (reading && lastForm?.year && lastForm?.month && lastForm?.day) {
+      setPendingFocusYear(null);
+      setFocusYear(2027);
+      setRequestedTab("year");
+      setRequestId((value) => value + 1);
+      setHint("");
+      document.getElementById("reading-sheet")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setPendingFocusYear(2027);
+    setHint("생년월일·성별·생활환경을 입력하면 2027년 무료운세가 바로 열립니다. 이름은 비워도 됩니다.");
+    document.getElementById("reading")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function openTen(event) {
@@ -228,6 +253,7 @@ export default function App() {
             </a>
             <a
               href="#reading"
+              onClick={() => setPendingFocusYear(null)}
               className="touch-target inline-flex items-center rounded-full bg-gold px-3 py-2 text-xs font-medium text-night sm:px-4 sm:text-sm"
             >
               무료 요약
@@ -261,10 +287,18 @@ export default function App() {
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
                 href="#reading"
+                onClick={() => setPendingFocusYear(null)}
                 className="inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night"
               >
                 내 흐름 무료 요약 보기
               </a>
+              <button
+                type="button"
+                onClick={open2027}
+                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15"
+              >
+                2027년 무료운세 바로 보기
+              </button>
               <button
                 type="button"
                 onClick={openQuickToday}
@@ -299,7 +333,7 @@ export default function App() {
             ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 마켓 주문", "#reading", openShop],
             ["10년 세운", "무료 흐름 요약 · 상세는 PDF", "#reading", openTen],
             ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
-            ["2027 신년", "무료 요약으로 먼저 살펴보기", "#year-fortune", openYear],
+            ["2027 신년", "2027년 무료운세로 바로 이동", "#year-fortune", open2027],
             ["재물운", "하는 일에 맞춘 돈의 흐름", "#reading", null],
             ["애정운", "혼인 상태에 맞춘 관계", "#reading", null],
             ["종합운", "초년, 중년, 말년", "#reading", null],
@@ -373,6 +407,7 @@ export default function App() {
           initialRemember={Boolean(rememberedSelf)}
           onForgetMemory={handleForgetMemory}
           memoryNotice={memoryNotice}
+          focusYear={pendingFocusYear}
         />
         {adminGate ? <AdminReportPanel form={lastForm} reading={reading} /> : null}
         {reading ? (
@@ -381,6 +416,7 @@ export default function App() {
             reading={reading}
             requestedTab={requestedTab}
             requestId={requestId}
+            focusYear={focusYear}
             onPartnerSubmit={updatePartner}
             profileForm={lastForm}
           />

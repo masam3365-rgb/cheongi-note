@@ -217,8 +217,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
         </ol>
         <p className="mt-4 text-xs text-mist">
           관심 구성: {selectedMeta.map((item) => item.title).join(" · ") || "없음"}
-          {planId === "dual" ? "" : ` (${selected.length}/${plan.max})`} · 참고가 {formatWon(plan.price)} · productId=
-          {plan.id}
+          {planId === "dual" ? "" : ` (${selected.length}/${plan.max})`} · 참고가 {formatWon(plan.price)}
         </p>
       </article>
 

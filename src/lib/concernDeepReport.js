@@ -12,6 +12,16 @@
 import { sanitizeConcern, matchConcernTopics } from "./concernAdvice.js";
 import { displayDaYunLabel, isPreDaYunCycle } from "./lifeStages.js";
 import { favorBundlePhrase } from "./plainTerms.js";
+import {
+  basisLines,
+  buildVoiceContext,
+  conclusionLines,
+  halfLines,
+  monthPack,
+  outlookPack,
+  situationLines,
+} from "./concernTopicCopy.js";
+import { buildHealthElementReading } from "./healthElementReading.js";
 
 const TOPIC_AXIS = {
   wealth: "wealth",
@@ -266,6 +276,17 @@ function buildWindowSummary(windowYears, axis, startYear, horizon) {
 }
 
 function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
+  if (!isCreativeTopic(topic)) {
+    const cycle = cycleForYear(reading.chart?.daYun?.cycles, analysisYear);
+    const ctx = buildVoiceContext(
+      reading,
+      analysisYear,
+      yearPack,
+      cycle ? `${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년)` : "",
+      concernText,
+    );
+    return conclusionLines(topic, ctx);
+  }
   const axis = TOPIC_AXIS[topic.topicId] || "overall";
   const yRow = windowYears.find((y) => Number(y.year) === Number(analysisYear));
   const ranked = yearPack?.months ? sortMonthsByTopic(yearPack.months, topic.topicId) : [];
@@ -403,26 +424,8 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
   ].filter(Boolean);
 }
 
-function slimTopicSummary(summary) {
-  const text = String(summary || "").trim();
-  if (!text) return "";
-  // 맞춤 심층에는 학과·입시 안내처럼 질문과 무관한 꼬리를 붙이지 않음
-  const cut = text.split(/아래\s*[‘']?맞춤|진학·입시|학과·전공/)[0].trim();
-  return cut.slice(0, 160);
-}
-
 function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
-  const item = packItem(reading, topic.topicId);
   const lines = [...buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText)];
-
-  // 창작 질문에는 일반 직업·학과 summary를 붙이지 않음
-  if (!isCreativeTopic(topic) && (topic.topicId === "business" || topic.topicId === "career" || topic.topicId === "children")) {
-    const slim = slimTopicSummary(item?.summary);
-    if (slim && !isOffTopicLine(slim, [topic]) && !lines[0]?.includes(slim.slice(0, 16))) {
-      lines.push(`추가 근거: ${slim}`);
-    }
-  }
-
   return lines.filter(Boolean).slice(0, 8);
 }
 
@@ -442,16 +445,20 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
     core.forEach((c) => lines.conclusion.push(c));
   }
 
-  const ids = new Set(topics.map((t) => t.topicId));
-  if (ids.has("career") && (ids.has("marriage") || ids.has("compatibility"))) {
-    const status = reading.profile?.status;
-    const statusHint =
-      status === "dating"
-        ? "연애 중이라면 이직 준비와 관계 일정을 같은 주에 몰아넣지 마세요. 서류 달과 대화 달을 나누는 편이 갈등을 줄입니다."
-        : status === "married"
-          ? "기혼이라면 이직·근무 변화는 배우자 일정·가계부와 같은 달에 맞추는 편이 안전합니다."
-          : "일과 인연을 동시에 물으셨다면, 한 달에는 직장 일정·다른 달에는 관계 약속만 올리는 식으로 힘을 나누세요.";
-    lines.conclusion.push(`일과 인연을 함께 볼 때: ${statusHint}`);
+  const creative = topics.some((t) => isCreativeTopic(t));
+  if (!creative) {
+    const ctx = buildVoiceContext(
+      reading,
+      analysisYear,
+      yearPack,
+      cycle ? `${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년)` : "",
+      concernText,
+    );
+    lines.basis = basisLines(topics, ctx);
+    lines.situation = situationLines(topics, ctx);
+    lines.halves = halfLines(topics, ctx);
+    lines.conclusion.push("이 답은 결과를 확정하는 말이 아니라, 계산된 흐름을 생활 일정에 옮기는 참고입니다.");
+    return lines;
   }
 
   lines.conclusion.push(
@@ -459,7 +466,6 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
   );
 
   const sit = [];
-  const creative = topics.some((t) => isCreativeTopic(t));
   sit.push(
     creative
       ? "지금 위치는 시나리오·작품 창작 일정 관점에서 읽습니다."
@@ -493,6 +499,17 @@ function buildPage2(reading, analysisYear, topics) {
   const primary = topics[0];
   const topicId = primary?.topicId || "newyear";
   const creative = isCreativeTopic(primary);
+  if (!creative) {
+    const cycle = cycleForYear(reading.chart?.daYun?.cycles, analysisYear);
+    const ctx = buildVoiceContext(
+      reading,
+      analysisYear,
+      yearPack,
+      cycle ? `${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년)` : "",
+      reading.concern || reading.concernAdvice?.concern || "",
+    );
+    return monthPack(topics, ctx);
+  }
   const axisLabel = topicAxisLabel(topicId, creative);
   const months = [...(yearPack?.months || [])].sort((a, b) => Number(a.month) - Number(b.month));
   const ranked = yearPack?.months ? sortMonthsByTopic(yearPack.months, topicId) : [];
@@ -590,6 +607,19 @@ function buildPage2(reading, analysisYear, topics) {
 }
 
 function buildPage3(reading, analysisYear, topics, horizon) {
+  if (!topics.some((t) => isCreativeTopic(t))) {
+    const yearPack = reading.yearFortune?.byYear?.[analysisYear];
+    const cycle = cycleForYear(reading.chart?.daYun?.cycles, analysisYear);
+    const ctx = buildVoiceContext(
+      reading,
+      analysisYear,
+      yearPack,
+      cycle ? `${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년)` : "",
+      reading.concern || reading.concernAdvice?.concern || "",
+    );
+    const windowYears = yearsInWindow(reading.tenYear?.years, analysisYear, horizon);
+    return outlookPack(topics, windowYears, ctx, horizon);
+  }
   const axis = TOPIC_AXIS[topics[0]?.topicId] || "overall";
   const windowYears = yearsInWindow(reading.tenYear?.years, analysisYear, horizon);
   const summary = buildWindowSummary(windowYears, axis, analysisYear, horizon);
@@ -746,6 +776,13 @@ export function buildConcernDeepContent(reading, analysisYear) {
   const page1 = buildPage1(reading, year, topics, yearPack, windowYears, concern);
   const page2 = buildPage2(reading, year, topics);
   const page3 = buildPage3(reading, year, topics, horizon);
+  const healthElement = topics.some((topic) => topic.topicId === "health")
+    ? buildHealthElementReading(reading.chart, {
+        year,
+        tenYears: reading.tenYear?.years || [],
+        months: yearPack?.months || [],
+      })
+    : null;
 
   return {
     concern,
@@ -757,12 +794,17 @@ export function buildConcernDeepContent(reading, analysisYear) {
     page3,
     coreAnswer: page1.conclusion,
     originSynthesis: page1.situation,
+    halves: page1.halves || [],
+    healthElement,
     monthly: {
       intro: page2.intro,
       lines: page2.monthLines,
       best: page2.best,
       hard: page2.hard,
       axisLabel: page2.axisLabel,
+      bestNote: page2.bestNote || "",
+      hardNote: page2.hardNote || "",
+      note: page2.note || "",
     },
     outlook: {
       rangeLabel: page3.rangeLabel,

@@ -6,6 +6,7 @@
 import { formatWon, PLANS } from "./customFortune.js";
 import { buildNatalChartBoardHtml } from "./natalChartBoard.js";
 import { easeSentence } from "./plainTerms.js";
+import { briefHealthElementLines } from "./healthElementReading.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -98,6 +99,17 @@ body { font-family: 'Noto Serif KR', 'Malgun Gothic', serif; margin: 0; padding:
 .price-item { border: 1px solid #e2dac9; border-radius: 6px; padding: 12px 14px; background: #fff; }
 .price-item strong { color: #1a2e22; }
 .price-item .won { color: #8a6a1f; font-weight: 600; }
+.page.fit .dense > h2 { margin: 0 0 8px; padding-bottom: 4px; font-size: 17px; }
+.page.fit .natal-chart-block > .section-head { display: none; }
+.page.fit .pillar-board { gap: 2px; margin: 2px 0 6px; }
+.page.fit .pillar-board .cell { min-height: 1.55rem; padding: 2px 2px; }
+.page.fit .pillar-board .lab { padding: 2px; }
+.page.fit .meta-strip { gap: 4px; margin: 0 0 4px; }
+.page.fit .meta-box { padding: 4px 8px; }
+.page.fit .visual-slot { margin: 2px 0 4px; }
+.page.fit .visual-slot svg { height: 132px; }
+.page.fit .card { padding: 8px 12px; margin-bottom: 6px; }
+.page.fit .card p, .page.fit .dense > p { font-size: 13px; line-height: 1.6; margin: 0 0 4px; }
 .print-hint {
   position: sticky; top: 0; z-index: 20; background: #1a2e22; color: #f7f4ed;
   padding: 12px 14px; font-size: 13px; line-height: 1.55;
@@ -114,9 +126,19 @@ body { font-family: 'Noto Serif KR', 'Malgun Gothic', serif; margin: 0; padding:
 }
 @media print {
   .print-hint { display: none !important; }
-  .page { width: auto !important; height: auto !important; min-height: auto !important; overflow: visible !important; }
-  .chapter-cover { min-height: auto; height: auto; }
-  .footer { position: static; margin-top: 16px; }
+  .page {
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    break-inside: avoid;
+    page-break-after: always;
+  }
+  .page:last-of-type { page-break-after: auto; break-after: auto; }
+  .chapter-cover { min-height: 0 !important; height: 100%; }
+  .footer { position: absolute !important; bottom: 8mm; margin-top: 0 !important; }
 }
 `;
 
@@ -189,6 +211,7 @@ export function generateFreeSixPageHtml(reading, options = {}) {
       )}
     `,
       2,
+      "fit",
     ),
   );
 
@@ -198,6 +221,10 @@ export function generateFreeSixPageHtml(reading, options = {}) {
       `
       <h2>오행 균형과 생활 조언</h2>
       ${card("오행 분포", p(easeSentence(countText)))}
+      ${card(
+        "오행과 몸의 상징",
+        briefHealthElementLines(chart).map((line) => p(line)).join(""),
+      )}
       ${card(
         "나를 돕는 기운 · 조심할 기운",
         [p(`돕는 기운: ${fav}`), p(`조심할 기운: ${unfav}`), p(chart.strength?.label || "")].join(""),

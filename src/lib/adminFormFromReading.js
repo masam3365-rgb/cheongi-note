@@ -50,9 +50,10 @@ export function emptyAdminDraft() {
 /** 무료 요약(reading)에서 관리자 명식 초안 복원 */
 export function adminFormFromReading(reading) {
   if (!reading?.chart || !reading?.profile) return null;
-  const displayName = String(reading.displayName || "").trim();
-  const surname = displayName.slice(0, 1) || "고";
-  const given = displayName.slice(1) || "객";
+  const nameMissing = Boolean(reading.notices?.nameMissing || reading.engines?.name?.nameMissing);
+  const displayName = nameMissing ? "" : String(reading.displayName || "").trim();
+  const surname = displayName.slice(0, 1) || (nameMissing ? "" : "고");
+  const given = displayName.slice(1) || (nameMissing ? "" : "객");
   const solar = reading.chart.solar || {};
   const unknownTime = Boolean(reading.chart.hourUnknown || reading.notices?.hourUnknown);
   let hour = "";

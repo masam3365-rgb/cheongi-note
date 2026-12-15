@@ -19,6 +19,7 @@ import {
 import { buildCareerPlaybook, buildRemedyGuide } from "./careerRemedyGuide.js";
 import { buildDaYunLifeFlow } from "./flowCopy.js";
 import { BRANCH_ELEMENT, STEM_ELEMENT, koGz } from "./ganzhi.js";
+import { buildHealthElementReading, organTableHtml } from "./healthElementReading.js";
 import {
   LIFE_STAGE_CRITERIA_TEXT,
   daYunDetailTitle,
@@ -1989,22 +1990,60 @@ function buildConcernDeepBodies(reading, analysisYear) {
     : "주제 키워드가 분명하지 않아, 계산된 원국·세운·월운만으로 신중히 정리했습니다.";
 
   const questionCard = card(
-    "고객이 남긴 질문",
+    "고객 질문",
     `<p class="concern-quote">「${escapeConcernHtml(data.concern)}」</p>
     ${p(`${topicNote} · 기준연도 ${data.analysisYear}년. 질문은 이 보고서 작성에만 쓰이며 따로 저장하지 않습니다.`)}`,
   );
 
   const coreCard = card(
-    "핵심 결론",
+    "질문에 대한 핵심 답변",
     (data.page1?.conclusion || data.coreAnswer || [])
       .map((line) => p(line))
       .join("") || p("바로 붙일 계산 요약이 부족해, 임의 답변은 만들지 않았습니다."),
   );
 
+  const basisCard = (data.page1?.basis || []).length
+    ? card(
+        "개인별 역학적 해석 근거",
+        data.page1.basis.map((line) => p(line)).join(""),
+      )
+    : "";
+
   const situationCard = card(
-    "지금 상황에 대한 해석",
+    "현재 상황에 대한 해석",
     (data.page1?.situation || data.originSynthesis || []).map((line) => p(line)).join(""),
   );
+
+  const healthElement = data.healthElement;
+  const healthElementCards = healthElement
+    ? [
+        card(
+          "오행과 오장육부의 전통 배속",
+          healthElement.traditional.map((line) => p(line)).join(""),
+        ),
+        svgWuxingBalance(reading.chart?.count || {}),
+        organTableHtml(healthElement.rows),
+        card(
+          "이 명식의 오행·월령·보완",
+          healthElement.personal.map((line) => p(line)).join(""),
+        ),
+        card(
+          "대운·세운·계절과 5년",
+          healthElement.yearFlow.map((line) => p(line)).join(""),
+        ),
+        card(
+          "연령에 맞춘 생활 관리",
+          healthElement.modern.map((line) => p(line)).join(""),
+        ),
+      ].join("")
+    : "";
+
+  const halfCard = (data.halves || []).length
+    ? card(
+        `${data.analysisYear}년 상반기·하반기 흐름`,
+        data.halves.map((line) => p(line)).join(""),
+      )
+    : "";
 
   const monthLineList = (data.monthly.lines || []).filter((line) => /^\d{1,2}월/.test(String(line)));
   const monthExtra = (data.monthly.lines || []).filter((line) => !/^\d{1,2}월/.test(String(line)));
@@ -2039,39 +2078,38 @@ function buildConcernDeepBodies(reading, analysisYear) {
       )
     : "";
 
-  const axisLabel = data.monthly?.axisLabel || "주제 지수";
+  const hardOnly = (data.monthly.hard || []).filter(
+    (m) => !data.monthly.best?.some((b) => Number(b.month) === Number(m.month)),
+  );
   const yearOppCard = card(
-    `${data.analysisYear}년 ${axisLabel} 기준 기회·주의 달`,
+    `${data.analysisYear}년 기회·주의 달`,
     [
-      data.monthly.best?.length
-        ? p(
-            creativeAxis
-              ? `${axisLabel} 상위 달: ${data.monthly.best.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 작성·수정·제출 일정을 이 달에 맞춰 보세요.`
-              : `${axisLabel} 상위 달: ${data.monthly.best.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 청구·서류·중요한 약속은 이 달에 맞춰 보세요.`,
-          )
-        : "",
-      (() => {
-        const hardOnly = (data.monthly.hard || []).filter(
-          (m) => !data.monthly.best?.some((b) => Number(b.month) === Number(m.month)),
-        );
-        return hardOnly.length
+      data.monthly.bestNote
+        ? p(data.monthly.bestNote)
+        : data.monthly.best?.length
           ? p(
               creativeAxis
-                ? `${axisLabel} 하위 달: ${hardOnly.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 새 투고·피칭보다 개고·휴식에 두세요.`
-                : `${axisLabel} 하위 달: ${hardOnly.map((m) => `${m.month}월(${m.level})`).join(" · ")}. 큰 결정·신규 대출·충동 계약은 미루는 편이 안전합니다.`,
+                ? `작성·수정에 힘이 실리는 달: ${data.monthly.best.map((m) => `${m.month}월`).join(" · ")}. 초고와 개고를 이 달에 두세요.`
+                : `흐름이 가벼운 달: ${data.monthly.best.map((m) => `${m.month}월`).join(" · ")}. 질문하신 일 하나만 이 달에 옮기세요.`,
             )
-          : "";
-      })(),
-      p(
-        `위 달 배치는 위 표와 같은 ${axisLabel} 순위입니다. 종합 월운(전체 점수)과 다를 수 있으며, 그달에 특정 사건이 난다는 뜻이 아닙니다.`,
-      ),
+          : "",
+      data.monthly.hardNote
+        ? p(data.monthly.hardNote)
+        : hardOnly.length
+          ? p(
+              creativeAxis
+                ? `수정·휴식에 둘 달: ${hardOnly.map((m) => `${m.month}월`).join(" · ")}. 새 투고보다 개고와 쉼에 두세요.`
+                : `속도를 낮출 달: ${hardOnly.map((m) => `${m.month}월`).join(" · ")}. 큰 결정은 미루고 이미 시작한 것만 마무리하세요.`,
+            )
+          : "",
+      p(data.monthly.note || "위 달은 질문하신 주제로만 골랐습니다. 그달에 특정 일이 생긴다는 뜻이 아닙니다."),
     ]
       .filter(Boolean)
       .join(""),
   );
 
   const outlookCard = card(
-    `${data.outlook.rangeLabel} 앞으로의 흐름`,
+    `${data.outlook.rangeLabel} 중장기 흐름`,
     [
       data.outlook.summary ? p(data.outlook.summary) : "",
       p(
@@ -2081,7 +2119,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
         ? data.outlook.opportunities.map((line) => p(`기회에 가까운 해 · ${line}`))
         : [p("이 구간에서 뚜렷한 피크가 없어, 준비와 정리를 우선하는 편이 실속을 남깁니다.")]),
       ...(data.outlook.cautions.length
-        ? data.outlook.cautions.map((line) => p(`주의가 필요한 해 · ${line}`))
+        ? data.outlook.cautions.map((line) => p(`주의해야 할 시기 · ${line}`))
         : []),
     ]
       .filter(Boolean)
@@ -2089,7 +2127,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
   );
 
   const actionCard = card(
-    "현실적으로 할 수 있는 대응",
+    "현실적으로 실천할 수 있는 조언",
     data.actions.map((line) => p(line)).join("") ||
       p("월운 표의 점검일을 달력에 옮기고, 이번 주 지킬 규칙 하나만 정해 보세요."),
   );
@@ -2103,7 +2141,10 @@ function buildConcernDeepBodies(reading, analysisYear) {
   const page1 = sectionBlocks("가장 궁금한 한 가지 – 개인 맞춤 심층 분석", "맞춤1", [
     questionCard,
     coreCard,
+    basisCard,
+    healthElementCards,
     situationCard,
+    halfCard,
   ]);
   // 월별 문장 잘림 방지 — 상·하반기로 나눠 마지막 문장까지 완결
   const page2a = sectionBlocks(`맞춤 심층 · ${data.analysisYear}년 월별 흐름`, "맞춤2", [
@@ -2467,6 +2508,22 @@ function buildTopicPages(item, reading, western, partLabel) {
     ...toCards(resultSecs),
   ].filter(Boolean);
   const leadBlocks = [...resultCards];
+  if (item.id === "health") {
+    const healthYear = Number(reading.analysisYear) || Number(year) || 2027;
+    const healthPack = buildHealthElementReading(chart, {
+      year: healthYear,
+      tenYears: reading.tenYear?.years || [],
+      months,
+    });
+    leadBlocks.push(
+      svgWuxingBalance(chart.count || {}),
+      organTableHtml(healthPack.rows),
+      counselCard("오행과 오장육부의 전통 배속", healthPack.traditional, pt),
+      counselCard("이 명식의 오행·월령·보완", healthPack.personal, pt),
+      counselCard("대운·세운·계절과 5년", healthPack.yearFlow, pt),
+      counselCard("연령에 맞춘 생활 관리", healthPack.modern, pt),
+    );
+  }
   if (topicVisual) {
     // 도표는 본문과 함께 — 단독 희소 페이지 방지. 앞이 과하면 성향 블록 앞으로.
     if (bodyWeight(leadBlocks.join("")) < 720) leadBlocks.push(topicVisual);

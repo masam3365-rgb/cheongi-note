@@ -9,7 +9,7 @@ function levelClass(level) {
   return "text-mist";
 }
 
-export default function YearFortunePane({ reading, initialYear, onNote }) {
+export default function YearFortunePane({ reading, initialYear, requestId = 0, onNote }) {
   const book = reading.yearFortune;
   const years = book?.years || listYearOptions();
   const fallbackYear = book?.defaultYear || new Date().getFullYear();
@@ -26,6 +26,14 @@ export default function YearFortunePane({ reading, initialYear, onNote }) {
   useEffect(() => {
     setDraft(String(year));
   }, [year]);
+
+  useEffect(() => {
+    if (initialYear == null || initialYear === "") return;
+    const value = Number(initialYear);
+    if (!Number.isFinite(value)) return;
+    setYear(value);
+    setFocusMonth(null);
+  }, [requestId, initialYear]);
 
   function applyYear(next) {
     const value = Number(next);

@@ -69,6 +69,7 @@ export default function ReadingBoard({
   reading,
   requestedTab = "home",
   requestId = 0,
+  focusYear = null,
   onPartnerSubmit,
   profileForm = null,
 }) {
@@ -313,7 +314,9 @@ export default function ReadingBoard({
         ) : null}
         {tab === "today" ? <TodayFortune reading={reading} onNote={setNote} /> : null}
         {tab === "ten" ? <TenYearFortune reading={reading} /> : null}
-        {tab === "year" ? <YearFortunePane reading={reading} onNote={setNote} /> : null}
+        {tab === "year" ? (
+          <YearFortunePane reading={reading} initialYear={focusYear} requestId={requestId} onNote={setNote} />
+        ) : null}
         {tab === "report" ? <ReportBook report={reading.report} /> : null}
         {tab === "face" ? <FacePanel face={reading.face} /> : null}
         {tab === "careerGuide" ? <CareerGuidePanel reading={reading} /> : null}
@@ -569,7 +572,7 @@ function SchoolPane({ reading }) {
           {engine.id === "yijing" || engine.id === "liuyao" ? (
             <Hexagram lines={engine.lines} moving={engine.moving} title={`${engine.original} → ${engine.changed}`} />
           ) : null}
-          {engine.id === "name" ? <NameGrids name={engine} /> : null}
+          {engine.id === "name" && engine.hangul ? <NameGrids name={engine} /> : null}
         </article>
       ))}
     </div>
@@ -687,7 +690,8 @@ function Hexagram({ lines, moving, title }) {
 }
 
 function NameGrids({ name }) {
-  const blocks = [name.hanja ? ["한자", name.hanja] : null, ["한글", name.hangul]].filter(Boolean);
+  if (!name?.hangul?.syllables) return null;
+  const blocks = [name.hanja?.syllables ? ["한자", name.hanja] : null, ["한글", name.hangul]].filter(Boolean);
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-2">
       {blocks.map(([label, block]) => (

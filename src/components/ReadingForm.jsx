@@ -38,6 +38,7 @@ export default function ReadingForm({
   initialRemember = false,
   onForgetMemory,
   memoryNotice = "",
+  focusYear = null,
 }) {
   const [self, setSelf] = useState(() => ({ ...emptyPerson(), ...(initialSelf || {}) }));
   const [withPartner, setWithPartner] = useState(false);
@@ -114,7 +115,12 @@ export default function ReadingForm({
           새 출생정보에 맞게 다시 계산됩니다. 이름·한자는 서버에 보내지 않으며, 동의한 경우에만 이 기기에 남깁니다.
         </p>
       </div>
-      <PersonFields title="본인" value={self} onChange={setSelf} />
+      {focusYear ? (
+        <p className="mb-5 rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm leading-6 text-gold break-keep">
+          생년월일·성별·생활환경을 입력하면 {focusYear}년 무료운세가 바로 열립니다. 이름은 비워도 됩니다.
+        </p>
+      ) : null}
+      <PersonFields title="본인" nameOptional value={self} onChange={setSelf} />
       <details className="mt-5 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
         <summary className="cursor-pointer select-none text-sm text-gold">서양 점성술 옵션 · 출생지(선택)</summary>
         <p className="mt-3 text-xs leading-6 text-mist break-keep">
@@ -252,7 +258,7 @@ export default function ReadingForm({
       ) : null}
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="submit" className="w-full rounded-full bg-gold px-6 py-3 font-medium text-night transition hover:bg-gold-deep sm:w-auto">
-          내 흐름 무료 요약 보기
+          {focusYear ? `${focusYear}년 무료운세 보기` : "내 흐름 무료 요약 보기"}
         </button>
         <button
           type="button"

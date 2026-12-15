@@ -2,6 +2,7 @@ import { Solar } from "lunar-javascript";
 import { koGz } from "./ganzhi.js";
 import { koreaCivilCalendarDate } from "./koreaCivilTime.js";
 import { easeSentence } from "./plainTerms.js";
+import { briefHealthElementLines } from "./healthElementReading.js";
 import { scoreDay } from "./today.js";
 
 function esc(value) {
@@ -162,6 +163,7 @@ export function buildSajuPdfData(reading, options = {}) {
     loveSummary: love?.summary || "",
     careerSummary: career?.summary || "",
     healthSummary: health?.summary || "",
+    healthElementLines: briefHealthElementLines(reading.chart),
     moveSummary: move?.summary || "",
     studySummary: study?.summary || "",
     wealthYears: (wealth?.years || []).slice(0, 10).map((item) => easeSentence(`${item.year}년 ${item.gzKo} ${item.level} — ${item.text}`, { wealth: true })),
@@ -441,7 +443,7 @@ export function generateLotusReportHtml(sajuData) {
                 <h2>일 · 학업 · 건강 · 이사</h2>
                 ${card("직업·적성", p(d.careerSummary))}
                 ${card("학업·시험", p(d.studySummary))}
-                ${card("건강", p(d.healthSummary))}
+                ${card("건강", [p(d.healthSummary), ...(d.healthElementLines || []).map((line) => p(line))].join(""))}
                 ${card("이사·풍수", p(d.moveSummary))}
             `);
 
