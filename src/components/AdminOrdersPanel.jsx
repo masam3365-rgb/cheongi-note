@@ -36,6 +36,20 @@ function formatAmount(amount) {
   return `${Number(amount || 0).toLocaleString("ko-KR")}원`;
 }
 
+function acceptedPaymentNames(item) {
+  const names = Array.isArray(item?.acceptedPaymentProducts) ? item.acceptedPaymentProducts : [];
+  const fallback = [item?.expectedPaymentProduct, item?.latpeedOption].filter(Boolean);
+  return [...new Set((names.length ? names : fallback).map((name) => String(name).trim()).filter(Boolean))];
+}
+
+function paymentOptionText(item) {
+  const names = acceptedPaymentNames(item);
+  const primary = item?.expectedPaymentProduct || names[0] || "—";
+  const previous = names.filter((name) => name !== primary);
+  if (!previous.length) return primary;
+  return `${primary} · 이전 옵션 ${previous.join(", ")}도 확인`;
+}
+
 function personSummary(person) {
   if (!person) return "미저장(신청 시 보고서용 정보 동의 없음)";
   const cal = person.calendar === "lunar" ? "음력" : "양력";
@@ -558,7 +572,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                 <p>PDF 제작: {item.pdfPrepared ? "제작 완료" : "제작 전"}</p>
                 <p>이메일 발송: {item.emailSent ? "발송 완료" : "미발송"}</p>
                 <p>
-                  신청 금액 {formatAmount(item.amount)} · 대조할 래피드 옵션 {item.latpeedOption || item.expectedPaymentProduct || "—"}
+                  신청 금액 {formatAmount(item.amount)} · 대조할 래피드 옵션 {paymentOptionText(item)}
                 </p>
                 {item.paymentConfirmed ? (
                   <p className="text-cream">
@@ -595,7 +609,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                       value={draftFor(item).paymentProduct}
                       onChange={(e) => patchDraft(item.id, "paymentProduct", e.target.value)}
                       className="mt-1 w-full rounded-lg border border-white/15 bg-night/50 px-2 py-1.5 text-cream"
-                      placeholder={item.latpeedOption || "결제 화면의 옵션명"}
+                      placeholder={item.expectedPaymentProduct || item.latpeedOption || "결제 화면의 옵션명"}
                     />
                   </label>
                   <label className="block">
@@ -612,9 +626,9 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                   const draft = draftFor(item);
                   const typedAmount = String(draft.paymentAmount ?? "").replace(/[^\d]/g, "");
                   const typedProduct = String(draft.paymentProduct || "").trim().replace(/\s+/g, " ");
-                  const expectedProduct = item.latpeedOption || item.expectedPaymentProduct || "";
+                  const acceptedProducts = acceptedPaymentNames(item);
                   const amountOff = typedAmount && Number(typedAmount) !== Number(item.amount);
-                  const productOff = typedProduct && expectedProduct && typedProduct !== expectedProduct;
+                  const productOff = typedProduct && acceptedProducts.length > 0 && !acceptedProducts.includes(typedProduct);
                   if (!amountOff && !productOff) return null;
                   return (
                     <p className="text-rose">

@@ -31,10 +31,36 @@ export const PERSONAL_RETENTION_DAYS = 90;
 
 const PRODUCTS = {
   single: { label: "1가지 개별", amount: 8000, latpeedOption: "기본 사주운세" },
-  triple: { label: "맞춤 운세 3종 패키지", amount: 19000, latpeedOption: "종합사주운세" },
+  triple: { label: "맞춤 운세 3종 패키지", amount: 19000, latpeedOption: "맞춤 운세 3종 패키지" },
   full: { label: "전체운·평생운 풀 패키지", amount: 29000, latpeedOption: "프리미엄 평생 종합운세" },
   dual: { label: "2인 종합운세 및 궁합", amount: 55000, latpeedOption: "2인 종합운세 및 궁합" },
 };
+
+/** 래피드에서 옵션명을 바꾼 뒤에도 이미 결제된 영수증은 이전 이름으로 확인한다. */
+const LEGACY_LATPEED_OPTIONS = {
+  triple: ["종합사주운세"],
+};
+
+export function normalizeLatpeedOption(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 80);
+}
+
+export function acceptedLatpeedOptions(productId, storedOption = "") {
+  const current = PRODUCTS[productId]?.latpeedOption || "";
+  const legacy = LEGACY_LATPEED_OPTIONS[productId] || [];
+  const accepted = [];
+  const seen = new Set();
+  for (const name of [current, storedOption, ...legacy]) {
+    const normalized = normalizeLatpeedOption(name);
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    accepted.push(normalized);
+  }
+  return accepted;
+}
 
 export function productPriceLabel(productId) {
   const item = PRODUCTS[productId];

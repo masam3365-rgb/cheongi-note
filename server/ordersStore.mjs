@@ -11,10 +11,12 @@ import {
   sanitizePersistenceHint,
 } from "./jsonBlobStore.mjs";
 import {
+  acceptedLatpeedOptions,
+  isValidOrderStatus,
   LATPEED_CHECKOUT_URL,
+  normalizeLatpeedOption,
   PAYMENT_NOTICE,
   PERSONAL_RETENTION_DAYS,
-  isValidOrderStatus,
   productPriceLabel,
   statusLabel,
 } from "./orderStatuses.mjs";
@@ -113,15 +115,11 @@ function parsePaymentAmount(value) {
 }
 
 function normalizeProductName(value) {
-  return String(value || "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .slice(0, 80);
+  return normalizeLatpeedOption(value);
 }
 
-function expectedLatpeedOption(order) {
-  if (order?.latpeedOption) return normalizeProductName(order.latpeedOption);
-  return normalizeProductName(productPriceLabel(order?.productId)?.latpeedOption || "");
+function acceptedPaymentProducts(order) {
+  return acceptedLatpeedOptions(order?.productId, order?.latpeedOption);
 }
 
 /**
@@ -159,10 +157,10 @@ export function assertPaymentRecord(store, order, record) {
       "PAYMENT_AMOUNT_MISMATCH",
     );
   }
-  const expected = expectedLatpeedOption(order);
-  if (!expected || record.paymentProduct !== expected) {
+  const accepted = acceptedPaymentProducts(order);
+  if (!accepted.includes(record.paymentProduct)) {
     throwStatus(
-      `래피드 선택 상품이 이 주문 옵션(${expected || "없음"})과 다릅니다. 결제 확인으로 처리하지 않았습니다.`,
+      `래피드 선택 상품이 이 주문 옵션(${accepted.join(" 또는 ") || "없음"})과 다릅니다. 결제 확인으로 처리하지 않았습니다.`,
       409,
       "PAYMENT_PRODUCT_MISMATCH",
     );
@@ -358,11 +356,12 @@ function adminOrderView(order) {
     paymentProduct: order.paymentProduct || "",
     payerName: order.payerName || "",
     expectedPaymentAmount: Number(order.amount) || 0,
-    expectedPaymentProduct: expectedLatpeedOption(order),
+    expectedPaymentProduct: acceptedPaymentProducts(order)[0] || "",
+    acceptedPaymentProducts: acceptedPaymentProducts(order),
     paymentAmountMatches:
       order.paymentAmount == null ? null : Number(order.paymentAmount) === Number(order.amount),
     paymentProductMatches: order.paymentProduct
-      ? order.paymentProduct === expectedLatpeedOption(order)
+      ? acceptedPaymentProducts(order).includes(normalizeProductName(order.paymentProduct))
       : null,
     pdfPrepared: Boolean(order.pdfPreparedAt) || order.status === "pdf_ready" || order.status === "delivered",
     pdfPreparedAt: order.pdfPreparedAt || null,
