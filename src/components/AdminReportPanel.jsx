@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHanjaNameFields from "./AdminHanjaNameFields.jsx";
 import AdminOrdersPanel from "./AdminOrdersPanel.jsx";
+import AdminReviewsPanel from "./AdminReviewsPanel.jsx";
 import {
   emptyAdminDraft,
   isAdminDraftReady,
@@ -471,6 +472,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
       {authed ? (
         <div className="mt-4 space-y-4">
           <AdminOrdersPanel authed={authed} onGenerateFromOrder={loadOrderForReport} />
+          <AdminReviewsPanel authed={authed} />
 
           <div id="admin-report-compose" className="scroll-mt-28 rounded-2xl border border-white/10 bg-night/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,5 +1,5 @@
 import { toPng } from "html-to-image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AptitudeCareerPanel from "./AptitudeCareerPanel";
 import { CareerGuidePanel, FacePanel, ReportBook, TaegilPanel } from "./DeepReading";
 import FortuneDashboard from "./FortuneDashboard";
@@ -74,10 +74,23 @@ export default function ReadingBoard({
   profileForm = null,
 }) {
   const [tab, setTab] = useState(requestedTab);
+  const [shopRequest, setShopRequest] = useState(null);
   const [stamp, setStamp] = useState(requestId);
   const [year, setYear] = useState(reading.forecast[0].years[0].year);
   const [note, setNote] = useState("");
   const [tabGroup, setTabGroup] = useState(() => groupForTab(requestedTab));
+
+  useEffect(() => {
+    function openApply(event) {
+      const id = event.detail;
+      if (!id) return;
+      setShopRequest({ id, at: Date.now() });
+      setTab("shop");
+      setTabGroup(groupForTab("shop"));
+    }
+    window.addEventListener("cheongi-open-apply", openApply);
+    return () => window.removeEventListener("cheongi-open-apply", openApply);
+  }, []);
 
   if (stamp !== requestId) {
     setStamp(requestId);
@@ -115,7 +128,7 @@ export default function ReadingBoard({
     download(url, `달빛사주-무료요약-${stamp}.html`);
     URL.revokeObjectURL(url);
     setNote(
-      "무료 화면 요약 HTML을 저장했습니다(이름 없는 파일명). 유료 심층 PDF는 사이트에서 내려받을 수 없으며, 크몽·당근 주문 후 판매자가 전달합니다.",
+      "무료 화면 요약 HTML을 저장했습니다(이름 없는 파일명). 유료 심층 PDF는 홈페이지에서 신청하고, 래피드 결제 확인 후 이메일로 전달됩니다.",
     );
   }
 
@@ -259,7 +272,7 @@ export default function ReadingBoard({
       ) : null}
       <p className="mt-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm leading-7 text-mist">
         {reading.notices?.reportHint ||
-          "오늘의 운세는 전체 무료입니다. 1년·월별과 10년 세운은 핵심 요약만 무료이며, 상세 분석은 유료 맞춤 PDF(8,000·19,000·29,000·55,000원 2인 종합운세 및 궁합)로 크몽·당근 주문 후 판매자가 전달합니다."}
+          "오늘의 운세는 전체 무료입니다. 1년·월별과 10년 세운은 핵심 요약만 무료이며, 상세 분석은 유료 맞춤 PDF(8,000·19,000·29,000·55,000원)로 홈페이지에서 신청한 뒤 래피드 결제 확인 후 이메일로 받습니다."}
       </p>
       <NatalChartPanel chart={reading.chart} className="mt-5" />
       <p className="mt-4 text-sm leading-7 text-cream/90">{reading.bridge}</p>
@@ -310,6 +323,7 @@ export default function ReadingBoard({
             onPartnerSubmit={onPartnerSubmit}
             onNote={setNote}
             profileForm={profileForm}
+            shopRequest={shopRequest}
           />
         ) : null}
         {tab === "today" ? <TodayFortune reading={reading} onNote={setNote} /> : null}

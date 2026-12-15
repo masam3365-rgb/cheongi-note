@@ -76,6 +76,6 @@ export function readingToText(reading) {
   });
 
   blocks.push("", "참고용 해석입니다. 진료, 투자, 법률 판단을 대신하지 않습니다.");
-  blocks.push("유료 심층 PDF(직종·전공·개운표·월별/연도 상세)는 크몽·당근 주문 후 판매자가 전달합니다.");
+  blocks.push("유료 심층 PDF(직종·전공·개운표·월별/연도 상세)는 홈페이지 신청과 래피드 결제 확인 후 이메일로 전달됩니다.");
   return blocks.join("\n");
 }

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
+import BusinessFooter, { EmailLink, PhoneLink } from "./components/BusinessFooter";
+import CustomerReviews from "./components/CustomerReviews";
 import OrderLookup from "./components/OrderLookup";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
@@ -13,6 +15,7 @@ import {
   saveBirthMemory,
   storageCautionMessage,
 } from "./lib/birthMemory.js";
+import { PDF_DELIVERY_NOTICE, PUBLIC_BUSINESS } from "./lib/publicBusiness.js";
 import { createReading } from "./lib/reading";
 
 const SCHOOLS = [
@@ -230,7 +233,7 @@ export default function App() {
           <a href="#top" className="min-w-0 shrink font-serif text-base tracking-wide text-cream sm:text-lg">
             천기노트
           </a>
-          <div className="flex shrink-0 gap-2">
+          <nav className="flex max-w-[72%] gap-2 overflow-x-auto sm:max-w-none" aria-label="주요 메뉴">
             <a
               href="#today"
               onClick={openToday}
@@ -246,8 +249,14 @@ export default function App() {
               연도·월별
             </a>
             <a
+              href="#reviews"
+              className="touch-target inline-flex shrink-0 items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
+            >
+              고객 후기
+            </a>
+            <a
               href="#orders"
-              className="touch-target inline-flex items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
+              className="touch-target inline-flex shrink-0 items-center rounded-full border border-gold/40 px-3 py-2 text-xs text-gold sm:px-4 sm:text-sm"
             >
               내 신청 내역 확인
             </a>
@@ -258,7 +267,7 @@ export default function App() {
             >
               무료 요약
             </a>
-          </div>
+          </nav>
         </div>
       </header>
       <main className="page-shell mx-auto flex max-w-6xl min-w-0 flex-col gap-10 px-4 py-8 sm:gap-14 sm:px-5 sm:py-12">
@@ -330,7 +339,7 @@ export default function App() {
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {[
             ["오늘의 운세", "매일 바뀌는 일진과 한 주", "#today", openToday],
-            ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 마켓 주문", "#reading", openShop],
+            ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 홈페이지 신청", "#reading", openShop],
             ["10년 세운", "무료 흐름 요약 · 상세는 PDF", "#reading", openTen],
             ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
             ["2027 신년", "2027년 무료운세로 바로 이동", "#year-fortune", open2027],
@@ -359,8 +368,8 @@ export default function App() {
           <p className="text-xs tracking-[0.28em] text-gold">이런 분께 꼭 필요합니다</p>
           <h2 className="mt-2 font-serif text-3xl text-cream">고민을 고르면, 그해의 답이 열립니다</h2>
           <p className="mt-3 max-w-3xl text-sm leading-7 text-mist">
-            원하는 연도를 고르면 한 해 핵심과 월별 한 줄 요약을 무료로 보여 드립니다. 월별 상세 풀이는 유료 맞춤 PDF(당근·크몽
-            주문)에서 확인하세요. 어려운 한자 용어는 숨기고 생활 문장으로 풀어 드립니다.
+            원하는 연도를 고르면 한 해 핵심과 월별 한 줄 요약을 무료로 보여 드립니다. 월별 상세 풀이는 유료 맞춤 PDF에서
+            확인하며, 홈페이지에서 신청한 뒤 래피드에서 결제합니다. 어려운 한자 용어는 숨기고 생활 문장으로 풀어 드립니다.
           </p>
           <div className="mt-5 grid gap-3 lg:grid-cols-2">
             {[
@@ -421,6 +430,7 @@ export default function App() {
             profileForm={lastForm}
           />
         ) : null}
+        <CustomerReviews />
         <OrderLookup />
         {reading ? (
           <section
@@ -442,6 +452,7 @@ export default function App() {
       </main>
       <footer className="border-t border-white/10 px-5 py-8 text-center text-xs leading-6 text-mist">
         <p>본 서비스의 풀이는 참고용 안내이며, 의료·투자·법률 판단을 대신하지 않습니다.</p>
+        <BusinessFooter />
         <nav className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-gold/90" aria-label="정책 안내">
           <a href="#terms" className="hover:text-gold">
             이용약관
@@ -462,31 +473,68 @@ export default function App() {
         <div className="mx-auto mt-6 max-w-2xl space-y-4 text-left text-mist/90">
           <section id="terms" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">이용약관</h2>
-            <p className="mt-2">천기노트의 풀이와 리포트는 참고용 명리 안내이며, 특정 결과나 이익을 보장하지 않습니다.</p>
+            <p className="mt-2">
+              천기노트는 {PUBLIC_BUSINESS.tradeName}이 운영합니다. 풀이와 리포트는 참고용 명리 안내이며, 특정 결과나
+              이익을 보장하지 않습니다. 의료·투자·법률 판단을 대신하지 않습니다. 유료 상품은 1가지 개별 8,000원, 맞춤
+              운세 3종 패키지 19,000원, 전체운·평생운 풀 패키지 29,000원, 2인 종합운세 및 궁합 55,000원입니다. 원하는
+              상품을 고르고 출생정보와 PDF 수신 이메일을 입력하면 주문번호가 발급됩니다. 결제는 래피드에서 진행하며,
+              신청만으로 결제가 완료되지 않습니다. {PDF_DELIVERY_NOTICE} 메일은 관리자가 직접 보내며, 이 홈페이지가
+              메일을 자동으로 발송하지는 않습니다. 결제 확인 전에는 유료 PDF를 제공하지 않습니다. 결제와 PDF 수신이
+              끝난 주문은 주문 조회 화면에서 구매 후기를 작성할 수 있습니다.
+            </p>
           </section>
           <section id="privacy" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">개인정보처리방침</h2>
-            <p className="mt-2 break-keep">
-              입력하신 정보는 기본적으로 브라우저 화면에만 사용되며 서버에 자동 저장하지 않습니다. 고객이 ‘이 기기에 내
-              정보 기억하기’에 동의한 경우에만, 한글·한자 성명과 출생정보(생년월일·생시·성별·생활환경 등)를 이 기기
-              브라우저(localStorage)에 저장하며, 오늘·1년·10년 운세에서 같은 본인 정보로 불러옵니다. 성명·한자는
-              서버로 전송·저장하지 않습니다. ‘가장 궁금한 한 가지’ 고민 문구와 무료 사주 PDF 내용은 자동 저장하지
-              않습니다. 카카오톡·당근 등 인앱 브라우저에서도 저장을 시도할 수 있으나, 앱 종료·정책에 따라 유지되지
-              않거나 삭제될 수 있습니다. 동의 철회·저장정보 삭제·모두 지우기로 언제든 지울 수 있습니다. 유료 심층
-              PDF는 관리자 인증 후에만 생성되며, 공개 화면의 무료 요약·무료 PDF와 내용·분량이 다릅니다.
-            </p>
+            <div className="mt-2 space-y-2 break-keep">
+              <p>
+                개인정보 처리 주체는 {PUBLIC_BUSINESS.tradeName}(서비스명 {PUBLIC_BUSINESS.serviceName})입니다.
+                개인정보 보호책임자는 {PUBLIC_BUSINESS.privacyOfficer}이고, 개인정보 문의는{" "}
+                <EmailLink /> 로 받습니다.
+              </p>
+              <p>
+                무료운세 입력은 브라우저 화면에만 쓰이며, ‘이 기기에 내 정보 기억하기’에 동의한 경우에만 그 브라우저에
+                남습니다. 유료 신청은 맞춤 PDF 제작, 이메일 전달, 주문 조회, 결제 대조를 위해 성명, 생년월일시, 성별,
+                이메일, 고민 내용, 2인 상품의 상대 출생정보를 저장합니다. 주문조회용 본인 확인 정보는 원문을 저장하지
+                않습니다. 카드번호는 저장하지 않으며, 결제는 래피드에서 진행됩니다. 결제 대조를 위해 결제번호, 결제
+                금액, 선택한 상품명, 결제자를 보관합니다.
+              </p>
+              <p>
+                이메일·출생정보·고민은 관리자 화면에서만 보고, 공개 주문조회와 고객 후기에는 나오지 않습니다. 이
+                정보의 기본 보유기간은 맞춤 PDF 이메일 발송과 문의 처리가 모두 끝난 뒤 90일입니다. 그 전에도{" "}
+                <EmailLink /> 또는 <PhoneLink /> 로 삭제를 요청하면 관리자가 이메일·출생정보·고민을 지웁니다. 삭제
+                요청이 없는 기본 삭제는 문의가 끝난 뒤에만 진행합니다.
+              </p>
+              <p>
+                위 90일 보유와 별도로, 전자상거래법에 따라 계약·청약철회 기록과 대금결제·재화 공급 기록은 5년, 소비자
+                불만·분쟁처리 기록은 3년 범위에서 주문번호, 상품명, 결제 금액, 래피드 결제번호, 결제자, 신청·결제 확인
+                시각, 진행 상태를 보관합니다. 이 법정 보존 기록에는 출생정보, 이메일, 고민 내용을 넣지 않습니다.
+              </p>
+            </div>
           </section>
           <section id="refund" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">환불/취소 정책</h2>
             <p className="mt-2">
-              이 사이트에서는 카드·간편결제로 유료 PDF를 판매하지 않습니다. 크몽·당근 등 마켓에서 주문·결제한 경우의
-              환불·취소는 해당 플랫폼 정책과 상품 안내를 따릅니다. 디지털 콘텐츠 특성상 단순 변심 환불이 제한될 수
-              있으니 구매 전 상품 설명을 확인해 주세요.
+              홈페이지에서 신청하면 주문번호가 발급되며, 신청만으로 결제가 끝나지 않습니다. 결제는 래피드에서 신청한
+              상품과 같은 금액으로 진행합니다. {PDF_DELIVERY_NOTICE} 결제 확인 전에는 PDF를 제공하지 않습니다. 취소와
+              환불 문의는 <EmailLink /> 또는 <PhoneLink /> 로 남겨 주세요. 전자상거래법과 래피드 결제 화면의 취소·환불
+              안내를 함께 보고 개별적으로 확인합니다. 맞춤 제작이 시작되기 전에는 청약철회를 요청할 수 있습니다. PDF
+              이메일이 발송되어 디지털 콘텐츠 제공이 시작된 뒤에는 관련 법령의 청약철회 제한과 래피드 정책을 대조해
+              안내하며, 제작이 시작되었다는 이유만으로 환불이 불가능하다고 단정하지 않습니다.
             </p>
           </section>
           <section id="contact" className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <h2 className="text-sm text-gold">문의 안내</h2>
-            <p className="mt-2">서비스·리포트 관련 문의는 운영 채널을 통해 남겨 주세요. 천기노트 팀에서 확인 후 안내드립니다.</p>
+            <p className="mt-2 break-keep">
+              천기노트 이용 및 운세 보고서 신청, 결제, PDF 수신, 취소·환불에 관한 문의는 아래 연락처로 문의해 주세요.
+            </p>
+            <ul className="mt-2 space-y-1 text-sm text-cream">
+              <li>
+                이메일: <EmailLink />
+              </li>
+              <li>
+                전화: <PhoneLink />
+              </li>
+            </ul>
           </section>
         </div>
       </footer>

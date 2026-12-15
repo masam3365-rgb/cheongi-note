@@ -39,6 +39,10 @@
     "api/orders/apply.js": {
       "memory": 256,
       "maxDuration": 60
+    },
+    "api/orders/review.js": {
+      "memory": 256,
+      "maxDuration": 10
     }
   }
 }

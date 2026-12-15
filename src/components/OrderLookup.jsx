@@ -28,12 +28,17 @@ export default function OrderLookup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [stars, setStars] = useState(5);
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewMessage, setReviewMessage] = useState("");
 
   async function onSubmit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     setOrder(null);
+    setReviewOpen(false);
     try {
       const res = await fetch("/api/orders/lookup", {
         method: "POST",
@@ -46,8 +51,51 @@ export default function OrderLookup() {
         return;
       }
       setOrder(data.order);
+      setReviewOpen(false);
+      setStars(data.order?.review?.stars || 5);
+      setReviewBody(data.order?.review?.body || "");
+      setReviewMessage("");
     } catch {
       setError("네트워크 오류로 조회에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendReview(method) {
+    setBusy(true);
+    setReviewMessage("");
+    try {
+      const res = await fetch("/api/orders/review", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber,
+          identity,
+          stars,
+          body: reviewBody,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setReviewMessage(data.error || "후기를 저장하지 못했습니다.");
+        return;
+      }
+      if (method === "DELETE") {
+        setOrder((prev) => (prev ? { ...prev, review: null } : prev));
+        setReviewBody("");
+        setStars(5);
+        setReviewOpen(false);
+        setReviewMessage("후기를 삭제했습니다.");
+        window.dispatchEvent(new Event("cheongi-reviews-changed"));
+        return;
+      }
+      setOrder((prev) => (prev ? { ...prev, review: data.review } : prev));
+      setReviewOpen(false);
+      setReviewMessage(method === "PATCH" ? "후기를 수정했습니다." : "후기를 등록했습니다. 고객 후기에 구매 인증과 함께 표시됩니다.");
+      window.dispatchEvent(new Event("cheongi-reviews-changed"));
+    } catch {
+      setReviewMessage("네트워크 오류로 후기를 저장하지 못했습니다.");
     } finally {
       setBusy(false);
     }
@@ -137,6 +185,87 @@ export default function OrderLookup() {
             상태 예: 신청 접수 → 입금 확인 대기 → 입금 확인 완료 → 운세 분석 중 → PDF 제작 완료 → 고객 전달 완료.
             PDF 본문은 이 조회 화면에 표시되지 않으며, 결제 확인 후 판매자가 전달합니다.
           </p>
+          {order.reviewEligible || order.review ? (
+            <div className="mt-4 border-t border-white/10 pt-4">
+              <button
+                type="button"
+                onClick={() => setReviewOpen((open) => !open)}
+                className="touch-target inline-flex w-full items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold sm:w-auto"
+              >
+                {order.review ? "구매 후기 수정" : "구매 후기 작성"}
+              </button>
+              {order.review && !reviewOpen ? (
+                <p className="mt-3 text-sm leading-6 text-mist">
+                  등록된 후기 {order.review.stars}점 · {order.review.visible ? "공개 중" : "비공개"}
+                </p>
+              ) : null}
+              {reviewOpen ? (
+                <form
+                  className="mt-3 space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    sendReview(order.review ? "PATCH" : "POST");
+                  }}
+                >
+                  <div>
+                    <p className="text-xs text-mist">별점</p>
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {[1, 2, 3, 4, 5].map((score) => (
+                        <button
+                          key={score}
+                          type="button"
+                          aria-pressed={stars === score}
+                          onClick={() => setStars(score)}
+                          className={`touch-target rounded-full px-3 py-2 text-sm ${stars === score ? "bg-gold text-night" : "border border-white/15 text-mist"}`}
+                        >
+                          {score}점
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="block text-sm text-mist">
+                    후기 내용
+                    <textarea
+                      value={reviewBody}
+                      onChange={(event) => setReviewBody(event.target.value.slice(0, 1000))}
+                      rows={4}
+                      required
+                      minLength={10}
+                      className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
+                      placeholder="받으신 보고서를 기준으로 적어 주세요."
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="touch-target rounded-full bg-gold px-4 py-2 text-sm font-medium text-night disabled:opacity-60"
+                    >
+                      {order.review ? "후기 수정" : "후기 등록"}
+                    </button>
+                    {order.review ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (!window.confirm("이 주문의 후기를 삭제할까요?")) return;
+                          sendReview("DELETE");
+                        }}
+                        className="touch-target rounded-full border border-rose/40 px-4 py-2 text-sm text-rose"
+                      >
+                        후기 삭제
+                      </button>
+                    ) : null}
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mt-4 text-sm leading-6 text-mist">
+              결제 확인과 PDF 발송이 끝나면 이 화면에서 구매 후기를 작성할 수 있습니다.
+            </p>
+          )}
+          {reviewMessage ? <p className="mt-3 text-sm text-gold">{reviewMessage}</p> : null}
         </div>
       ) : null}
     </section>

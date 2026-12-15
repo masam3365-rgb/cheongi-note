@@ -392,8 +392,13 @@ function blobAuthOptions(creds = requireBlobCredentials()) {
   return resolveBlobSdkAuth(creds);
 }
 
+function dataDirectory() {
+  const override = !process.env.VERCEL ? String(process.env.DALBIT_DATA_DIR || "").trim() : "";
+  return override ? path.resolve(override) : DATA_DIR;
+}
+
 function localPath(name) {
-  return path.join(DATA_DIR, `${name}.json`);
+  return path.join(dataDirectory(), `${name}.json`);
 }
 
 function tmpPath(name) {

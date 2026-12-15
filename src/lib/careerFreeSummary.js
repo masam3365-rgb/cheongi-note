@@ -71,7 +71,7 @@ export function buildCareerGuideFreeLines(reading) {
     lines.push(`2순위 차선 방향(분야명): ${secondaryNames.slice(0, 3).join(" · ")}.`);
   }
   lines.push(
-    "상세 현대 직종·추천 전공·개운 대조표·시기별 행동 지침은 크몽·당근 주문 후 전달되는 맞춤 PDF에 담깁니다.",
+    "상세 현대 직종·추천 전공·개운 대조표·시기별 행동 지침은 결제 확인 후 이메일로 받는 맞춤 PDF에 담깁니다.",
   );
 
   return lines.filter(Boolean).slice(0, 5);

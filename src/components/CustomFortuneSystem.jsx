@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PersonFields from "./PersonFields";
 import { emptyPerson } from "./ReadingForm";
 import {
@@ -6,9 +6,12 @@ import {
   PLAN_DETAILS,
   PLANS,
   buildCustomFortunePack,
+  customerPlanName,
   formatWon,
   toggleCustomSelection,
 } from "../lib/customFortune.js";
+import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
+import CustomerReviews from "./CustomerReviews";
 import OrderApplyForm from "./OrderApplyForm";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
@@ -17,7 +20,13 @@ import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
  * 유료 PDF 생성·테스트 결제·generateProductReportHtml 호출은 포함하지 않음.
  * 심층 PDF는 판매자 PC 도구(scripts/seller-report.mjs)에서만 생성.
  */
-export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, profileForm = null }) {
+export default function CustomFortuneSystem({
+  reading,
+  onPartnerSubmit,
+  onNote,
+  profileForm = null,
+  shopRequest = null,
+}) {
   const pack = useMemo(() => buildCustomFortunePack(reading), [reading]);
   const [planId, setPlanId] = useState("full");
   const [selected, setSelected] = useState(() => CUSTOM_CATALOG.map((item) => item.id));
@@ -38,13 +47,13 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
     if (nextId === "dual") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
       setNotice(
-        "2인 종합운세 및 궁합(55,000원)입니다. 본인·상대 출생정보를 각각 준비한 뒤 크몽·당근에서 주문하세요.",
+        "2인 종합운세 및 궁합(55,000원)입니다. 본인과 상대 출생정보를 신청 화면에서 확인하고 래피드에서 결제합니다.",
       );
       return;
     }
     if (nextId === "full") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
-      setNotice("풀 패키지 구성입니다. 실제 PDF는 크몽·당근 주문 후 판매자가 전달합니다.");
+      setNotice("풀 패키지 구성입니다. 신청 후 래피드에서 결제하면 확인 뒤 이메일로 PDF를 보내 드립니다.");
       return;
     }
     if (nextId === "single" && selected.length > 1) {
@@ -65,8 +74,23 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
     }
     const result = toggleCustomSelection(selected, id, planId);
     setSelected(result.selected);
-    setNotice(result.notice || "관심 주제를 골랐습니다. 구매·PDF 전달은 마켓 주문 후 진행됩니다.");
+    setNotice(result.notice || "관심 주제를 골랐습니다. 아래 신청 및 결제하기로 이어집니다.");
   }
+
+  function startApply(nextId) {
+    choosePlan(nextId);
+    window.setTimeout(() => {
+      document.getElementById("order-apply")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
+  }
+
+  useEffect(() => {
+    if (!shopRequest?.id || !PLANS[shopRequest.id]) return;
+    choosePlan(shopRequest.id);
+    window.setTimeout(() => {
+      document.getElementById("order-apply")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 40);
+  }, [shopRequest]);
 
   function submitPartner(event) {
     event.preventDefault();
@@ -87,12 +111,11 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
   return (
     <div className="space-y-5 pb-28">
       <article className="rounded-2xl border border-gold/30 bg-gold/10 p-5 sm:p-6">
-        <p className="text-xs tracking-[0.22em] text-gold">맞춤형 운세 · 마켓 주문 안내</p>
-        <h3 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">구성만 미리 살펴보세요</h3>
+        <p className="text-xs tracking-[0.22em] text-gold">맞춤형 운세 · 홈페이지 신청</p>
+        <h3 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">상품을 고르고 신청하세요</h3>
         <p className="mt-3 text-sm leading-7 text-mist">
-          {reading.displayName} 님 명식 기준으로 어떤 주제가 담기는지 안내합니다.{" "}
-          <strong className="text-cream">심층 PDF(통상 100페이지 이상, 명식에 따라 상이·분량 미보장)는 이 사이트에서 결제·다운로드되지 않습니다.</strong> 크몽·당근에서
-          주문·결제하시면 판매자가 확인 후 PDF로 전달합니다.
+          {reading.displayName} 님 명식 기준으로 구성을 살펴본 뒤, 각 상품의 신청 및 결제하기로 주문번호를 받습니다.
+          결제는 래피드에서 진행합니다. {PDF_DELIVERY_NOTICE}
         </p>
         <div className="mt-4">
           <YeonhwaGuideVideo videoId="premium" />
@@ -101,20 +124,26 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {Object.values(PLANS).map((item) => (
-          <button
+          <div
             key={item.id}
-            type="button"
-            onClick={() => choosePlan(item.id)}
-            aria-pressed={planId === item.id}
             className={`rounded-2xl border p-4 text-left transition ${
-              planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5 hover:border-gold/35"
+              planId === item.id ? "border-gold bg-gold/15 ring-1 ring-gold/40" : "border-white/10 bg-white/5"
             }`}
           >
-            <p className="font-serif text-lg text-cream">{item.label}</p>
-            <p className="mt-1 text-sm text-gold">참고가 {formatWon(item.price)}</p>
-            <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
-            {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
-          </button>
+            <button type="button" onClick={() => choosePlan(item.id)} aria-pressed={planId === item.id} className="w-full text-left">
+              <p className="font-serif text-lg text-cream">{customerPlanName(item)}</p>
+              <p className="mt-1 text-sm text-gold">{formatWon(item.price)}</p>
+              <p className="mt-2 text-xs leading-5 text-mist">{item.desc}</p>
+              {planId === item.id ? <p className="mt-3 text-xs text-gold">선택됨 · 포함 내역 확인</p> : null}
+            </button>
+            <button
+              type="button"
+              onClick={() => startApply(item.id)}
+              className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full bg-gold px-3 py-2 text-sm font-medium text-night"
+            >
+              신청 및 결제하기
+            </button>
+          </div>
         ))}
       </div>
 
@@ -162,7 +191,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-7 text-cream/95">
             <li>본인 출생정보(이미 입력한 명식)</li>
             <li>상대 출생정보(아래 입력 · 서로 다른 명식)</li>
-            <li>크몽·당근에서 「2인 종합운세 및 궁합」 주문·결제</li>
+            <li>신청 후 래피드에서 「2인 종합운세 및 궁합」 55,000원 옵션을 결제</li>
           </ol>
         </article>
       )}
@@ -173,7 +202,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
             {planId === "dual" ? "두 번째 사람 · 출생 정보 입력" : "정밀 궁합 · 상대 미리보기"}
           </h4>
           <p className="mt-2 text-sm leading-6 text-mist">
-            화면에서 궁합 요약을 보려면 상대 정보를 입력하세요. 유료 PDF 본문은 마켓 주문 후 판매자가 생성합니다.
+            화면에서 궁합 요약을 보려면 상대 정보를 입력하세요. 유료 PDF는 결제 확인 후 관리자가 만듭니다.
             {reading.compat ? ` 현재: ${reading.compat.pair} · ${reading.compat.score}점` : ""}
           </p>
           <div className="mt-4">
@@ -210,11 +239,12 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
       <article className="rounded-2xl border border-dashed border-gold/40 bg-night/40 p-5 text-sm leading-7 text-mist">
         <p className="text-xs tracking-[0.18em] text-gold">구매·전달 안내</p>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-cream/95">
-          <li>위에서 사이트로 신청해 주문번호를 받거나, 크몽·당근에서 상품을 주문·결제합니다.</li>
-          <li>마켓 결제 시 출생 정보(양력/음력, 생년월일, 시각, 성별)를 메시지에 남깁니다. 2인 상품은 두 사람 정보를 각각 남깁니다.</li>
-          <li>판매자가 결제·주문을 확인한 뒤 심층 PDF를 생성합니다. 사이트 신청만으로 결제 완료가 되지 않습니다.</li>
-          <li>익명 파일명으로 플랫폼 채팅·작업물 발송을 통해 전달받습니다.</li>
+          <li>신청 및 결제하기로 주문번호를 받습니다. 출생정보와 이메일은 신청 화면에서 확인합니다.</li>
+          <li>래피드에서 안내된 옵션과 금액을 결제합니다. 요청란이 있으면 주문번호를 입력합니다.</li>
+          <li>관리자가 결제 내역을 확인한 뒤에만 PDF를 만듭니다. 신청만으로 결제 완료가 되지 않습니다.</li>
+          <li>{PDF_DELIVERY_NOTICE}</li>
         </ol>
+        <CustomerReviews variant="recent" />
         <p className="mt-4 text-xs text-mist">
           관심 구성: {selectedMeta.map((item) => item.title).join(" · ") || "없음"}
           {planId === "dual" ? "" : ` (${selected.length}/${plan.max})`} · 참고가 {formatWon(plan.price)}
@@ -224,7 +254,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
       <div className="shop-dock safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-gold/30 bg-night/95 px-3 py-3 backdrop-blur-md sm:px-4">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-xs text-gold">{plan.label} · {formatWon(plan.price)} · 사이트 내 결제 없음</p>
+            <p className="text-xs text-gold">{customerPlanName(plan)} · {formatWon(plan.price)}</p>
             <p className="truncate text-sm text-cream">
               {planId === "dual"
                 ? "2인 종합운세 및 궁합"
@@ -237,7 +267,7 @@ export default function CustomFortuneSystem({ reading, onPartnerSubmit, onNote, 
             href="#order-apply"
             className="touch-target inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-medium text-night"
           >
-            운세 신청하기 · {formatWon(plan.price)}
+            신청 및 결제하기 · {formatWon(plan.price)}
           </a>
         </div>
       </div>

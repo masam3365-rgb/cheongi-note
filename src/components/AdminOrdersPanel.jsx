@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { REPORT_EMAIL_SUBJECT, reportEmailBody } from "../lib/reportEmailCopy.js";
+import { PUBLIC_BUSINESS } from "../lib/publicBusiness.js";
 
 const EMPTY_FORM = {
   id: "",
@@ -9,13 +11,13 @@ const EMPTY_FORM = {
   productLabel: "",
   amount: 29000,
   status: "received",
-  channel: "크몽",
+  channel: "site",
   note: "",
 };
 
 const PRODUCT_PRESETS = [
   { id: "single", label: "1가지 개별(8,000원)", amount: 8000 },
-  { id: "triple", label: "3가지 맞춤(19,000원)", amount: 19000 },
+  { id: "triple", label: "맞춤 운세 3종 패키지(19,000원)", amount: 19000 },
   { id: "full", label: "전체운·평생운 풀 패키지(29,000원)", amount: 29000 },
   { id: "dual", label: "2인 종합운세 및 궁합(55,000원)", amount: 55000 },
 ];
@@ -60,6 +62,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
   const [message, setMessage] = useState("");
   const [persistHint, setPersistHint] = useState("");
   const [busy, setBusy] = useState(false);
+  const [paymentDrafts, setPaymentDrafts] = useState({});
 
   const refresh = useCallback(async () => {
     if (!authed) return;
@@ -131,6 +134,13 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       };
       if (form.orderNumber) payload.orderNumber = form.orderNumber;
       if (form.identity) payload.identity = form.identity;
+      const paidStatuses = new Set(["payment_confirmed", "analyzing", "pdf_ready", "delivered"]);
+      const current = orders.find((row) => row.id === form.id);
+      if (paidStatuses.has(form.status) && !current?.paymentConfirmed) {
+        setMessage("결제 확인은 목록에서 래피드 결제번호, 결제 금액, 선택 상품, 결제자를 입력한 뒤 진행해 주세요.");
+        setBusy(false);
+        return;
+      }
 
       let data;
       if (form.id) {
@@ -161,10 +171,75 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     }
   }
 
+  function draftFor(item) {
+    return (
+      paymentDrafts[item.id] || {
+        paymentNumber: item.paymentNumber || "",
+        paymentAmount: item.paymentAmount ?? "",
+        paymentProduct: item.paymentProduct || "",
+        payerName: item.payerName || "",
+      }
+    );
+  }
+
+  function patchDraft(id, field, value) {
+    setPaymentDrafts((prev) => {
+      const item = orders.find((row) => row.id === id);
+      const base = prev[id] || {
+        paymentNumber: item?.paymentNumber || "",
+        paymentAmount: item?.paymentAmount ?? "",
+        paymentProduct: item?.paymentProduct || "",
+        payerName: item?.payerName || "",
+      };
+      return { ...prev, [id]: { ...base, [field]: value } };
+    });
+  }
+
+  function paymentBody(item) {
+    const draft = draftFor(item);
+    return {
+      paymentNumber: draft.paymentNumber,
+      paymentAmount: draft.paymentAmount,
+      paymentProduct: draft.paymentProduct,
+      payerName: draft.payerName,
+    };
+  }
+
+  async function copyText(text, label) {
+    const value = String(text || "");
+    if (!value.trim()) {
+      setMessage(`${label}: 복사할 내용이 없습니다.`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setMessage(`${label} 복사 완료`);
+      return;
+    } catch {
+      /* 브라우저가 클립보드 API를 막으면 아래 선택 복사로 이어간다. */
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      setMessage(ok ? `${label} 복사 완료` : `${label} 복사에 실패했습니다. 화면의 문구를 직접 선택해 주세요.`);
+    } catch {
+      setMessage(`${label} 복사에 실패했습니다. 화면의 문구를 직접 선택해 주세요.`);
+    }
+  }
+
   async function changeStatus(id, status) {
-    if (status === "payment_confirmed") {
+    const paidStatuses = new Set(["payment_confirmed", "analyzing", "pdf_ready", "delivered"]);
+    const item = orders.find((row) => row.id === id);
+    if (paidStatuses.has(status) && item && !item.paymentConfirmed) {
       const ok = window.confirm(
-        "실제 크몽·당근 입금/결제를 확인한 뒤에만 「입금 확인 완료」로 바꾸세요. 계속할까요?",
+        "래피드 결제 내역의 결제번호, 결제 금액, 선택 상품, 결제자가 이 주문과 일치할 때만 진행하세요. 같은 결제번호는 한 번만 사용할 수 있습니다. 신청만으로는 결제 완료가 되지 않습니다.",
       );
       if (!ok) return;
     }
@@ -173,7 +248,11 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     try {
       const data = await api("/api/admin/orders", {
         method: "PATCH",
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({
+          id,
+          status,
+          ...(paidStatuses.has(status) && item && !item.paymentConfirmed ? paymentBody(item) : {}),
+        }),
       });
       if (!data.ok) {
         setMessage(
@@ -185,6 +264,11 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
         return;
       }
       setMessage(`상태를 「${data.order?.statusLabel || status}」로 변경했습니다.`);
+      setPaymentDrafts((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       await refresh();
     } finally {
       setBusy(false);
@@ -212,7 +296,42 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     }
   }
 
+  async function patchFulfillment(id, body) {
+    if (body.status === "payment_confirmed") {
+      const ok = window.confirm(
+        "래피드 결제 내역의 결제번호, 결제 금액, 선택 상품, 결제자가 이 주문과 일치합니까? 신청만으로는 결제 완료가 되지 않습니다.",
+      );
+      if (!ok) return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const data = await api("/api/admin/orders", {
+        method: "PATCH",
+        body: JSON.stringify({ id, ...body }),
+      });
+      if (!data.ok) {
+        setMessage(data.error || "주문 상태를 바꾸지 못했습니다.");
+        return;
+      }
+      setMessage("주문 관리 정보를 저장했습니다.");
+      setPaymentDrafts((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function generateFrom(item) {
+    if (!item?.paymentConfirmed) {
+      setMessage("결제 확인 전에는 유료 PDF를 만들지 않습니다.");
+      setDetailId(item.id);
+      return;
+    }
     if (!item?.hasReportProfile && !item?.reportProfile?.person) {
       setMessage(
         "이 주문에는 신청 시 동의한 보고서용 출생정보가 없습니다. 아래에서 명식을 직접 입력하거나, 고객이 동의하여 다시 신청해야 합니다.",
@@ -245,8 +364,9 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       </div>
       {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
       <p className="mt-2 text-xs leading-5 text-mist/70">
-        사이트 고객 신청은 자동 등록됩니다. 「입금 확인 완료」는 실제 결제 확인 후에만 사용하세요. 신청 접수만으로 결제
-        완료 처리하지 않습니다.
+        사이트 신청은 결제 완료가 아닙니다. 래피드 결제번호, 결제 금액, 선택 상품, 결제자를 이 주문의 금액·옵션과
+        대조한 뒤에만 결제 확인으로 바꾸세요. 같은 결제번호는 다른 주문에 다시 쓸 수 없습니다. 결제 확인 전에는 유료
+        PDF를 만들지 않습니다.
       </p>
 
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -321,7 +441,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
             <input
               value={form.channel}
               onChange={(e) => patch("channel", e.target.value)}
-              placeholder="크몽 / 당근"
+              placeholder="site / latpeed"
               className="w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream sm:max-w-[10rem]"
             />
             <input
@@ -360,6 +480,17 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                     {item.orderNumber} · {item.customerName}
                   </p>
                   <p className="mt-1">
+                    {item.contactEmail ? <span className="text-cream">{item.contactEmail}</span> : "이메일 없음"}
+                    {item.contactEmail ? (
+                      <button
+                        type="button"
+                        onClick={() => copyText(item.contactEmail, "이메일")}
+                        className="ml-2 rounded-full border border-white/20 px-2 py-0.5 text-[11px] text-gold"
+                      >
+                        이메일 복사
+                      </button>
+                    ) : null}
+                    {" · "}
                     {item.productLabel} · {formatAmount(item.amount)} · {item.statusLabel}
                     {item.hasReportProfile ? (
                       <span className="ml-2 text-xs text-gold">보고서용 정보 있음</span>
@@ -419,6 +550,210 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                   ))}
                 </select>
               </label>
+              <div className="mt-3 grid gap-2 rounded-2xl border border-white/10 bg-night/40 p-3 text-xs leading-5">
+                <p>
+                  결제 확인: {item.paymentConfirmed ? "확인됨" : "미확인"}
+                  {item.paymentConfirmedAt ? ` · ${String(item.paymentConfirmedAt).slice(0, 16).replace("T", " ")}` : ""}
+                </p>
+                <p>PDF 제작: {item.pdfPrepared ? "제작 완료" : "제작 전"}</p>
+                <p>이메일 발송: {item.emailSent ? "발송 완료" : "미발송"}</p>
+                <p>
+                  신청 금액 {formatAmount(item.amount)} · 대조할 래피드 옵션 {item.latpeedOption || item.expectedPaymentProduct || "—"}
+                </p>
+                {item.paymentConfirmed ? (
+                  <p className="text-cream">
+                    저장된 대조: {item.paymentNumber || "—"} · {formatAmount(item.paymentAmount)} · {item.paymentProduct || "—"} ·{" "}
+                    {item.payerName || "—"}
+                    {item.paymentAmountMatches === false ? " · 금액 불일치" : ""}
+                    {item.paymentProductMatches === false ? " · 상품 불일치" : ""}
+                  </p>
+                ) : null}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="block">
+                    래피드 결제번호
+                    <input
+                      value={draftFor(item).paymentNumber}
+                      onChange={(e) => patchDraft(item.id, "paymentNumber", e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-night/50 px-2 py-1.5 text-cream"
+                      placeholder="결제 내역의 결제번호"
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label className="block">
+                    결제 금액
+                    <input
+                      value={draftFor(item).paymentAmount}
+                      onChange={(e) => patchDraft(item.id, "paymentAmount", e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-night/50 px-2 py-1.5 text-cream"
+                      placeholder={String(item.amount || "")}
+                      inputMode="numeric"
+                    />
+                  </label>
+                  <label className="block">
+                    래피드에서 선택한 상품
+                    <input
+                      value={draftFor(item).paymentProduct}
+                      onChange={(e) => patchDraft(item.id, "paymentProduct", e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-night/50 px-2 py-1.5 text-cream"
+                      placeholder={item.latpeedOption || "결제 화면의 옵션명"}
+                    />
+                  </label>
+                  <label className="block">
+                    결제자
+                    <input
+                      value={draftFor(item).payerName}
+                      onChange={(e) => patchDraft(item.id, "payerName", e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-night/50 px-2 py-1.5 text-cream"
+                      placeholder="결제 내역의 결제자"
+                    />
+                  </label>
+                </div>
+                {(() => {
+                  const draft = draftFor(item);
+                  const typedAmount = String(draft.paymentAmount ?? "").replace(/[^\d]/g, "");
+                  const typedProduct = String(draft.paymentProduct || "").trim().replace(/\s+/g, " ");
+                  const expectedProduct = item.latpeedOption || item.expectedPaymentProduct || "";
+                  const amountOff = typedAmount && Number(typedAmount) !== Number(item.amount);
+                  const productOff = typedProduct && expectedProduct && typedProduct !== expectedProduct;
+                  if (!amountOff && !productOff) return null;
+                  return (
+                    <p className="text-rose">
+                      {amountOff ? "입력한 결제 금액이 신청 금액과 다릅니다. " : ""}
+                      {productOff ? "입력한 상품명이 래피드 옵션과 다릅니다." : ""}
+                    </p>
+                  );
+                })()}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || item.paymentConfirmed}
+                    onClick={() =>
+                      patchFulfillment(item.id, {
+                        status: "payment_confirmed",
+                        ...paymentBody(item),
+                      })
+                    }
+                    className="rounded-full border border-gold/40 px-3 py-1 text-gold disabled:opacity-50"
+                  >
+                    결제 확인
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.paymentConfirmed}
+                    onClick={() => patchFulfillment(item.id, paymentBody(item))}
+                    className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
+                  >
+                    대조 내용 수정
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.paymentConfirmed || item.pdfPrepared}
+                    onClick={() => patchFulfillment(item.id, { pdfPrepared: true })}
+                    className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
+                  >
+                    PDF 제작 완료
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.pdfPrepared || item.emailSent}
+                    onClick={() => patchFulfillment(item.id, { emailSent: true })}
+                    className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
+                  >
+                    이메일 발송 완료
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => patchFulfillment(item.id, { inquiryOpen: !item.inquiryOpen })}
+                    className="rounded-full border border-white/20 px-3 py-1"
+                  >
+                    {item.inquiryOpen ? "문의 종료" : "문의 진행"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.personalRetention?.requestEligible}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "삭제 요청으로 이메일, 출생정보, 고민을 지금 지웁니다. 주문번호, 상품, 금액, 결제번호, 결제 금액, 선택 상품, 결제자, 진행 상태는 법정 보존 기록으로 남습니다.",
+                        )
+                      ) {
+                        return;
+                      }
+                      patchFulfillment(item.id, { purgePersonal: true, deletionRequest: true });
+                    }}
+                    className="rounded-full border border-rose/35 px-3 py-1 text-rose disabled:opacity-50"
+                  >
+                    삭제 요청 처리
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.personalRetention?.eligible}
+                    onClick={() => {
+                      if (!window.confirm("보유기간이 지난 이메일, 출생정보, 고민을 삭제합니다. 주문번호와 결제 기록은 남습니다.")) {
+                        return;
+                      }
+                      patchFulfillment(item.id, { purgePersonal: true });
+                    }}
+                    className="rounded-full border border-rose/35 px-3 py-1 text-rose disabled:opacity-50"
+                  >
+                    90일 경과 삭제
+                  </button>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                  <p className="text-cream">PDF 발송용 메일 (이 화면에서 발송하지 않습니다)</p>
+                  <p className="mt-1">
+                    발송 주소 {PUBLIC_BUSINESS.pdfFromEmail} 에서 관리자가 직접 보냅니다. 자동 발송은 하지 않습니다.
+                  </p>
+                  <p className="mt-1 break-all">제목: {REPORT_EMAIL_SUBJECT}</p>
+                  <pre className="mt-1 whitespace-pre-wrap font-sans text-mist/90">
+                    {reportEmailBody({
+                      customerName: item.customerName,
+                      orderNumber: item.orderNumber,
+                      productLabel: item.productLabel,
+                    })}
+                  </pre>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={!item.contactEmail}
+                      onClick={() => copyText(item.contactEmail, "이메일")}
+                      className="rounded-full border border-gold/40 px-3 py-1 text-gold disabled:opacity-50"
+                    >
+                      이메일 복사
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyText(REPORT_EMAIL_SUBJECT, "제목")}
+                      className="rounded-full border border-white/20 px-3 py-1"
+                    >
+                      제목 복사
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText(
+                          reportEmailBody({
+                            customerName: item.customerName,
+                            orderNumber: item.orderNumber,
+                            productLabel: item.productLabel,
+                          }),
+                          "안내 문구",
+                        )
+                      }
+                      className="rounded-full border border-white/20 px-3 py-1"
+                    >
+                      안내 문구 복사
+                    </button>
+                  </div>
+                </div>
+                <p className="text-mist/70">
+                  {item.personalDataPurgedAt
+                    ? "법정 보존 대상이 아닌 개인정보를 삭제했습니다. 주문번호·상품·금액·결제 기록은 남아 있습니다."
+                    : item.personalRetention?.message ||
+                      "기본 삭제는 PDF 전달과 문의 종료 후 90일입니다. 삭제 요청이 있으면 그 전에 이메일·출생정보·고민을 지울 수 있습니다."}
+                </p>
+              </div>
 
               {detail?.id === item.id ? (
                 <div className="mt-4 rounded-2xl border border-gold/25 bg-night/50 px-3 py-3 text-xs leading-6 text-mist">

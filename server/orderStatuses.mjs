@@ -20,13 +20,23 @@ export function statusLabel(id) {
   return BY_ID[String(id || "").trim()]?.label || "알 수 없음";
 }
 
+/** 확인된 래피드 상품 페이지. 옵션별 별도 주소는 확인되지 않았다. */
+export const LATPEED_CHECKOUT_URL = "https://www.latpeed.com/products/pf7iN";
+
+export const PAYMENT_NOTICE =
+  "결제 및 신청정보 확인 후 24시간 이내에 맞춤 운세 PDF를 이메일로 보내드립니다.";
+
+/** 이메일·출생정보·고민의 기본 보유. 법정 보존 기록은 이 기간으로 지우지 않는다. */
+export const PERSONAL_RETENTION_DAYS = 90;
+
+const PRODUCTS = {
+  single: { label: "1가지 개별", amount: 8000, latpeedOption: "기본 사주운세" },
+  triple: { label: "맞춤 운세 3종 패키지", amount: 19000, latpeedOption: "종합사주운세" },
+  full: { label: "전체운·평생운 풀 패키지", amount: 29000, latpeedOption: "프리미엄 평생 종합운세" },
+  dual: { label: "2인 종합운세 및 궁합", amount: 55000, latpeedOption: "2인 종합운세 및 궁합" },
+};
+
 export function productPriceLabel(productId) {
-  // productId 고정 · 금액은 PLANS와 동일 (single/triple/full/dual)
-  const map = {
-    single: { label: "1가지 개별", amount: 8000 },
-    triple: { label: "3가지 맞춤", amount: 19000 },
-    full: { label: "전체운·평생운 풀 패키지", amount: 29000 },
-    dual: { label: "2인 종합운세 및 궁합", amount: 55000 },
-  };
-  return map[productId] || null;
+  const item = PRODUCTS[productId];
+  return item ? { ...item } : null;
 }

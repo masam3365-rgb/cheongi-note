@@ -36,7 +36,7 @@ export const YEONHWA_VIDEOS = {
     src: "/videos/yeonhwa/payment.mp4",
     buttonLabel: "주문 및 결제 방법",
     title: "주문 및 결제 방법",
-    blurb: "마켓 주문과 결제 흐름을 안내합니다",
+    blurb: "홈페이지 신청과 래피드 결제 흐름을 안내합니다",
   },
   thanks: {
     id: "thanks",

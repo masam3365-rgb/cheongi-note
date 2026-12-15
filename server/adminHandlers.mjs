@@ -20,11 +20,16 @@ import {
 } from "./ordersStore.mjs";
 import { ORDER_STATUSES } from "./orderStatuses.mjs";
 import {
+  createCustomerReview,
   createReview,
+  deleteCustomerReview,
   deleteReview,
+  findOwnReview,
   listAllReviews,
+  listPublicReviews,
   productLabels,
   reviewPersistenceInfo,
+  updateCustomerReview,
   updateReview,
 } from "./reviewsStore.mjs";
 
@@ -300,7 +305,7 @@ export async function handleAdminReviews(req, res) {
     }
 
     if (req.method === "DELETE") {
-      const result = await deleteReview(id);
+      const result = await deleteReview(id, body);
       sendJson(res, 200, { ok: true, persist: clientPersist(result.persist) });
       return;
     }
@@ -388,8 +393,7 @@ export async function handleOrderApply(req, res) {
       ok: true,
       order: result.order,
       persist: clientPersist(result.persist),
-      message:
-        "신청이 접수되었습니다. 주문번호와 본인 확인 정보를 보관해 주세요. 결제·PDF는 기존처럼 크몽·당근 안내에 따라 진행됩니다.",
+      message: "결제 및 신청정보 확인 후 24시간 이내에 맞춤 운세 PDF를 이메일로 보내드립니다.",
     });
   } catch (cause) {
     const status = cause?.status || 500;
@@ -423,10 +427,62 @@ export async function handleOrderLookup(req, res) {
       orderNumber: body.orderNumber,
       identity: body.identity || body.identitySecret || body.confirm,
     });
-    sendJson(res, 200, { ok: true, order });
+    const review = await findOwnReview(order.orderNumber);
+    sendJson(res, 200, { ok: true, order: { ...order, review } });
   } catch (cause) {
     const status = cause?.status || 500;
     sendJson(res, status, errorBody(cause, "주문 조회 실패"));
+  }
+}
+
+export async function handlePublicReviews(req, res) {
+  if (req.method !== "GET") {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  try {
+    const url = new URL(req.url || "/", "http://localhost");
+    const data = await listPublicReviews({ productId: url.searchParams.get("product") || "" });
+    sendJson(res, 200, { ok: true, ...data });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, errorBody(cause, "후기 조회 실패"));
+  }
+}
+
+export async function handleCustomerReview(req, res) {
+  if (!["POST", "PATCH", "DELETE"].includes(req.method)) {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  try {
+    const { checkLookupRateLimit } = await import("./lookupRateLimit.mjs");
+    const limited = checkLookupRateLimit(req);
+    if (!limited.ok) {
+      sendJson(
+        res,
+        429,
+        { ok: false, error: `후기 시도가 너무 많습니다. ${limited.retryAfterSec}초 후 다시 시도해 주세요.` },
+        { "Retry-After": String(limited.retryAfterSec) },
+      );
+      return;
+    }
+    const body = await readJsonBody(req);
+    if (req.method === "POST") {
+      const result = await createCustomerReview(body);
+      sendJson(res, 201, { ok: true, review: result.review });
+      return;
+    }
+    if (req.method === "PATCH") {
+      const result = await updateCustomerReview(body);
+      sendJson(res, 200, { ok: true, review: result.review });
+      return;
+    }
+    await deleteCustomerReview(body);
+    sendJson(res, 200, { ok: true });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, errorBody(cause, "후기 처리 실패"));
   }
 }
 
@@ -449,6 +505,19 @@ export async function routePublicOrderApi(req, res, pathname) {
   }
   if (path === "/api/orders/lookup") {
     await handleOrderLookup(req, res);
+    return true;
+  }
+  if (path === "/api/orders/review") {
+    await handleCustomerReview(req, res);
+    return true;
+  }
+  return false;
+}
+
+export async function routePublicReviewApi(req, res, pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/api/reviews") {
+    await handlePublicReviews(req, res);
     return true;
   }
   return false;
