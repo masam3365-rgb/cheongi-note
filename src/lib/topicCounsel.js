@@ -127,10 +127,8 @@ function clipAtSentence(text, max = 160) {
   if (s.length <= max) return s;
   const head = s.slice(0, max);
   const m = head.match(/^[\s\S]*?[다요까]\./);
-  if (m && m[0].length >= Math.floor(max * 0.4)) return m[0];
-  const spaced = head.replace(/\s+\S*$/, "").trim();
-  if (spaced.length >= Math.floor(max * 0.4)) return `${spaced}…`;
-  return `${head.replace(/[가-힣A-Za-z0-9]{0,2}$/, "").trim()}…`;
+  if (m && m[0].length >= 24) return m[0];
+  return s;
 }
 
 /** 주제 전용 서양 문장만 — 태양·달·상승 전문은 본원 서양 장에 1회 */

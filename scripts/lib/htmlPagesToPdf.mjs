@@ -26,6 +26,11 @@ function withLastPage(chunk) {
 /* .page padding 15mm×2 → 본문 가용 높이 267mm (CSS zoom 미사용) */
 const A4_CONTENT_PX = (267 * 96) / 25.4;
 
+const UNCLIP_CSS = `
+  .page { height: auto !important; max-height: none !important; min-height: 0 !important; overflow: visible !important; }
+  .page .dense { overflow: visible !important; overflow-y: visible !important; max-height: none !important; min-height: auto !important; flex: 0 0 auto !important; }
+`;
+
 const COMPACT_CSS = `
   .page, .dense, .card p, .evidence p, .solid-card p, p {
     font-size: 12.5pt !important;
@@ -75,6 +80,37 @@ function wrapPageDoc(style, running, pageInnerHtml) {
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><style>${style}</style></head><body><main class="sheet-root">${pageInnerHtml}</main>${running}</body></html>`;
 }
 
+/** 인쇄 overflow:hidden에 가려진 실제 본문 높이. 1보다 크면 마지막 문장이 잘린다. */
+async function unclippedRatio(page) {
+  return page.evaluate((limit) => {
+    const pageEl = document.querySelector(".page");
+    const dense = document.querySelector(".page .dense") || pageEl;
+    if (!pageEl || !dense) return 1;
+    const saved = [
+      [pageEl, pageEl.getAttribute("style")],
+      [dense, dense.getAttribute("style")],
+    ];
+    pageEl.style.setProperty("height", "auto", "important");
+    pageEl.style.setProperty("max-height", "none", "important");
+    pageEl.style.setProperty("min-height", "0", "important");
+    pageEl.style.setProperty("overflow", "visible", "important");
+    dense.style.setProperty("overflow", "visible", "important");
+    dense.style.setProperty("overflow-y", "visible", "important");
+    dense.style.setProperty("max-height", "none", "important");
+    dense.style.setProperty("min-height", "auto", "important");
+    dense.style.setProperty("flex", "0 0 auto", "important");
+    const footer = pageEl.querySelector(".footer");
+    const content = Math.max(dense.scrollHeight, Math.ceil(dense.getBoundingClientRect().height));
+    const foot = footer ? Math.ceil(footer.getBoundingClientRect().height) : 0;
+    for (const [el, prev] of saved) {
+      if (prev == null) el.removeAttribute("style");
+      else el.setAttribute("style", prev);
+    }
+    const available = Math.max(160, limit - foot - 28);
+    return content / available;
+  }, A4_CONTENT_PX);
+}
+
 /**
  * 오버플로 시 .dense 자식을 A4 한도 안에 균등 분할한 HTML 조각 배열 반환.
  * @param {import('puppeteer').Page} page
@@ -85,7 +121,18 @@ async function planBalancedDenseSplits(page) {
     const pageEl = document.querySelector(".page");
     const dense = document.querySelector(".page .dense");
     if (!pageEl || !dense) return null;
-    const fit = limit * 0.96;
+    pageEl.style.setProperty("height", "auto", "important");
+    pageEl.style.setProperty("max-height", "none", "important");
+    pageEl.style.setProperty("min-height", "0", "important");
+    pageEl.style.setProperty("overflow", "visible", "important");
+    dense.style.setProperty("overflow", "visible", "important");
+    dense.style.setProperty("max-height", "none", "important");
+    dense.style.setProperty("min-height", "auto", "important");
+    dense.style.setProperty("flex", "0 0 auto", "important");
+    const footEl = pageEl.querySelector(".footer");
+    const foot = footEl ? Math.ceil(footEl.getBoundingClientRect().height) : 0;
+    const available = Math.max(160, limit - foot - 28);
+    const fit = available * 0.98;
     // 큰 단일 블록은 손자 단위로 펼쳐 균등 분할 (2자식→얇은 꼬리 방지)
     const units = [];
     for (const kid of dense.children) {
@@ -100,24 +147,44 @@ async function planBalancedDenseSplits(page) {
         units.push(kid);
       }
     }
+    if (units.length < 2 && units[0]) {
+      const nested = [...units[0].children].filter((c) => {
+        const tag = c.tagName;
+        return tag === "DIV" || tag === "P" || tag === "TABLE" || tag === "UL" || tag === "SECTION" || tag === "H2" || tag === "H3";
+      });
+      if (nested.length >= 2) units.splice(0, 1, ...nested);
+    }
     if (units.length < 2) return null;
 
-    const heights = units.map((el) => el.getBoundingClientRect().height);
+    const heights = units.map((el) => el.getBoundingClientRect().height + 12);
     const total = heights.reduce((a, b) => a + b, 0);
-    if (total <= limit * 1.02) return null;
+    if (total <= available * 0.9) return null;
 
     const htmls = units.map((el) => el.outerHTML);
 
     /** 탐욕 패킹: 인덱스 구간으로 관리해 높이 재계산 가능 */
+    const isHead = (html) => {
+      const plain = String(html || "").replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+      if (/<h2\b|<h3\b|section-head/.test(String(html || "")) && plain.length < 40) return true;
+      return /card-keep/.test(String(html || "")) && plain.length < 24;
+    };
     const packs = [];
     let start = 0;
     let h = 0;
     for (let i = 0; i < htmls.length; i += 1) {
       const kh = heights[i];
       if (i > start && h + kh > fit) {
-        packs.push({ start, end: i, h });
-        start = i;
-        h = 0;
+        let end = i;
+        let packH = h;
+        if (end - start > 1 && isHead(htmls[end - 1])) {
+          end -= 1;
+          packH -= heights[end];
+        }
+        if (end > start) {
+          packs.push({ start, end, h: packH });
+          start = end;
+          h = 0;
+        }
       }
       h += kh;
     }
@@ -142,7 +209,7 @@ async function planBalancedDenseSplits(page) {
       // 그래도 마지막이 40% 미만이면 직전에 흡수(여백 압축으로 1장 수납)
       const last = packs[packs.length - 1];
       const prev = packs[packs.length - 2];
-      if (last && prev && last.h < fit * 0.4) {
+      if (last && prev && last.h < fit * 0.4 && prev.h + last.h <= fit) {
         prev.end = last.end;
         prev.h += last.h;
         packs.pop();
@@ -232,17 +299,44 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
   if (!head) return fullHtml;
 
   const page = await browser.newPage();
+  await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
   const fitted = [];
+  let absorbed = [];
   try {
-    for (const chunk of chunks) {
-      const isCover = /cover-page/.test(chunk);
-      const safeChunk = withLastPage(stripInlineZoom(chunk));
-      await page.setContent(wrapPageDoc(style, running, safeChunk), {
+    async function placeChunk(chunk, depth) {
+      const safe = withLastPage(stripInlineZoom(chunk));
+      await page.setContent(wrapPageDoc(style, running, safe), {
         waitUntil: "domcontentloaded",
         timeout: 180000,
       });
       await page.emulateMediaType("print");
-
+      const ratio = await unclippedRatio(page);
+      const candidate = applyZoom(chunk, 1);
+      if (ratio <= 1 || depth >= 3) {
+        fitted.push(candidate);
+        return;
+      }
+      await page.setContent(wrapPageDoc(style, running, safe), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page.emulateMediaType("print");
+      await page.addStyleTag({ content: UNCLIP_CSS });
+      const splits = await planBalancedDenseSplits(page);
+      if (!splits || splits.length < 2) {
+        fitted.push(candidate);
+        return;
+      }
+      for (let si = 0; si < splits.length; si += 1) {
+        let html = splits[si].replace(/\s*last-page\b/g, "");
+        if (si > 0) {
+          html = html.replace(/\bchapter\b/g, "").replace(/class="page\s+"/g, 'class="page "');
+        }
+        await placeChunk(html, depth + 1);
+      }
+    }
+    for (const chunk of chunks) {
+      const isCover = /cover-page/.test(chunk);
       if (isCover) {
         fitted.push(chunk.replace(/\s*last-page\b/g, ""));
         continue;
@@ -253,79 +347,11 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         continue;
       }
 
-      const ratio = await page.evaluate((limit) => {
-        // 인쇄에서는 report-header를 숨기므로 dense 높이만 사용
-        const dense =
-          document.querySelector(".page .dense") || document.querySelector(".page");
-        if (!dense) return 1;
-        return dense.getBoundingClientRect().height / limit;
-      }, A4_CONTENT_PX);
-
-      // CSS zoom 금지 — 1장 수납되면 그대로, 넘치면 여백 압축 후 dense 분할
-      let candidate = applyZoom(chunk, 1);
-      let ok = false;
-      await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
-        waitUntil: "domcontentloaded",
-        timeout: 180000,
-      });
-      await page.emulateMediaType("print");
-      let sheets = await page.pdf({
-        format: "A4",
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "0", right: "0", bottom: "0", left: "0" },
-      });
-      if ((await PDFDocument.load(sheets)).getPageCount() <= 1) {
-        fitted.push(candidate);
-        ok = true;
-      }
-      if (!ok && ratio > 1.0) {
-        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(candidate))), {
-          waitUntil: "domcontentloaded",
-          timeout: 180000,
-        });
-        await page.emulateMediaType("print");
-        await page.addStyleTag({ content: COMPACT_CSS });
-        sheets = await page.pdf({
-          format: "A4",
-          printBackground: true,
-          preferCSSPageSize: true,
-          margin: { top: "0", right: "0", bottom: "0", left: "0" },
-        });
-        if ((await PDFDocument.load(sheets)).getPageCount() <= 1) {
-          fitted.push(candidate);
-          ok = true;
-        }
-      }
-      if (ok) continue;
-
-      await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(chunk))), {
-        waitUntil: "domcontentloaded",
-        timeout: 180000,
-      });
-      await page.emulateMediaType("print");
-      await page.addStyleTag({ content: COMPACT_CSS });
-      const splits = await planBalancedDenseSplits(page);
-      if (splits && splits.length >= 2) {
-        for (let si = 0; si < splits.length; si += 1) {
-          let html = splits[si].replace(/\s*last-page\b/g, "");
-          if (si > 0) {
-            html = html.replace(/\bchapter\b/g, "").replace(/class="page\s+"/g, 'class="page "');
-          }
-          const piece = applyZoom(html, 1);
-          fitted.push(piece);
-        }
-        continue;
-      }
-
-      fitted.push(applyZoom(chunk, 1));
+      await placeChunk(chunk, 0);
     }
-  } finally {
-    await page.close();
-  }
 
   // 거의 빈 꼬리·고아 짧은 장을 직전 장에 흡수 (표지·의도된 장 구분 유지)
-  const absorbed = [];
+  absorbed = [];
   for (const chunk of fitted) {
     if (!absorbed.length || /cover-page/.test(chunk) || /\bchapter\b/.test(chunk) || /toc-page|目次/.test(chunk)) {
       absorbed.push(chunk);
@@ -352,11 +378,65 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
     if ((micro || orphanHead) && prevText.length < 2000) {
       const merged = mergePageChunks(prev, chunk);
       if (merged) {
-        absorbed[absorbed.length - 1] = stripInlineZoom(merged);
-        continue;
+        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(merged))), {
+          waitUntil: "domcontentloaded",
+          timeout: 180000,
+        });
+        await page.emulateMediaType("print");
+        const mergedRatio = await unclippedRatio(page);
+        if (mergedRatio <= 1) {
+          absorbed[absorbed.length - 1] = stripInlineZoom(merged);
+          continue;
+        }
       }
     }
     absorbed.push(chunk);
+  }
+
+  const joined = [];
+  for (let i = 0; i < absorbed.length; i += 1) {
+    const chunk = absorbed[i];
+    const next = absorbed[i + 1];
+    const text = String(extractDenseInner(chunk) || "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\s+/g, "");
+    const visual = /<svg|<table|<img/i.test(chunk);
+    if (
+      next &&
+      !visual &&
+      text.length < 80 &&
+      !/cover-page|toc-page|目次/.test(chunk) &&
+      !/cover-page|toc-page|目次/.test(next)
+    ) {
+      const merged = mergePageChunks(chunk, next);
+      if (merged) {
+        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(merged))), {
+          waitUntil: "domcontentloaded",
+          timeout: 180000,
+        });
+        await page.emulateMediaType("print");
+        const mergedRatio = await unclippedRatio(page);
+        if (mergedRatio <= 1) {
+          joined.push(stripInlineZoom(merged));
+          i += 1;
+          continue;
+        }
+        const before = fitted.length;
+        await placeChunk(stripInlineZoom(merged), 0);
+        const pieces = fitted.splice(before);
+        if (pieces.length >= 2) {
+          joined.push(...pieces);
+          i += 1;
+          continue;
+        }
+        fitted.splice(before, fitted.length - before);
+      }
+    }
+    joined.push(chunk);
+  }
+  absorbed = joined;
+  } finally {
+    await page.close();
   }
 
   // zoom 보정 없이 인라인 zoom만 제거
@@ -384,6 +464,7 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
 
   const merged = await PDFDocument.create();
   const page = await browser.newPage();
+  await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
   const probe = await browser.newPage();
   try {
     await probe.goto("about:blank");
@@ -407,15 +488,13 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
       });
       await page.emulateMediaType("print");
 
+      let overflowRatio = 1;
       if (!isCover) {
-        const ratio = await page.evaluate((limit) => {
-          const el = document.querySelector(".page .dense") || document.querySelector(".page");
-          if (!el) return 1;
-          return el.getBoundingClientRect().height / limit;
-        }, A4_CONTENT_PX);
+        overflowRatio = await unclippedRatio(page);
         // 오버플로는 여백·행간만 압축(글자 12.5pt·zoom 금지 — 좌측 치우침 방지)
-        if (ratio > 1.01 && ratio < 1.7) {
+        if (overflowRatio > 1.01 && overflowRatio < 1.7) {
           await page.addStyleTag({ content: COMPACT_CSS });
+          overflowRatio = await unclippedRatio(page);
         }
       }
 
@@ -456,8 +535,8 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
         indices = part.getPageIndices();
       }
 
-      // 여전히 2쪽+ → DOM 균등 분할(또는 얇은 꼬리 흡수 후 1장 재압축)
-      if (!isCover && !isToc && indices.length > 1) {
+      // PDF가 1쪽이어도 overflow:hidden이면 문장이 잘린다. 실제 높이가 넘치면 분할한다.
+      if (!isCover && !isToc && (indices.length > 1 || overflowRatio > 1.02)) {
         const splits = await planBalancedDenseSplits(page);
         if (splits && splits.length >= 1) {
           for (const piece of splits) {
@@ -466,11 +545,7 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
               timeout: 180000,
             });
             await page.emulateMediaType("print");
-            const ratio = await page.evaluate((limit) => {
-              const el = document.querySelector(".page .dense") || document.querySelector(".page");
-              if (!el) return 1;
-              return el.getBoundingClientRect().height / limit;
-            }, A4_CONTENT_PX);
+            const ratio = await unclippedRatio(page);
             if (ratio > 1.0) {
               await page.addStyleTag({
                 content: `${COMPACT_CSS}

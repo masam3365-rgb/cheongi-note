@@ -53,6 +53,7 @@ import {
   pickReportArt,
 } from "./reportArt.js";
 import { buildConcernDeepContent, hasConcernDeepSection } from "./concernDeepReport.js";
+import { buildVoiceContext, halfLines, MIDDLE_MONTH_NOTE, situationLines } from "./concernTopicCopy.js";
 import { escapeConcernHtml } from "./concernAdvice.js";
 import {
   buildNatalChartBoardHtml,
@@ -1996,7 +1997,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
   );
 
   const coreCard = card(
-    "질문에 대한 핵심 답변",
+    "질문에 대한 직접적인 답변",
     (data.page1?.conclusion || data.coreAnswer || [])
       .map((line) => p(line))
       .join("") || p("바로 붙일 계산 요약이 부족해, 임의 답변은 만들지 않았습니다."),
@@ -2004,13 +2005,13 @@ function buildConcernDeepBodies(reading, analysisYear) {
 
   const basisCard = (data.page1?.basis || []).length
     ? card(
-        "개인별 역학적 해석 근거",
+        "역학 계산에 근거한 해석",
         data.page1.basis.map((line) => p(line)).join(""),
       )
     : "";
 
   const situationCard = card(
-    "현재 상황에 대한 해석",
+    "고객의 현재 상황",
     (data.page1?.situation || data.originSynthesis || []).map((line) => p(line)).join(""),
   );
 
@@ -2036,6 +2037,13 @@ function buildConcernDeepBodies(reading, analysisYear) {
           healthElement.modern.map((line) => p(line)).join(""),
         ),
       ].join("")
+    : "";
+
+  const paceCard = (data.pace || []).length
+    ? card(
+        "지금 추진할 경우와 기다릴 경우",
+        data.pace.map((line) => p(line)).join(""),
+      )
     : "";
 
   const halfCard = (data.halves || []).length
@@ -2127,7 +2135,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
   );
 
   const actionCard = card(
-    "현실적으로 실천할 수 있는 조언",
+    "현실적인 준비 및 실천 방법",
     data.actions.map((line) => p(line)).join("") ||
       p("월운 표의 점검일을 달력에 옮기고, 이번 주 지킬 규칙 하나만 정해 보세요."),
   );
@@ -2140,10 +2148,11 @@ function buildConcernDeepBodies(reading, analysisYear) {
 
   const page1 = sectionBlocks("가장 궁금한 한 가지 – 개인 맞춤 심층 분석", "맞춤1", [
     questionCard,
-    coreCard,
+    situationCard,
     basisCard,
     healthElementCards,
-    situationCard,
+    coreCard,
+    paceCard,
     halfCard,
   ]);
   // 월별 문장 잘림 방지 — 상·하반기로 나눠 마지막 문장까지 완결
@@ -2501,6 +2510,27 @@ function buildTopicPages(item, reading, western, partLabel) {
 
   const toCards = (secs) => secs.map((s) => counselCard(s.title, s.lines, pt)).filter(Boolean);
 
+  const voiceYear = Number(reading.analysisYear) || Number(year) || new Date().getFullYear();
+  const voiceCtx = buildVoiceContext(
+    reading,
+    voiceYear,
+    reading.yearFortune?.byYear?.[voiceYear] || reading.yearFortune?.byYear?.[year] || null,
+    "",
+    reading.concern || reading.concernAdvice?.concern || "",
+  );
+  const voiceTopic = {
+    topicId: item.id,
+    title: item.title,
+    stayTrack: item.stayTrack,
+    creativeTrack: item.creativeTrack,
+    studyTrack: item.studyTrack,
+    loveTrack: item.loveTrack,
+  };
+  const personalLines = [
+    ...situationLines([voiceTopic], voiceCtx),
+    ...halfLines([voiceTopic], voiceCtx),
+  ].filter(Boolean);
+
   // 1) 핵심 결과 + 성향·도표를 가능한 한 같은 흐름으로 (소제목은 강제 새 쪽 금지)
   const resultCards = [
     evidenceForTopic(item, chart),
@@ -2551,7 +2581,10 @@ function buildTopicPages(item, reading, western, partLabel) {
   }
 
   // 2) 개인별 해석 — 소제목을 유지한 채 이어 붙이되 A4 오버플로는 피함
-  const interpretCards = toCards(interpretSecs);
+  const interpretCards = [
+    ...(personalLines.length ? [counselCard("지금 상황과 상·하반기", personalLines, pt)] : []),
+    ...toCards(interpretSecs),
+  ];
   const interpretPacked = packBodies(interpretCards, 3, 880);
   while (interpretPacked.length >= 2) {
     const last = interpretPacked[interpretPacked.length - 1];
@@ -2593,7 +2626,7 @@ function buildTopicPages(item, reading, western, partLabel) {
       monthRhythmCards.push(
         counselCard(
           "월별 생활 리듬 (1~12월)",
-          item.months.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
+          [MIDDLE_MONTH_NOTE, ...item.months.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`)],
           pt,
         ),
       );
@@ -2603,10 +2636,12 @@ function buildTopicPages(item, reading, western, partLabel) {
         const slice = item.months.slice(i, i + CHUNK);
         const a = slice[0]?.month;
         const b = slice[slice.length - 1]?.month;
+        const rhythmLines = slice.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`);
+        if (i === 0) rhythmLines.unshift(MIDDLE_MONTH_NOTE);
         monthRhythmCards.push(
           counselCard(
             `월별 리듬 (${a}~${b}월)`,
-            slice.map((m) => `${m.month}월 · ${m.body}${m.tip ? ` — ${m.tip}` : ""}`),
+            rhythmLines,
             pt,
           ),
         );
@@ -3061,6 +3096,7 @@ function monthTablePage(reading, pageNo) {
               "위 표의 점수·등급은 그달의 종합 월운 참고입니다. 재물·직장·대인 전용 지수는 각 주제 장·맞춤 심층에서 같은 계산값으로 따로 표시하며, 종합과 순위가 다를 수 있습니다.",
             ),
             p("실천: 주의일·점검일을 달력에 옮기고, 관심 주제 장에서 전용 지수 상위·하위 달만 한 번 더 대조하세요."),
+            p(MIDDLE_MONTH_NOTE),
           ].join(""),
         ),
       ]),
@@ -3279,6 +3315,18 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     }
   }
 
+  if (!isNewyear && hasConcernDeepSection(reading)) {
+    const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+      chapterFirst: true,
+      keepApart: true,
+    });
+    if (concernPages.pages[0]) {
+      concernPages.pages[0] = markFirstToc(concernPages.pages[0], "맞춤", "가장 궁금한 한 가지");
+    }
+    pages.push(...concernPages.pages);
+    n = concernPages.nextNo;
+  }
+
   pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
@@ -3371,6 +3419,18 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
       n = dang.nextNo;
     }
   });
+  if (hasConcernDeepSection(reading)) {
+    const concernPages = appendBodies(pages, buildConcernDeepBodies(reading, analysisYear), n, {
+      chapterFirst: true,
+      keepApart: true,
+    });
+    if (concernPages.pages[0]) {
+      concernPages.pages[0] = markFirstToc(concernPages.pages[0], "맞춤", "가장 궁금한 한 가지");
+    }
+    pages.push(...concernPages.pages);
+    n = concernPages.nextNo;
+  }
+
   pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
@@ -3431,12 +3491,8 @@ export function generateFullProductHtml(reading, options = {}) {
     const mk = (slice, title, num, chapter) =>
       page(
         `${head(title, num)}
-        ${card(
-          "계산 결과 안내",
-          p("아래는 입력 명식으로 계산된 엔진 요약입니다. 없는 결과는 만들지 않으며, 참고용으로만 읽습니다."),
-        )}
         ${slice
-          .map((e) => {
+          .map((e, engineIndex) => {
             const isName = e.id === "name" || /성명/.test(String(e.name || ""));
             let extra = "";
             if (isName && reading.hanja) {
@@ -3449,9 +3505,13 @@ export function generateFullProductHtml(reading, options = {}) {
             } else if (isName && !reading.hanja) {
               extra = p("한자 성명 미입력 — 한글 자획만 사용했으며, 임의의 한자나 획수를 만들지 않았습니다.");
             }
+            const notice =
+              engineIndex === 0
+                ? p("아래는 입력 명식으로 계산된 엔진 요약입니다. 없는 결과는 만들지 않으며, 참고용으로만 읽습니다.")
+                : "";
             return card(
               e.name || e.id || "역학",
-              `${extra}${p(e.summary || "이 엔진의 상세 요약은 주제 장·본원 장에서 이어서 확인하세요.")}`,
+              `${notice}${extra}${p(e.summary || "이 엔진의 상세 요약은 주제 장·본원 장에서 이어서 확인하세요.")}`,
             );
           })
           .join("")}`,

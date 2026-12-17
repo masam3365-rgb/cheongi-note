@@ -17,8 +17,10 @@ import {
   buildVoiceContext,
   conclusionLines,
   halfLines,
+  lifeStage,
   monthPack,
   outlookPack,
+  paceChoiceLines,
   situationLines,
 } from "./concernTopicCopy.js";
 import { buildHealthElementReading } from "./healthElementReading.js";
@@ -368,30 +370,38 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
         boundary,
       ].filter(Boolean);
     }
-    const role = reading.profile?.role;
-    const roleHint =
-      role === "seeker"
-        ? "지금은 구직·서류·면접 페이스를 달력에 맞추는 해가 실속을 남깁니다."
-        : role === "owner"
-          ? "사업·자영업이라면 확장보다 역할·현금흐름·계약 범위를 먼저 적는 편이 안전합니다."
-          : role === "employee"
-            ? "직장 생활이라면 보고·평가·이직 서류 중 올해 손댈 항목을 하나만 고르는 편이 흔들림을 줄입니다."
-            : "직장·사업으로 단정하지 않고, 창작·개인활동·학습·돌봄 중 올해 손댈 일·미룰 일을 하나씩만 달력에 옮기는 편이 흔들림을 줄입니다.";
+    const stage = lifeStage({ role: reading.profile?.role, concern: concernText });
+    const openMonths = best.map((m) => `${m.month}월(${m.careerScore ?? m.score ?? "—"})`).join("·");
+    const slowMonths = hard.map((m) => `${m.month}월(${m.careerScore ?? m.score ?? "—"})`).join("·");
     const cautious = score != null && score < 62;
-    return [
-      cautious
-        ? `핵심 답: ${analysisYear}년 직장 전용 지수가 높지 않아, 급이직보다 역할·성과·자격 정리 후 이동을 검토하는 편이 맞습니다. 합격·승진을 보장하지 않습니다. ${roleHint}`
-        : `핵심 답: ${analysisYear}년에는 역할·성과가 보이는 달에 이직·보고 일정을 맞추면 힘이 실립니다. 한 번의 이동이 모든 문제를 풀지는 않습니다. ${roleHint}`,
+    const scoreLine =
       score != null
         ? `계산 근거: ${analysisYear}년 직장 전용 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}).`
-        : "",
+        : "";
+    let core = cautious
+      ? `핵심 답: ${analysisYear}년 직장 참고 지수가 높지 않아, 급하게 옮기기보다 맡은 일과 성과를 정리한 뒤 이동을 살펴보는 편이 맞습니다. 합격·승진을 보장하지 않습니다.`
+      : `핵심 답: ${analysisYear}년에는 역할이 보이기 쉬운 달에 보고나 이동 준비를 하나씩 맞추면 됩니다. 한 번의 이동이 모든 문제를 풀지는 않습니다.`;
+    let openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 보고나 준비 중 하나만 잡으세요.` : "";
+    let slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 새 지원보다 맡은 일을 마무리하세요.` : "";
+    if (stage === "retiree" || stage === "left") {
+      core = `핵심 답: ${analysisYear}년은 회사 안의 일과 평가를 전제로 읽지 않습니다. 하루 생활과 다음 준비의 속도를 나누는 해로 보시면 됩니다. 재취업이나 수입이 늘어난다고 단정하지 않습니다.`;
+      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 하루 일과 하나와 다음 준비 하나만 적으세요.` : "";
+      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 새 일정 대신 쉬는 칸과 이미 시작한 정리만 하세요.` : "";
+    } else if (stage === "seeker") {
+      core = `핵심 답: ${analysisYear}년은 서류와 면접 준비의 속도를 보는 해입니다. 합격이나 채용을 단정하지 않습니다.`;
+      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 지원 한 곳의 서류를 다듬거나 면접 날짜를 하나만 잡으세요.` : "";
+      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 지원을 늘리기보다 서류 한 건을 다시 보세요.` : "";
+    } else if (stage === "owner") {
+      core = `핵심 답: ${analysisYear}년은 가게의 역할과 손님, 고정비를 보는 해입니다. 사업이 잘된다고 단정하지 않습니다.`;
+      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 손님 반응이나 고정비 중 하나만 점검하세요.` : "";
+      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 확장이나 채용보다 지금 나가는 돈을 보세요.` : "";
+    }
+    return [
+      core,
+      scoreLine,
       textOfYear(yRow, "career") ? `${analysisYear}년 일의 흐름: ${textOfYear(yRow, "career")}` : "",
-      best.length
-        ? `시기별 대응 · 비교적 열린 달: ${best.map((m) => `${m.month}월(${m.careerScore ?? m.score ?? "—"})`).join("·")}. 면접·보고·이직 서류는 이 달에.`
-        : "",
-      hard.length
-        ? `시기별 대응 · 속도를 낮출 달: ${hard.map((m) => `${m.month}월`).join("·")}. 새 지원보다 포트폴리오·관계 정리.`
-        : "",
+      openAct,
+      slowAct,
     ].filter(Boolean);
   }
 
@@ -457,6 +467,7 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
     lines.basis = basisLines(topics, ctx);
     lines.situation = situationLines(topics, ctx);
     lines.halves = halfLines(topics, ctx);
+    lines.pace = paceChoiceLines(topics, ctx);
     lines.conclusion.push("이 답은 결과를 확정하는 말이 아니라, 계산된 흐름을 생활 일정에 옮기는 참고입니다.");
     return lines;
   }
@@ -490,6 +501,15 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
       : "아래 달·해 순위는 질문 주제 전용 지수로만 매겼으며, 일반 운세 문장을 다시 붙여 넣지 않습니다.",
   );
   lines.situation = sit.slice(0, 4);
+  lines.pace = paceChoiceLines(topics, {
+    months: yearPack?.months || [],
+    concern: concernText,
+    year: analysisYear,
+    name: reading.displayName || "고객",
+    role: reading.profile?.role || "",
+    status: reading.profile?.status || "",
+    chart: reading.chart || {},
+  });
 
   return lines;
 }
@@ -795,6 +815,7 @@ export function buildConcernDeepContent(reading, analysisYear) {
     coreAnswer: page1.conclusion,
     originSynthesis: page1.situation,
     halves: page1.halves || [],
+    pace: page1.pace || [],
     healthElement,
     monthly: {
       intro: page2.intro,

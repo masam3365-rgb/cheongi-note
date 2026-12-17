@@ -1126,7 +1126,7 @@ function buildRetirement(reading) {
           ten?.summary,
           ...(years || [])
             .slice(0, 5)
-            .map((y) => `${y.year}년 ${y.gzLabel || y.gzKo || ""} ${y.level} — ${(y.text || y.headline || "").slice(0, 100)}`),
+            .map((y) => `${y.year}년 ${y.gzLabel || y.gzKo || ""} ${y.level} — ${y.text || y.headline || ""}`),
           bestYears.length
             ? `상대적으로 준비가 붙기 쉬운 해: ${bestYears
                 .map((y) => `${y.year}년(${y.level || y.score})`)
