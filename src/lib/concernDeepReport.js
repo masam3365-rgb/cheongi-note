@@ -16,6 +16,7 @@ import {
   basisLines,
   buildVoiceContext,
   conclusionLines,
+  expandConcernTopics,
   halfLines,
   lifeStage,
   monthPack,
@@ -788,7 +789,10 @@ export function buildConcernDeepContent(reading, analysisYear) {
       ? Number(analysisYear)
       : Number(reading?.analysisYear ?? reading?.yearFortune?.defaultYear) || new Date().getFullYear();
 
-  const topics = matchConcernTopics(concern, { limit: 3 });
+  const topics = expandConcernTopics(concern, matchConcernTopics(concern, { limit: 3 }), {
+    role: reading?.profile?.role || "",
+    concern,
+  });
   const horizon = 5;
   const yearPack = reading.yearFortune?.byYear?.[year] || null;
   const windowYears = yearsInWindow(reading.tenYear?.years, year, horizon);
