@@ -14,11 +14,13 @@ import { sanitizePersistMeta } from "./jsonBlobStore.mjs";
 import {
   createOrder,
   deleteOrder,
+  getAdminOrder,
   listOrdersAdmin,
   orderPersistenceInfo,
+  salesSummaryAdmin,
   updateOrder,
 } from "./ordersStore.mjs";
-import { ORDER_STATUSES } from "./orderStatuses.mjs";
+import { ORDER_STATUSES, ORDER_TYPES } from "./orderStatuses.mjs";
 import {
   createCustomerReview,
   createReview,
@@ -162,6 +164,20 @@ export async function handleAdminReport(req, res) {
 
   try {
     const body = await readJsonBody(req);
+    const orderId = String(body.orderId || "").trim();
+    if (orderId) {
+      const order = await getAdminOrder(orderId);
+      if (!order.canGeneratePaidReport) {
+        sendJson(res, 409, {
+          ok: false,
+          error: order.paymentKind === "none"
+            ? "무료 체험·관리자 테스트 주문은 승인 후에만 사주풀이와 PDF를 만들 수 있습니다."
+            : "결제 확인 전에는 유료 PDF를 만들지 않습니다.",
+          code: "PDF_BEFORE_PAYMENT",
+        });
+        return;
+      }
+    }
     const wantPdf = body.format === "pdf" || body.pdf === true;
     const report = buildPaidReport({
       surname: body.surname,
@@ -328,6 +344,8 @@ export async function handleAdminOrders(req, res) {
         ok: true,
         orders,
         statuses: ORDER_STATUSES,
+        orderTypes: ORDER_TYPES,
+        salesSummary: await salesSummaryAdmin(),
         persistence: orderPersistenceInfo(),
       });
       return;

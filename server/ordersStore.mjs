@@ -12,9 +12,15 @@ import {
 } from "./jsonBlobStore.mjs";
 import {
   acceptedLatpeedOptions,
+  isChannelPaymentType,
+  isComplimentaryOrderType,
   isValidOrderStatus,
+  isValidOrderType,
   LATPEED_CHECKOUT_URL,
   normalizeLatpeedOption,
+  ORDER_TYPES,
+  orderTypeLabel,
+  orderTypeMeta,
   PAYMENT_NOTICE,
   PERSONAL_RETENTION_DAYS,
   productPriceLabel,
@@ -86,9 +92,45 @@ function isEmailAddress(value) {
   return email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+/** 저장된 유형이 없으면 기존 주문은 홈페이지(래피드)로 본다. 조회만으로 기록을 바꾸지 않는다. */
+export function resolveOrderType(order) {
+  const stored = String(order?.orderType || "").trim();
+  if (isValidOrderType(stored)) return stored;
+  return "homepage";
+}
+
+export function isComplimentaryOrder(order) {
+  return isComplimentaryOrderType(resolveOrderType(order));
+}
+
 export function isPaymentConfirmed(order) {
+  if (isComplimentaryOrder(order)) return false;
   return Boolean(order?.paymentConfirmedAt) || PAID_STATUSES.has(order?.status);
 }
+
+export function isFulfillmentApproved(order) {
+  return Boolean(order?.fulfillmentApprovedAt);
+}
+
+/** 유료 PDF·주문 연결 풀이: 결제 확인, 또는 무료 체험·관리자 테스트 승인. */
+export function canGeneratePaidReport(order) {
+  if (!order) return false;
+  if (isComplimentaryOrder(order)) return isFulfillmentApproved(order);
+  return isPaymentConfirmed(order);
+}
+
+export function countsTowardSales(order) {
+  if (!order || order.status === "cancelled_refund") return false;
+  if (isComplimentaryOrder(order)) return false;
+  if (order.countsTowardSales === false) return false;
+  return isPaymentConfirmed(order);
+}
+
+export function salesAmountOf(order) {
+  return countsTowardSales(order) ? Number(order.amount) || 0 : 0;
+}
+
+export { ORDER_TYPES };
 
 function throwStatus(message, status, code) {
   const err = new Error(message);
@@ -107,6 +149,28 @@ export function paymentNumberKey(value) {
   return key;
 }
 
+/** 당근·크몽·기타 채널 확인번호. 래피드 번호 형식을 강제하지 않는다. */
+export function channelPaymentKey(value) {
+  const key = String(value || "")
+    .trim()
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  if (key.length < 4 || key.length > 40) return "";
+  if (!/^[\p{L}\p{N}_-]+$/u.test(key)) return "";
+  return key;
+}
+
+function storedPaymentKey(order) {
+  const type = resolveOrderType(order);
+  if (isChannelPaymentType(type)) return channelPaymentKey(order?.paymentNumber);
+  return paymentNumberKey(order?.paymentNumber);
+}
+
+function recordPaymentKey(orderType, value) {
+  if (isChannelPaymentType(orderType)) return channelPaymentKey(value);
+  return paymentNumberKey(value);
+}
+
 function parsePaymentAmount(value) {
   if (typeof value === "number") return Number.isFinite(value) ? Math.round(value) : NaN;
   const digits = String(value ?? "").replace(/[^\d]/g, "");
@@ -119,32 +183,69 @@ function normalizeProductName(value) {
 }
 
 function acceptedPaymentProducts(order) {
+  const type = resolveOrderType(order);
+  if (isChannelPaymentType(type) || isComplimentaryOrder(order)) {
+    const priced = productPriceLabel(order?.productId);
+    const names = [
+      order?.productLabel,
+      priced?.label,
+      priced ? `${priced.label}(${priced.amount.toLocaleString("ko-KR")}원)` : "",
+      priced?.latpeedOption,
+      order?.latpeedOption,
+      ...acceptedLatpeedOptions(order?.productId, order?.latpeedOption),
+    ];
+    return [...new Set(names.map((name) => normalizeProductName(name)).filter(Boolean))];
+  }
   return acceptedLatpeedOptions(order?.productId, order?.latpeedOption);
+}
+
+function paymentFieldCopy(orderType) {
+  if (isChannelPaymentType(orderType)) {
+    const label = orderTypeLabel(orderType);
+    return {
+      number: `${label} 확인번호는 4자 이상으로 입력해 주세요.`,
+      amount: `${label} 결제 금액을 입력해 주세요.`,
+      product: `${label}에서 확인한 상품명을 입력해 주세요.`,
+      payer: "결제자 정보를 2자 이상 입력해 주세요.",
+      required: `${label} 확인번호, 결제 금액, 상품, 결제자 정보를 모두 입력해야 결제 확인으로 처리할 수 있습니다.`,
+    };
+  }
+  return {
+    number: "래피드 결제번호는 영문 또는 숫자 4자 이상으로 입력해 주세요.",
+    amount: "래피드 결제 금액을 입력해 주세요.",
+    product: "래피드에서 선택한 상품명을 입력해 주세요.",
+    payer: "결제자 정보를 2자 이상 입력해 주세요.",
+    required:
+      "래피드 결제번호, 결제 금액, 선택 상품, 결제자 정보를 모두 입력해야 결제 확인 상태로 등록할 수 있습니다.",
+  };
 }
 
 /**
  * 결제 확인에 필요한 네 가지. 필드가 하나도 없으면 null.
  * 일부만 있으면 거절해서 메모 한 줄로 결제 완료 처리되지 않게 한다.
+ * 홈페이지는 래피드 번호, 당근·크몽·기타는 해당 채널 확인번호를 받는다.
  */
-export function parsePaymentRecord(body) {
+export function parsePaymentRecord(body, orderType = "homepage") {
   if (!body || typeof body !== "object") return null;
+  if (isComplimentaryOrderType(orderType)) return null;
   const touched = ["paymentNumber", "paymentAmount", "paymentProduct", "payerName"].some((key) => key in body);
   if (!touched) return null;
-  const paymentNumber = paymentNumberKey(body.paymentNumber);
+  const copy = paymentFieldCopy(orderType);
+  const paymentNumber = recordPaymentKey(orderType, body.paymentNumber);
   if (!paymentNumber) {
-    throwStatus("래피드 결제번호는 영문 또는 숫자 4자 이상으로 입력해 주세요.", 400, "PAYMENT_NUMBER");
+    throwStatus(copy.number, 400, "PAYMENT_NUMBER");
   }
   const paymentAmount = parsePaymentAmount(body.paymentAmount);
   if (!Number.isFinite(paymentAmount)) {
-    throwStatus("래피드 결제 금액을 입력해 주세요.", 400, "PAYMENT_AMOUNT");
+    throwStatus(copy.amount, 400, "PAYMENT_AMOUNT");
   }
   const paymentProduct = normalizeProductName(body.paymentProduct);
   if (!paymentProduct) {
-    throwStatus("래피드에서 선택한 상품명을 입력해 주세요.", 400, "PAYMENT_PRODUCT");
+    throwStatus(copy.product, 400, "PAYMENT_PRODUCT");
   }
   const payerName = String(body.payerName || "").trim().slice(0, 40);
   if (payerName.length < 2) {
-    throwStatus("결제자 정보를 2자 이상 입력해 주세요.", 400, "PAYER_NAME");
+    throwStatus(copy.payer, 400, "PAYER_NAME");
   }
   return { paymentNumber, paymentAmount, paymentProduct, payerName };
 }
@@ -159,15 +260,20 @@ export function assertPaymentRecord(store, order, record) {
   }
   const accepted = acceptedPaymentProducts(order);
   if (!accepted.includes(record.paymentProduct)) {
+    const type = resolveOrderType(order);
+    const kind = isChannelPaymentType(type) ? `${orderTypeLabel(type)} 상품` : "래피드 선택 상품";
     throwStatus(
-      `래피드 선택 상품이 이 주문 옵션(${accepted.join(" 또는 ") || "없음"})과 다릅니다. 결제 확인으로 처리하지 않았습니다.`,
+      `${kind}이 이 주문 옵션(${accepted.join(" 또는 ") || "없음"})과 다릅니다. 결제 확인으로 처리하지 않았습니다.`,
       409,
       "PAYMENT_PRODUCT_MISMATCH",
     );
   }
-  const owner = (store?.orders || []).find(
-    (item) => item.id !== order.id && paymentNumberKey(item.paymentNumber) === record.paymentNumber,
-  );
+  const recordKey = record.paymentNumber;
+  const owner = (store?.orders || []).find((item) => {
+    if (item.id === order.id) return false;
+    const stored = storedPaymentKey(item) || paymentNumberKey(item.paymentNumber) || channelPaymentKey(item.paymentNumber);
+    return Boolean(stored) && stored === recordKey;
+  });
   if (owner) {
     throwStatus(
       `이 결제번호는 이미 주문 ${owner.orderNumber}에 연결되어 있습니다. 같은 결제번호를 다른 주문에 사용할 수 없습니다.`,
@@ -332,6 +438,83 @@ function sanitizeReportProfile(body) {
   };
 }
 
+function profileTouched(body) {
+  if (!body || typeof body !== "object") return false;
+  if (body.reportProfile && typeof body.reportProfile === "object") return true;
+  return ["person", "partner", "surname", "given", "year", "month", "day", "gender", "concern", "selected"].some(
+    (key) => key in body,
+  );
+}
+
+/** 관리자가 직접 입력·수정한 보고서용 출생정보. 고객 동의 체크와 분리한다. */
+function sanitizeAdminReportProfile(body) {
+  if (!body || typeof body !== "object") return null;
+  const raw = body.reportProfile && typeof body.reportProfile === "object" ? body.reportProfile : body;
+  const person = sanitizePersonProfile(raw.person || raw.profile || raw.reportPerson || raw);
+  if (!person) return null;
+  const partner = sanitizePersonProfile(raw.partner || raw.reportPartner || body.partner);
+  const selected = Array.isArray(raw.selected)
+    ? raw.selected.map((t) => String(t).trim()).filter(Boolean).slice(0, 20)
+    : Array.isArray(body.selected)
+      ? body.selected.map((t) => String(t).trim()).filter(Boolean).slice(0, 20)
+      : [];
+  return {
+    consentAt: new Date().toISOString(),
+    enteredBy: "admin",
+    person,
+    partner: partner || null,
+    concern: String(raw.concern || body.concern || "").trim().slice(0, 500),
+    selected,
+  };
+}
+
+function applyAdminContactAndProfile(order, body) {
+  if (order.personalDataPurgedAt && (body.contactEmail != null || body.email != null || profileTouched(body))) {
+    throwStatus("개인정보를 삭제한 주문에는 이메일·출생정보를 다시 넣을 수 없습니다.", 409, "RETENTION_HOLD");
+  }
+  if (body.contactEmail != null || body.email != null) {
+    const email = String(body.contactEmail || body.email || "")
+      .trim()
+      .toLowerCase();
+    if (email && !isEmailAddress(email)) {
+      throwStatus("이메일 주소를 확인해 주세요.", 400, "EMAIL");
+    }
+    order.contactEmail = email;
+  }
+  if (profileTouched(body)) {
+    const profile = sanitizeAdminReportProfile(body);
+    if (!profile?.person) {
+      throwStatus("성명, 생년월일, 성별을 입력해 주세요.", 400, "REPORT_PROFILE");
+    }
+    if (order.productId === "dual" && !profile.partner) {
+      throwStatus("2인 상품은 두 사람의 성명, 생년월일, 성별이 모두 필요합니다.", 400, "REPORT_PARTNER");
+    }
+    order.reportProfile = profile;
+  }
+}
+
+function applyOrderTypeFields(order, orderType, { resetAmount = false } = {}) {
+  const type = isValidOrderType(orderType) ? orderType : "homepage";
+  const meta = orderTypeMeta(type);
+  const priced = productPriceLabel(order.productId);
+  order.orderType = type;
+  order.channel = meta.channel;
+  if (type === "free_trial") {
+    order.amount = 0;
+    order.countsTowardSales = false;
+  } else if (type === "admin_test") {
+    if (priced) order.amount = priced.amount;
+    order.countsTowardSales = false;
+  } else {
+    order.countsTowardSales = true;
+    if (resetAmount && priced) order.amount = priced.amount;
+  }
+}
+
+function complimentaryApprovalRequested(body) {
+  return body?.fulfillmentApproved === true || body?.fulfillmentApproved === "1";
+}
+
 function adminOrderView(order) {
   return {
     id: order.id,
@@ -347,8 +530,17 @@ function adminOrderView(order) {
     note: order.note || "",
     channel: order.channel || "",
     source: order.source || "",
+    orderType: resolveOrderType(order),
+    orderTypeLabel: orderTypeLabel(resolveOrderType(order)),
+    orderTypeStored: Boolean(order.orderType),
+    paymentKind: orderTypeMeta(resolveOrderType(order)).paymentKind,
     contactEmail: order.contactEmail || "",
     paymentConfirmed: isPaymentConfirmed(order),
+    fulfillmentApproved: isFulfillmentApproved(order),
+    fulfillmentApprovedAt: order.fulfillmentApprovedAt || null,
+    canGeneratePaidReport: canGeneratePaidReport(order),
+    countsTowardSales: countsTowardSales(order),
+    salesAmount: salesAmountOf(order),
     paymentConfirmedAt: order.paymentConfirmedAt || null,
     paymentMatchNote: order.paymentMatchNote || "",
     paymentNumber: order.paymentNumber || "",
@@ -363,6 +555,7 @@ function adminOrderView(order) {
     paymentProductMatches: order.paymentProduct
       ? acceptedPaymentProducts(order).includes(normalizeProductName(order.paymentProduct))
       : null,
+    expectedPaymentProducts: acceptedPaymentProducts(order),
     pdfPrepared: Boolean(order.pdfPreparedAt) || order.status === "pdf_ready" || order.status === "delivered",
     pdfPreparedAt: order.pdfPreparedAt || null,
     emailSent: Boolean(order.emailSentAt),
@@ -402,6 +595,28 @@ export async function listOrdersAdmin() {
     .slice()
     .sort((a, b) => String(b.appliedAt).localeCompare(String(a.appliedAt)))
     .map(adminOrderView);
+}
+
+export async function salesSummaryAdmin() {
+  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
+  const counted = data.orders.filter((order) => countsTowardSales(order));
+  const excluded = data.orders.filter((order) => !countsTowardSales(order));
+  return {
+    salesCount: counted.length,
+    salesAmount: counted.reduce((sum, order) => sum + (Number(order.amount) || 0), 0),
+    excludedCount: excluded.length,
+    excludedFreeTrial: data.orders.filter((order) => resolveOrderType(order) === "free_trial").length,
+    excludedAdminTest: data.orders.filter((order) => resolveOrderType(order) === "admin_test").length,
+  };
+}
+
+export async function getAdminOrder(id) {
+  const { data } = await loadJsonDocument(STORE_NAME, emptyStore, normalizeStore);
+  const order = data.orders.find((item) => item.id === id);
+  if (!order) {
+    throwStatus("주문을 찾을 수 없습니다.", 404);
+  }
+  return adminOrderView(order);
 }
 
 async function findOwnedOrder({ orderNumber, identity }) {
@@ -467,24 +682,34 @@ export async function createOrder(body) {
     const productLabel =
       String(body.productLabel || "").trim() ||
       (priced ? `${priced.label}(${priced.amount.toLocaleString("ko-KR")}원)` : productId);
+    const orderType = isValidOrderType(body.orderType) ? String(body.orderType).trim() : "homepage";
+    const complimentary = isComplimentaryOrderType(orderType);
     const amount = Number(body.amount ?? priced?.amount ?? 0);
     const status = isValidOrderStatus(body.status) ? body.status : "received";
     const now = new Date().toISOString();
-    const amountValue = Number.isFinite(amount) ? amount : 0;
-    const paymentRecord = parsePaymentRecord(body);
+    let amountValue = Number.isFinite(amount) ? amount : 0;
+    if (orderType === "free_trial") amountValue = 0;
+    if (orderType === "admin_test" && priced) amountValue = priced.amount;
+    const paymentRecord = parsePaymentRecord(body, orderType);
     const draft = {
       id: "",
       amount: amountValue,
       productId,
+      productLabel,
       latpeedOption: priced?.latpeedOption || "",
+      orderType,
     };
-    if (PAID_STATUSES.has(status)) {
-      if (!paymentRecord) {
+    if (complimentary) {
+      if (PAID_STATUSES.has(status) && !complimentaryApprovalRequested(body)) {
         throwStatus(
-          "래피드 결제번호, 결제 금액, 선택 상품, 결제자 정보를 모두 입력해야 결제 확인 상태로 등록할 수 있습니다.",
+          `${orderTypeLabel(orderType)} 주문은 결제 없이 승인해야 사주풀이와 PDF를 진행할 수 있습니다.`,
           409,
-          "PAYMENT_RECORD_REQUIRED",
+          "FULFILLMENT_APPROVAL_REQUIRED",
         );
+      }
+    } else if (PAID_STATUSES.has(status)) {
+      if (!paymentRecord) {
+        throwStatus(paymentFieldCopy(orderType).required, 409, "PAYMENT_RECORD_REQUIRED");
       }
       assertPaymentRecord(store, draft, paymentRecord);
     }
@@ -502,8 +727,10 @@ export async function createOrder(body) {
       appliedAt: body.appliedAt ? new Date(body.appliedAt).toISOString() : now,
       updatedAt: now,
       note: String(body.note || "").trim().slice(0, 500),
-      channel: String(body.channel || "manual").trim().slice(0, 40),
+      channel: String(body.channel || orderTypeMeta(orderType).channel).trim().slice(0, 40),
       source: String(body.source || "admin").trim().slice(0, 20),
+      orderType,
+      countsTowardSales: !complimentary,
       latpeedOption: priced?.latpeedOption || "",
       paymentNumber: "",
       paymentAmount: null,
@@ -511,8 +738,20 @@ export async function createOrder(body) {
       payerName: "",
       paymentMatchNote: "",
       paymentConfirmedAt: null,
+      fulfillmentApprovedAt: null,
+      contactEmail: "",
+      reportProfile: null,
     };
-    if (PAID_STATUSES.has(status) && paymentRecord) {
+    applyOrderTypeFields(order, orderType);
+    if (!complimentary && body.amount != null && orderType !== "free_trial") {
+      order.amount = amountValue;
+    }
+    applyAdminContactAndProfile(order, body);
+    if (complimentary && complimentaryApprovalRequested(body)) {
+      order.fulfillmentApprovedAt = now;
+      if (order.status === "received" || order.status === "awaiting_payment") order.status = "analyzing";
+    }
+    if (!complimentary && PAID_STATUSES.has(status) && paymentRecord) {
       applyPaymentRecord(order, paymentRecord);
       order.paymentConfirmedAt = now;
     }
@@ -610,6 +849,8 @@ export async function createCustomerApplication(body) {
       note: topics.length ? `선택주제: ${topics.join(",")}` : String(body.note || "").trim().slice(0, 500),
       channel: "site",
       source: "customer",
+      orderType: "homepage",
+      countsTowardSales: true,
       contactEmail: email,
       latpeedOption: priced.latpeedOption,
       latpeedUrl: LATPEED_CHECKOUT_URL,
@@ -694,12 +935,60 @@ export async function updateOrder(id, body) {
       next.identityHash = hashIdentity(next.orderNumber, identity);
     }
 
-    const paymentRecord = parsePaymentRecord(body);
-    const becomingPaid = PAID_STATUSES.has(next.status) && !isPaymentConfirmed(current);
+    const previousType = resolveOrderType(current);
+    if (body.orderType != null) {
+      if (!isValidOrderType(body.orderType)) {
+        throwStatus("허용되지 않은 주문 유형입니다.", 400, "ORDER_TYPE");
+      }
+      const nextType = String(body.orderType).trim();
+      if (nextType !== previousType || !current.orderType) {
+        applyOrderTypeFields(next, nextType, {
+          resetAmount: previousType === "free_trial" && nextType !== "free_trial" && body.amount == null,
+        });
+        if (nextType !== previousType) {
+          next.fulfillmentApprovedAt = null;
+          if (isComplimentaryOrderType(nextType)) {
+            next.paymentConfirmedAt = null;
+            if (!complimentaryApprovalRequested(body) && PAID_STATUSES.has(next.status)) {
+              next.status = "received";
+            }
+          } else if (isComplimentaryOrderType(previousType) && PAID_STATUSES.has(next.status)) {
+            next.status = "received";
+          }
+        }
+      }
+    } else if (resolveOrderType(next) === "free_trial") {
+      next.amount = 0;
+      next.countsTowardSales = false;
+    }
+
+    applyAdminContactAndProfile(next, body);
+
+    const orderType = resolveOrderType(next);
+    const complimentary = isComplimentaryOrderType(orderType);
+    if (complimentary) {
+      next.paymentConfirmedAt = null;
+      if (complimentaryApprovalRequested(body)) {
+        next.fulfillmentApprovedAt = next.fulfillmentApprovedAt || now;
+        if (next.status === "received" || next.status === "awaiting_payment" || next.status === "payment_confirmed") {
+          next.status = "analyzing";
+        }
+      }
+      if (PAID_STATUSES.has(next.status) && !isFulfillmentApproved(next)) {
+        throwStatus(
+          `${orderTypeLabel(orderType)} 주문은 승인 후에만 사주풀이·PDF 진행 상태로 바꿀 수 있습니다.`,
+          409,
+          "FULFILLMENT_APPROVAL_REQUIRED",
+        );
+      }
+    }
+
+    const paymentRecord = complimentary ? null : parsePaymentRecord(body, orderType);
+    const becomingPaid = !complimentary && PAID_STATUSES.has(next.status) && !isPaymentConfirmed(current);
     if (becomingPaid) {
       if (!paymentRecord) {
         throwStatus(
-          "래피드 결제번호, 결제 금액, 선택 상품, 결제자 정보를 모두 대조해야 결제 확인으로 바꿀 수 있습니다. 신청만으로 결제 완료 처리되지 않습니다.",
+          `${paymentFieldCopy(orderType).required} 신청만으로 결제 완료 처리되지 않습니다.`,
           409,
           "PAYMENT_RECORD_REQUIRED",
         );
@@ -707,7 +996,7 @@ export async function updateOrder(id, body) {
       assertPaymentRecord(store, next, paymentRecord);
       applyPaymentRecord(next, paymentRecord);
       next.paymentConfirmedAt = next.paymentConfirmedAt || now;
-    } else if (paymentRecord && isPaymentConfirmed(current)) {
+    } else if (paymentRecord && isPaymentConfirmed(current) && !complimentary) {
       assertPaymentRecord(store, next, paymentRecord);
       applyPaymentRecord(next, paymentRecord);
     } else if (paymentRecord) {
@@ -715,8 +1004,14 @@ export async function updateOrder(id, body) {
     }
 
     if (body.pdfPrepared === true) {
-      if (!isPaymentConfirmed(next)) {
-        throwStatus("결제 확인 전에는 PDF 제작 완료로 표시할 수 없습니다.", 409, "PDF_BEFORE_PAYMENT");
+      if (!canGeneratePaidReport(next)) {
+        throwStatus(
+          complimentary
+            ? "승인 전에는 PDF 제작 완료로 표시할 수 없습니다."
+            : "결제 확인 전에는 PDF 제작 완료로 표시할 수 없습니다.",
+          409,
+          "PDF_BEFORE_PAYMENT",
+        );
       }
       next.pdfPreparedAt = next.pdfPreparedAt || now;
       if (next.status === "payment_confirmed" || next.status === "analyzing") next.status = "pdf_ready";

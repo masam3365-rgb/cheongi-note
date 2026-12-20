@@ -89,6 +89,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const [draft, setDraft] = useState(emptyAdminDraft);
   const [partnerDraft, setPartnerDraft] = useState(emptyAdminDraft);
   const [orderSeedToken, setOrderSeedToken] = useState(0);
+  const [linkedOrderId, setLinkedOrderId] = useState("");
 
   const yearQuick = useMemo(() => analysisYearQuickPicks(), []);
   const analysisYearOptions = useMemo(() => listAnalysisYears(), []);
@@ -139,6 +140,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
         : emptyAdminDraft(),
     );
     clearGeneratedReport();
+    setLinkedOrderId(order.id || "");
     setOrderSeedToken((n) => n + 1);
     setMessage(
       `주문 ${order.orderNumber}(${order.productLabel || nextProduct}) 정보를 불러왔습니다. 「유료 보고서 생성」을 누르세요.`,
@@ -333,6 +335,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
         analysisYear,
         product === "dual" ? partnerDraft : null,
       );
+      if (linkedOrderId) payload.orderId = linkedOrderId;
       const data = await api("/api/admin/report", {
         method: "POST",
         body: JSON.stringify(payload),

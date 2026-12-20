@@ -66,3 +66,36 @@ export function productPriceLabel(productId) {
   const item = PRODUCTS[productId];
   return item ? { ...item } : null;
 }
+
+/** 관리자 수동 주문 유형. 기존 주문에 값이 없으면 홈페이지(래피드) 규칙을 유지한다. */
+export const ORDER_TYPES = [
+  { id: "homepage", label: "홈페이지 결제", channel: "site", paymentKind: "latpeed" },
+  { id: "daangn", label: "당근 결제", channel: "daangn", paymentKind: "channel" },
+  { id: "kmong", label: "크몽 결제", channel: "kmong", paymentKind: "channel" },
+  { id: "other", label: "기타 결제", channel: "other", paymentKind: "channel" },
+  { id: "free_trial", label: "무료 체험", channel: "free_trial", paymentKind: "none" },
+  { id: "admin_test", label: "관리자 테스트", channel: "admin_test", paymentKind: "none" },
+];
+
+const ORDER_TYPE_BY_ID = Object.fromEntries(ORDER_TYPES.map((item) => [item.id, item]));
+
+export function isValidOrderType(id) {
+  return Boolean(ORDER_TYPE_BY_ID[String(id || "").trim()]);
+}
+
+export function orderTypeMeta(id) {
+  return ORDER_TYPE_BY_ID[String(id || "").trim()] || ORDER_TYPE_BY_ID.homepage;
+}
+
+export function orderTypeLabel(id) {
+  return orderTypeMeta(id).label;
+}
+
+export function isComplimentaryOrderType(id) {
+  const type = String(id || "").trim();
+  return type === "free_trial" || type === "admin_test";
+}
+
+export function isChannelPaymentType(id) {
+  return orderTypeMeta(id).paymentKind === "channel";
+}
