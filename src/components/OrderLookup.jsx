@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { latpeedPayUrl } from "../lib/latpeedCheckout.js";
 
 function formatAmount(amount) {
   const n = Number(amount);
@@ -185,6 +186,23 @@ export default function OrderLookup() {
             상태 예: 신청 접수 → 입금 확인 대기 → 입금 확인 완료 → 운세 분석 중 → PDF 제작 완료 → 고객 전달 완료.
             PDF 본문은 이 조회 화면에 표시되지 않으며, 결제 확인 후 판매자가 전달합니다.
           </p>
+          {order.status === "received" || order.status === "awaiting_payment" ? (
+            <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3">
+              <p className="text-sm leading-7 text-cream">
+                아직 결제 확인 전입니다. 기존 주문번호 {order.orderNumber} 로 {order.productLabel} ·{" "}
+                {formatAmount(order.amount)} 결제를 다시 진행할 수 있습니다. 새 주문을 만들지 마세요.
+              </p>
+              {order.latpeedOption ? (
+                <p className="mt-1 text-sm text-gold">래피드에서 확인할 옵션 · {order.latpeedOption}</p>
+              ) : null}
+              <a
+                href={latpeedPayUrl(order.productId)}
+                className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
+              >
+                기존 주문으로 래피드 결제하기
+              </a>
+            </div>
+          ) : null}
           {order.reviewEligible || order.review ? (
             <div className="mt-4 border-t border-white/10 pt-4">
               <button

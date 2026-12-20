@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { customerPlanName, formatWon, PLANS } from "../lib/customFortune.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CUSTOM_CATALOG, customerPlanName, formatWon, homePlanName, PLANS } from "../lib/customFortune.js";
 import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
+import { latpeedPayUrl, loadPendingPayment, savePendingPayment } from "../lib/latpeedCheckout.js";
 import { emptyPerson } from "./ReadingForm";
-import PersonFields from "./PersonFields";
+import ApplyPersonFields from "./ApplyPersonFields";
 import { adminFormFromReading } from "../lib/adminFormFromReading.js";
 
 /**
@@ -10,8 +11,18 @@ import { adminFormFromReading } from "../lib/adminFormFromReading.js";
  * 결제는 확인된 래피드 상품 페이지에서 하고, 신청만으로 결제 완료가 되지 않는다.
  */
 
-const LATPEED_URL = "https://www.latpeed.com/products/pf7iN";
 const PAYMENT_NOTICE = PDF_DELIVERY_NOTICE;
+
+function paymentResultFromOrder(order, extras = {}) {
+  if (!order?.orderNumber) return null;
+  return {
+    ...order,
+    email: extras.email || order.email || "",
+    duplicate: Boolean(extras.duplicate || order.duplicate),
+    latpeedUrl: latpeedPayUrl(order.productId || extras.productId),
+    message: extras.message || order.message || order.paymentNotice || PAYMENT_NOTICE,
+  };
+}
 
 function draftPerson(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -29,11 +40,59 @@ function draftPerson(raw) {
     hour: raw.hour ?? "",
     minute: raw.minute ?? "",
     gender: raw.gender || "",
+    unknownTime: Boolean(raw.unknownTime || raw.hour === "" || raw.hour == null),
   };
+}
+
+function topicsForProduct(productId, selectedTopics) {
+  if (productId === "full" || productId === "dual") return CUSTOM_CATALOG.map((item) => item.id);
+  return Array.isArray(selectedTopics) ? selectedTopics : [];
+}
+
+function optionalFieldsFor(productId, selectedTopics) {
+  const topics = topicsForProduct(productId, selectedTopics);
+  return {
+    hanja: topics.includes("nameology"),
+    birthPlace: true,
+    status: topics.some((id) => ["marriage", "family", "compatibility", "children"].includes(id)),
+    role: topics.some((id) => ["career", "business", "wealth"].includes(id)),
+  };
+}
+
+function calendarLabel(person) {
+  if (person?.calendar === "lunar") return person.leap ? "음력 윤달" : "음력";
+  return "양력";
+}
+
+function timeLabel(person) {
+  if (person?.unknownTime) return "출생시간 모름";
+  if (person?.hour === "" || person?.hour == null) return "미입력";
+  return `${person.hour}시 ${person.minute === "" || person.minute == null ? "0" : person.minute}분`;
 }
 
 function seedPerson(profileForm, reading) {
   return draftPerson(profileForm) || draftPerson(adminFormFromReading(reading));
+}
+
+function fillEmptyPerson(current, incoming) {
+  if (!incoming) return current;
+  const next = { ...current };
+  let changed = false;
+  for (const [key, value] of Object.entries(incoming)) {
+    if (key === "unknownTime") {
+      if (value && !next.unknownTime && (next.hour === "" || next.hour == null)) {
+        next.unknownTime = true;
+        changed = true;
+      }
+      continue;
+    }
+    if (value === "" || value == null || value === false) continue;
+    if (next[key] === "" || next[key] == null) {
+      next[key] = value;
+      changed = true;
+    }
+  }
+  return changed ? next : current;
 }
 
 function toPersonPayload(raw) {
@@ -47,7 +106,8 @@ function toPersonPayload(raw) {
   if (!gender || !surname || !given || !Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
     return null;
   }
-  const unknownTime = Boolean(raw.unknownTime || raw.hour === "" || raw.hour == null);
+  const unknownTime = Boolean(raw.unknownTime);
+  if (!unknownTime && (raw.hour === "" || raw.hour == null)) return null;
   return {
     surname,
     given,
@@ -76,20 +136,27 @@ export default function OrderApplyForm({
   profileForm = null,
   reading = null,
   partnerForm = null,
+  displayPlanName = customerPlanName,
+  reuseHint = false,
+  requireTopics = 0,
+  lockProduct = false,
 }) {
   const plans = useMemo(() => [PLANS.single, PLANS.triple, PLANS.full, PLANS.dual].filter(Boolean), []);
   const [productId, setProductId] = useState(defaultProductId);
-  const [person, setPerson] = useState(() => seedPerson(profileForm, reading) || emptyPerson());
-  const [partner, setPartner] = useState(() => draftPerson(partnerForm) || emptyPerson());
+  const [person, setPerson] = useState(() => seedPerson(profileForm, reading) || { ...emptyPerson(), unknownTime: false });
+  const [partner, setPartner] = useState(() => draftPerson(partnerForm) || { ...emptyPerson(), unknownTime: false });
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
   const [concern, setConcern] = useState(() => String(profileForm?.concern || reading?.concern || "").slice(0, 500));
   const [identity, setIdentity] = useState("");
   const [consent, setConsent] = useState(false);
+  const [confirmedRequired, setConfirmedRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
-  const [seeded, setSeeded] = useState(() => Boolean(seedPerson(profileForm, reading)));
+  const [result, setResult] = useState(() => paymentResultFromOrder(loadPendingPayment(defaultProductId)));
+  const [confirmedPayment, setConfirmedPayment] = useState(false);
+  const [copyNotice, setCopyNotice] = useState("");
+  const submitLock = useRef(false);
 
   useEffect(() => {
     if (defaultProductId && plans.some((plan) => plan.id === defaultProductId)) {
@@ -98,45 +165,84 @@ export default function OrderApplyForm({
   }, [defaultProductId, plans]);
 
   useEffect(() => {
-    if (seeded) return;
     const next = seedPerson(profileForm, reading);
-    if (!next) return;
-    setPerson(next);
-    if (!concern) setConcern(String(profileForm?.concern || reading?.concern || "").slice(0, 500));
-    setSeeded(true);
-  }, [profileForm, reading, seeded, concern]);
+    if (next) setPerson((current) => fillEmptyPerson(current, next));
+    const nextConcern = String(profileForm?.concern || reading?.concern || "").slice(0, 500);
+    if (nextConcern) setConcern((current) => current || nextConcern);
+  }, [profileForm, reading]);
 
   useEffect(() => {
     const next = draftPerson(partnerForm);
     if (!next) return;
-    setPartner((current) => (current.surname || current.year ? current : next));
+    setPartner((current) => fillEmptyPerson(current, next));
   }, [partnerForm]);
 
   const selectedPlan = plans.find((plan) => plan.id === productId) || PLANS.full;
-  const planTitle = customerPlanName(selectedPlan);
+  const planTitle = displayPlanName(selectedPlan);
+  const reusedProfile = Boolean(seedPerson(profileForm, reading));
+  const optionalFields = optionalFieldsFor(productId, selectedTopics);
+  const alreadySubmitted = Boolean(result?.orderNumber);
+  const checkoutUrl = latpeedPayUrl(result?.productId || productId);
+  const paymentEmail = String(result?.email || email || "").trim();
+  const paymentAmount = Number.isFinite(Number(result?.amount))
+    ? `${Number(result.amount).toLocaleString("ko-KR")}원`
+    : formatWon(selectedPlan.price);
+  const paymentProduct = result?.productId ? homePlanName(result.productId) : planTitle;
+
+  useEffect(() => {
+    const pending = loadPendingPayment(productId);
+    if (pending) {
+      setResult((current) => current || paymentResultFromOrder(pending));
+    }
+  }, [productId]);
+
+  async function copyText(label, value) {
+    const text = String(value || "").trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyNotice(`${label}을 복사했습니다.`);
+    } catch {
+      setCopyNotice(`${label} 복사에 실패했습니다. 직접 선택해 복사해 주세요.`);
+    }
+  }
 
   async function onSubmit(event) {
     event.preventDefault();
+    if (submitLock.current || busy || alreadySubmitted) return;
     setError("");
     setResult(null);
     const self = toPersonPayload(person);
     if (!self) {
-      setError("본인 성명, 생년월일, 성별을 확인해 주세요.");
+      setError("필수정보인 성명, 생년월일, 양력·음력, 출생시간 또는 모름, 성별을 확인해 주세요.");
       return;
     }
     const partnerPayload = productId === "dual" ? toPersonPayload(partner) : null;
     if (productId === "dual" && !partnerPayload) {
-      setError("2인 상품은 상대의 성명, 생년월일, 성별도 입력해 주세요.");
+      setError("2인 상품은 상대의 성명, 생년월일, 출생시간 또는 모름, 성별도 입력해 주세요.");
+      return;
+    }
+    if (requireTopics > 0 && selectedTopics.length < requireTopics) {
+      setError(
+        requireTopics === 1
+          ? "개별 맞춤 운세는 주제 1가지를 골라 주세요."
+          : `이 상품은 주제 ${requireTopics}가지를 골라 주세요.`,
+      );
       return;
     }
     if (email.trim().toLowerCase() !== emailConfirm.trim().toLowerCase() || !email.includes("@")) {
-      setError("이메일과 이메일 확인이 같은 주소인지 확인해 주세요.");
+      setError("PDF 수령 이메일과 이메일 확인이 같은 주소인지 확인해 주세요.");
+      return;
+    }
+    if (!confirmedRequired) {
+      setError("결제 전에 필수정보를 확인해 주세요.");
       return;
     }
     if (!consent) {
       setError("맞춤 PDF 제작을 위한 정보 저장에 동의해 주세요.");
       return;
     }
+    submitLock.current = true;
     setBusy(true);
     try {
       const res = await fetch("/api/orders/apply", {
@@ -159,21 +265,41 @@ export default function OrderApplyForm({
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         setError(data.error || "신청에 실패했습니다.");
-        if (data.existingOrderNumber) setResult({ orderNumber: data.existingOrderNumber, duplicate: true });
+        if (data.existingOrder?.orderNumber || data.existingOrderNumber) {
+          const existing = paymentResultFromOrder(
+            data.existingOrder || {
+              orderNumber: data.existingOrderNumber,
+              productId,
+              productLabel: planTitle,
+              amount: selectedPlan.price,
+            },
+            { email: email.trim(), duplicate: true, message: data.error },
+          );
+          setResult(existing);
+          savePendingPayment(existing);
+          setConfirmedPayment(false);
+        }
         return;
       }
-      setResult({ ...data.order, message: data.message || PAYMENT_NOTICE });
+      const nextResult = paymentResultFromOrder(data.order, {
+        email: email.trim(),
+        message: data.message || PAYMENT_NOTICE,
+      });
+      setResult(nextResult);
+      savePendingPayment(nextResult);
+      setConfirmedPayment(false);
       setIdentity("");
       setConsent(false);
     } catch {
       setError("네트워크 오류로 신청하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <section id="order-apply" className="scroll-mt-28 rounded-3xl border border-gold/30 bg-gold/5 p-5 sm:p-6" aria-label="신청 및 결제하기">
+    <section id="order-apply" className="scroll-mt-28 min-w-0 rounded-3xl border border-gold/30 bg-gold/5 p-4 sm:p-6" aria-label="신청 및 결제하기">
       <p className="text-xs tracking-[0.22em] text-gold">신청 · 래피드 결제</p>
       <h3 className="mt-2 font-serif text-2xl text-cream">신청 및 결제하기</h3>
       <p className="mt-3 text-sm leading-7 text-mist">
@@ -183,42 +309,69 @@ export default function OrderApplyForm({
       </p>
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4">
-        <label className="block text-sm text-mist">
-          신청 상품
-          <select
-            value={productId}
-            onChange={(e) => setProductId(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
-          >
-            {plans.map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {customerPlanName(plan)} · {formatWon(plan.price)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {lockProduct ? (
+          <p className="rounded-2xl border border-white/10 bg-night/30 px-4 py-3 text-sm text-cream break-keep">
+            신청 상품 · {planTitle} · {formatWon(selectedPlan.price)}
+          </p>
+        ) : (
+          <label className="block text-sm text-mist">
+            신청 상품
+            <select
+              value={productId}
+              onChange={(e) => setProductId(e.target.value)}
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
+            >
+              {plans.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {displayPlanName(plan)} · {formatWon(plan.price)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="rounded-2xl border border-white/10 bg-night/30 p-4">
-          <PersonFields title="본인" value={person} onChange={setPerson} />
-          <p className="mt-3 text-xs leading-5 text-mist">무료운세에 입력한 출생정보가 있으면 여기에 채워 둡니다. 신청 전에 고칠 수 있습니다.</p>
+          <ApplyPersonFields
+            title="본인"
+            value={person}
+            onChange={setPerson}
+            showHanja={optionalFields.hanja}
+            showBirthPlace={optionalFields.birthPlace}
+            showStatus={optionalFields.status}
+            showRole={optionalFields.role}
+          />
+          <p className="mt-3 text-xs leading-5 text-mist break-keep">
+            {reuseHint && reusedProfile
+              ? "이미 입력했거나 이 기기에 기억해 둔 출생정보를 불러왔습니다. 신청 전에 고칠 수 있습니다."
+              : "무료운세에 입력한 출생정보가 있으면 여기에 채워 둡니다. 신청 전에 고칠 수 있습니다."}
+          </p>
         </div>
 
         {productId === "dual" ? (
           <div className="rounded-2xl border border-white/10 bg-night/30 p-4">
-            <PersonFields title="상대" value={partner} onChange={setPartner} />
+            <ApplyPersonFields
+              title="상대"
+              value={partner}
+              onChange={setPartner}
+              showHanja={optionalFields.hanja}
+              showBirthPlace={optionalFields.birthPlace}
+              showStatus={optionalFields.status}
+              showRole={optionalFields.role}
+            />
           </div>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-3">
+          <p className="text-xs tracking-[0.18em] text-gold">필수정보</p>
           <label className="block text-sm text-mist">
-            이메일
+            PDF 수령 이메일
             <input
               required
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
             />
           </label>
           <label className="block text-sm text-mist">
@@ -229,36 +382,72 @@ export default function OrderApplyForm({
               value={emailConfirm}
               onChange={(e) => setEmailConfirm(e.target.value)}
               autoComplete="email"
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
+            />
+          </label>
+          <label className="block text-sm text-mist">
+            주문조회용 본인 확인 정보
+            <input
+              required
+              value={identity}
+              onChange={(e) => setIdentity(e.target.value)}
+              autoComplete="off"
+              placeholder="연락처 끝자리 또는 생년월일 6~8자리"
+              className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
             />
           </label>
         </div>
 
-        <label className="block text-sm text-mist">
-          고민 내용
-          <textarea
-            value={concern}
-            onChange={(e) => setConcern(e.target.value.slice(0, 500))}
-            rows={3}
-            className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
-            placeholder="가장 궁금한 내용을 적어 주세요. 비워 두셔도 신청할 수 있습니다."
-          />
-        </label>
+        <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+          <p className="text-xs tracking-[0.18em] text-gold">선택정보</p>
+          <label className="block text-sm text-mist">
+            개인적인 고민
+            <textarea
+              value={concern}
+              onChange={(e) => setConcern(e.target.value.slice(0, 500))}
+              rows={3}
+              className="mt-1.5 min-h-24 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
+              placeholder="가장 궁금한 내용을 적어 주세요. 비워 두셔도 신청할 수 있습니다."
+            />
+          </label>
+        </div>
 
-        <label className="block text-sm text-mist">
-          주문조회용 본인 확인 정보
+        <div className="rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3 text-sm text-mist">
+          <p className="text-xs tracking-[0.18em] text-gold">필수정보 확인</p>
+          <ul className="mt-2 space-y-1 break-keep">
+            <li>성명: {`${person.surname || ""}${person.given || ""}` || "미입력"}</li>
+            <li>
+              생년월일: {person.year || "—"}-{person.month || "—"}-{person.day || "—"} · {calendarLabel(person)}
+            </li>
+            <li>출생시간: {timeLabel(person)}</li>
+            <li>성별: {person.gender === "female" ? "여성" : person.gender === "male" ? "남성" : "미입력"}</li>
+            <li>PDF 수령 이메일: {email || "미입력"}</li>
+            {productId === "dual" ? (
+              <li>
+                상대: {`${partner.surname || ""}${partner.given || ""}` || "미입력"} · {partner.year || "—"}-
+                {partner.month || "—"}-{partner.day || "—"}
+              </li>
+            ) : null}
+          </ul>
+        </div>
+
+        <label className="flex min-h-12 items-start gap-3 text-sm text-mist">
           <input
-            required
-            value={identity}
-            onChange={(e) => setIdentity(e.target.value)}
-            autoComplete="off"
-            placeholder="연락처 끝자리 또는 생년월일 6~8자리"
-            className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
+            type="checkbox"
+            className="mt-1 h-5 w-5"
+            checked={confirmedRequired}
+            onChange={(e) => setConfirmedRequired(e.target.checked)}
           />
+          <span className="text-cream">위 필수정보가 맞는지 확인했습니다.</span>
         </label>
 
-        <label className="flex items-start gap-3 text-sm text-mist">
-          <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        <label className="flex min-h-12 items-start gap-3 text-sm text-mist">
+          <input
+            type="checkbox"
+            className="mt-1 h-5 w-5"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+          />
           <span>
             <strong className="text-cream">맞춤 PDF 제작을 위해 위 정보를 저장하는 데 동의합니다.</strong>
             <span className="mt-1 block text-xs leading-5 text-mist/80">
@@ -270,13 +459,36 @@ export default function OrderApplyForm({
           </span>
         </label>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="touch-target inline-flex w-full items-center justify-center rounded-full bg-gold px-5 py-3 text-sm font-medium text-night disabled:opacity-60 sm:w-auto"
-        >
-          {busy ? "접수 중…" : `신청 및 결제하기 · ${planTitle} · ${formatWon(selectedPlan.price)}`}
-        </button>
+        <div className="apply-submit-bar safe-pb sticky bottom-0 z-10 -mx-4 border-t border-gold/30 bg-night/95 px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs text-gold">선택 상품</p>
+              <p className="break-keep text-sm text-cream">
+                {alreadySubmitted ? `${paymentProduct} · ${paymentAmount}` : `${planTitle} · ${formatWon(selectedPlan.price)}`}
+              </p>
+            </div>
+            {alreadySubmitted ? (
+              confirmedPayment ? (
+                <a
+                  href={checkoutUrl}
+                  className="touch-target inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep sm:w-auto sm:px-6"
+                >
+                  래피드 결제 화면으로 이동
+                </a>
+              ) : (
+                <p className="text-sm text-gold break-keep">아래에서 상품명, 금액, 이메일을 확인한 뒤 결제 화면으로 이동해 주세요.</p>
+              )
+            ) : (
+              <button
+                type="submit"
+                disabled={busy}
+                className="touch-target inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep disabled:opacity-60 sm:w-auto sm:px-6"
+              >
+                {busy ? "접수 중…" : "신청 및 결제하기"}
+              </button>
+            )}
+          </div>
+        </div>
       </form>
 
       {error ? (
@@ -288,6 +500,10 @@ export default function OrderApplyForm({
       {result?.orderNumber ? (
         <div className="mt-4 rounded-2xl border border-gold/35 bg-night/40 px-4 py-4 text-sm text-mist">
           <p className="text-xs tracking-[0.2em] text-gold/80">{result.duplicate ? "기존 신청" : "신청 접수"}</p>
+          <p className="mt-2 text-sm leading-7 text-cream">
+            결제 화면으로 이동하기 전에 아래 상품명, 결제금액, PDF 수령 이메일을 확인해 주세요. 출생정보와 고민 내용은
+            래피드로 보내지 않습니다.
+          </p>
           <dl className="mt-3 grid gap-2 sm:grid-cols-2">
             <div>
               <dt className="text-mist/80">주문번호</dt>
@@ -295,34 +511,72 @@ export default function OrderApplyForm({
             </div>
             <div>
               <dt className="text-mist/80">선택 상품</dt>
-              <dd className="mt-0.5 text-cream">{result.productLabel || planTitle}</dd>
+              <dd className="mt-0.5 text-cream">{paymentProduct}</dd>
             </div>
             <div>
               <dt className="text-mist/80">결제 금액</dt>
-              <dd className="mt-0.5 text-cream">
-                {Number.isFinite(Number(result.amount))
-                  ? `${Number(result.amount).toLocaleString("ko-KR")}원`
-                  : formatWon(selectedPlan.price)}
-              </dd>
+              <dd className="mt-0.5 text-cream">{paymentAmount}</dd>
             </div>
             <div>
-              <dt className="text-mist/80">래피드에서 선택할 옵션</dt>
+              <dt className="text-mist/80">PDF 수령 이메일</dt>
+              <dd className="mt-0.5 text-cream break-all">{paymentEmail || "신청 시 입력한 이메일"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-mist/80">래피드에서 확인할 옵션</dt>
               <dd className="mt-0.5 text-gold">{result.latpeedOption || "상품 페이지에서 같은 금액을 선택"}</dd>
             </div>
           </dl>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => copyText("주문번호", result.orderNumber)}
+              className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
+            >
+              주문번호 복사
+            </button>
+            <button
+              type="button"
+              onClick={() => copyText("옵션명", result.latpeedOption)}
+              className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
+            >
+              옵션명 복사
+            </button>
+            {paymentEmail ? (
+              <button
+                type="button"
+                onClick={() => copyText("이메일", paymentEmail)}
+                className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
+              >
+                이메일 복사
+              </button>
+            ) : null}
+          </div>
+          {copyNotice ? <p className="mt-2 text-xs text-gold">{copyNotice}</p> : null}
           <p className="mt-3 text-sm leading-7 text-cream">{result.message || result.paymentNotice || PAYMENT_NOTICE}</p>
           <p className="mt-2 text-xs leading-6">
-            이 신청은 결제 완료가 아닙니다. 아래 페이지에서 위 옵션과 금액을 고르고, 요청사항이 있으면 주문번호를 그대로
-            입력해 주세요. 관리자가 래피드 결제 내역과 이 주문번호를 대조한 뒤에만 결제를 확인합니다.
+            이 신청은 결제 완료가 아닙니다. 래피드에서는 휴대전화 본인 확인, 이름, 이메일, 약관 동의를 그대로 진행합니다.
+            요청란이 있으면 주문번호를 붙여 넣어 주세요. 결제에 실패하거나 뒤로 가면 이 주문번호로 다시 결제할 수 있습니다.
+            관리자가 래피드 결제 내역과 이 주문번호를 대조한 뒤에만 결제를 확인합니다.
           </p>
-          <a
-            href={result.latpeedUrl || LATPEED_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-medium text-night"
-          >
-            래피드에서 결제하기
-          </a>
+          <label className="mt-3 flex min-h-12 items-start gap-3 text-sm text-mist">
+            <input
+              type="checkbox"
+              className="mt-1 h-5 w-5"
+              checked={confirmedPayment}
+              onChange={(e) => setConfirmedPayment(e.target.checked)}
+            />
+            <span className="text-cream">위 상품명, 결제금액, PDF 수령 이메일을 확인했습니다.</span>
+          </label>
+          {confirmedPayment ? (
+            <a
+              href={checkoutUrl}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
+            >
+              래피드 결제 화면으로 이동
+            </a>
+          ) : (
+            <p className="mt-3 text-sm text-gold">확인에 체크하면 해당 상품의 래피드 결제 화면으로 이동할 수 있습니다.</p>
+          )}
         </div>
       ) : null}
     </section>

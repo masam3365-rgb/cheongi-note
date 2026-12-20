@@ -39,6 +39,7 @@ export default function ReadingForm({
   onForgetMemory,
   memoryNotice = "",
   focusYear = null,
+  onDraftChange = null,
 }) {
   const [self, setSelf] = useState(() => ({ ...emptyPerson(), ...(initialSelf || {}) }));
   const [withPartner, setWithPartner] = useState(false);
@@ -61,6 +62,14 @@ export default function ReadingForm({
   useEffect(() => {
     setRemember(Boolean(initialRemember));
   }, [initialRemember]);
+
+  useEffect(() => {
+    onDraftChange?.({
+      ...self,
+      concern: concern.trim().slice(0, 500),
+      partner: withPartner ? partner : null,
+    });
+  }, [self, partner, concern, withPartner, onDraftChange]);
 
   function submit(event) {
     event.preventDefault();

@@ -53,6 +53,9 @@ function errorBody(cause, fallback) {
   };
   if (cause?.code) body.code = String(cause.code);
   if (cause?.existingOrderNumber) body.existingOrderNumber = cause.existingOrderNumber;
+  if (cause?.existingOrder && typeof cause.existingOrder === "object") {
+    body.existingOrder = cause.existingOrder;
+  }
   return body;
 }
 

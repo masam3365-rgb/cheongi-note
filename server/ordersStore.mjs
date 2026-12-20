@@ -438,6 +438,51 @@ function sanitizeReportProfile(body) {
   };
 }
 
+function sameText(left, right) {
+  return String(left || "").trim() === String(right || "").trim();
+}
+
+function samePersonApply(left, right) {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  return (
+    sameText(left.surname, right.surname) &&
+    sameText(left.given, right.given) &&
+    sameText(left.surnameHanja, right.surnameHanja) &&
+    sameText(left.givenHanja, right.givenHanja) &&
+    Number(left.year) === Number(right.year) &&
+    Number(left.month) === Number(right.month) &&
+    Number(left.day) === Number(right.day) &&
+    Boolean(left.unknownTime) === Boolean(right.unknownTime) &&
+    sameText(left.hour, right.hour) &&
+    sameText(left.minute, right.minute) &&
+    Boolean(left.yaja) === Boolean(right.yaja) &&
+    sameText(left.gender, right.gender) &&
+    sameText(left.calendar || "solar", right.calendar || "solar") &&
+    Boolean(left.leap) === Boolean(right.leap) &&
+    sameText(left.status, right.status) &&
+    sameText(left.role, right.role) &&
+    sameText(left.birthPlaceId, right.birthPlaceId)
+  );
+}
+
+function sameSelected(left, right) {
+  const a = Array.isArray(left) ? left.map((item) => String(item).trim()).filter(Boolean).sort() : [];
+  const b = Array.isArray(right) ? right.map((item) => String(item).trim()).filter(Boolean).sort() : [];
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+/** 미결제 주문 재사용은 같은 고객·같은 신청정보일 때만 허용한다. */
+function sameCustomerApplication(order, { customerName, email, reportProfile }) {
+  if (!order?.reportProfile?.person || !reportProfile?.person) return false;
+  if (!sameText(order.customerName, customerName)) return false;
+  if (String(order.contactEmail || "").trim().toLowerCase() !== String(email || "").trim().toLowerCase()) return false;
+  if (!samePersonApply(order.reportProfile.person, reportProfile.person)) return false;
+  if (!samePersonApply(order.reportProfile.partner, reportProfile.partner)) return false;
+  if (!sameSelected(order.reportProfile.selected, reportProfile.selected)) return false;
+  return sameText(order.reportProfile.concern, reportProfile.concern);
+}
+
 function profileTouched(body) {
   if (!body || typeof body !== "object") return false;
   if (body.reportProfile && typeof body.reportProfile === "object") return true;
@@ -764,7 +809,7 @@ export async function createOrder(body) {
 
 /**
  * 홈페이지 고객 신청 — 주문번호 자동 발급 + 관리자 목록 등록.
- * 본인확인 원문은 저장하지 않고 해시만 보관. 당일 동일 본인+상품 중복 신청 거부.
+ * 본인확인 원문은 저장하지 않고 해시만 보관. 당일 동일 고객·동일 신청정보·동일 상품만 기존 주문을 재사용한다.
  */
 export async function createCustomerApplication(body) {
   const customerName = String(body.customerName || "").trim().slice(0, 40);
@@ -816,14 +861,16 @@ export async function createCustomerApplication(body) {
       (item) =>
         item.dedupeHash === dedupe &&
         item.status !== "cancelled_refund" &&
-        String(item.appliedAt || "").slice(0, 10) === new Date().toISOString().slice(0, 10),
+        String(item.appliedAt || "").slice(0, 10) === new Date().toISOString().slice(0, 10) &&
+        sameCustomerApplication(item, { customerName, email, reportProfile }),
     );
     if (dup) {
       const err = new Error(
-        `오늘 이미 같은 상품으로 신청된 주문이 있습니다. 주문번호 ${dup.orderNumber} 로 주문조회해 주세요.`,
+        `오늘 이미 같은 상품으로 신청된 주문이 있습니다. 주문번호 ${dup.orderNumber} 로 기존 주문의 결제를 이어갈 수 있습니다.`,
       );
       err.status = 409;
       err.existingOrderNumber = dup.orderNumber;
+      err.existingOrder = publicOrderView(dup);
       throw err;
     }
 

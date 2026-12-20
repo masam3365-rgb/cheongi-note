@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
 import BusinessFooter, { EmailLink, PhoneLink } from "./components/BusinessFooter";
 import CustomerReviews from "./components/CustomerReviews";
+import HomePaidShop from "./components/HomePaidShop";
 import OrderLookup from "./components/OrderLookup";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
@@ -62,9 +63,19 @@ export default function App() {
   const [adminGate, setAdminGate] = useState(isAdminGateOpen);
   const [focusYear, setFocusYear] = useState(null);
   const [pendingFocusYear, setPendingFocusYear] = useState(null);
+  const [draftForm, setDraftForm] = useState(null);
 
   const rememberedSelf = useMemo(() => personFieldsFromBirthMemory(loadBirthMemory()), [memoryTick, formKey]);
   const canQuickToday = Boolean(rememberedSelf) || hasBirthMemory();
+  const applyProfile = useMemo(() => {
+    if (draftForm?.year && draftForm?.month && draftForm?.day) return draftForm;
+    if (lastForm?.year && lastForm?.month && lastForm?.day) return lastForm;
+    return rememberedSelf;
+  }, [draftForm, lastForm, rememberedSelf]);
+  const applyPartner = draftForm?.partner || lastForm?.partner || null;
+  const handleDraftChange = useCallback((next) => {
+    setDraftForm(next);
+  }, []);
 
   useEffect(() => {
     const sync = () => setAdminGate(isAdminGateOpen());
@@ -118,6 +129,7 @@ export default function App() {
     clearBirthMemory();
     setReading(null);
     setLastForm(null);
+    setDraftForm(null);
     setRequestedTab("home");
     setFormKey((value) => value + 1);
     setMemoryTick((value) => value + 1);
@@ -215,7 +227,15 @@ export default function App() {
   }
 
   function openShop(event) {
-    openTab(event, "shop", "생년월일을 먼저 풀면, 맞춤형 운세 선택과 요금제가 열립니다.");
+    event?.preventDefault?.();
+    setHint("");
+    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function openPaidApply(event) {
+    event?.preventDefault?.();
+    setHint("");
+    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function openCareerGuide(event) {
@@ -233,7 +253,7 @@ export default function App() {
           <a href="#top" className="min-w-0 shrink font-serif text-base tracking-wide text-cream sm:text-lg">
             천기노트
           </a>
-          <nav className="flex max-w-[72%] gap-2 overflow-x-auto sm:max-w-none" aria-label="주요 메뉴">
+          <nav className="flex max-w-[72%] flex-wrap justify-end gap-2 sm:max-w-none" aria-label="주요 메뉴">
             <a
               href="#today"
               onClick={openToday}
@@ -277,47 +297,52 @@ export default function App() {
             <h1 className="mt-4 break-words-tight font-serif text-[2rem] leading-tight text-cream sm:text-5xl lg:text-6xl">
               천기노트
             </h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-mist sm:mt-6 sm:text-base sm:leading-8">
-              생년월일과 현재 고민을 바탕으로 흐름과 선택지를 차분히 풀어보는 맞춤형 명리 노트
+            <p className="mt-5 max-w-xl text-sm leading-7 text-mist break-keep sm:mt-6 sm:text-base sm:leading-8">
+              생년월일과 고민을 바탕으로 흐름과 선택지를 풀어 보는 맞춤형 명리 노트
             </p>
-            <ul className="mt-6 max-w-xl space-y-3 text-sm leading-7 text-cream/90">
+            <ul className="mt-5 max-w-xl space-y-2 text-sm leading-6 text-cream/90">
               <li>
-                <span className="text-gold">· 쉬운 생활 풀이</span> — 어려운 용어 대신 직장·관계·돈·생활 행동으로 이어지는
-                현실적인 조언 제공
+                <span className="text-gold">· 쉬운 생활 풀이</span> — 직장·관계·돈을 쉬운 말로 안내
               </li>
               <li>
-                <span className="text-gold">· 맞춤형 리포트</span> — 선택한 구성에 맞춘 상세 풀이와 PDF/인쇄용 리포트 제공
-              </li>
-              <li>
-                <span className="text-gold">· 차분한 기록 형태</span> — 한 번에 훑어보기 쉬운 구성으로 내 흐름과 점검 포인트를
-                정리
+                <span className="text-gold">· 맞춤형 리포트</span> — 선택한 상품의 PDF를 이메일로 전달
               </li>
             </ul>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <a
-                href="#reading"
-                onClick={() => setPendingFocusYear(null)}
-                className="inline-flex touch-target items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-night"
-              >
-                내 흐름 무료 요약 보기
-              </a>
+            <div className="mt-7 grid min-w-0 gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={open2027}
-                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15"
+                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep sm:px-6"
               >
                 2027년 무료운세 바로 보기
               </button>
               <button
                 type="button"
+                onClick={openPaidApply}
+                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full border border-gold bg-gold/15 px-4 py-3 text-center text-sm font-medium text-gold break-keep sm:px-6"
+              >
+                맞춤 운세 PDF 바로 신청
+              </button>
+            </div>
+            <p className="mt-3 max-w-xl text-xs leading-5 text-mist/90 break-keep">{PDF_DELIVERY_NOTICE}</p>
+            <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+              <a
+                href="#reading"
+                onClick={() => setPendingFocusYear(null)}
+                className="inline-flex touch-target max-w-full items-center rounded-full border border-gold/45 bg-gold/10 px-4 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15 sm:px-6"
+              >
+                내 흐름 무료 요약 보기
+              </a>
+              <button
+                type="button"
                 onClick={openQuickToday}
-                className="inline-flex touch-target items-center rounded-full border border-gold/45 bg-gold/10 px-6 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15"
+                className="inline-flex touch-target max-w-full items-center rounded-full border border-gold/45 bg-gold/10 px-4 py-3 text-sm text-gold transition hover:border-gold hover:bg-gold/15 sm:px-6"
               >
                 오늘의 무료 운세 바로 보기
               </button>
               <a
                 href="#orders"
-                className="inline-flex touch-target items-center rounded-full border border-white/20 px-6 py-3 text-sm text-mist transition hover:border-gold/50 hover:text-gold"
+                className="inline-flex touch-target max-w-full items-center rounded-full border border-white/20 px-4 py-3 text-sm text-mist transition hover:border-gold/50 hover:text-gold sm:px-6"
               >
                 내 신청 내역 확인
               </a>
@@ -336,10 +361,12 @@ export default function App() {
           </div>
         </section>
 
+        <HomePaidShop profileForm={applyProfile} partnerForm={applyPartner} reading={reading} />
+
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {[
             ["오늘의 운세", "매일 바뀌는 일진과 한 주", "#today", openToday],
-            ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 홈페이지 신청", "#reading", openShop],
+            ["맞춤 요금제", "8,000·19,000·29,000·55,000원 · 바로 신청", "#shop", openShop],
             ["10년 세운", "무료 흐름 요약 · 상세는 PDF", "#reading", openTen],
             ["연도·월별 운세", "무료 연·월 요약 · 상세는 PDF", "#year-fortune", openYear],
             ["2027 신년", "2027년 무료운세로 바로 이동", "#year-fortune", open2027],
@@ -417,6 +444,7 @@ export default function App() {
           onForgetMemory={handleForgetMemory}
           memoryNotice={memoryNotice}
           focusYear={pendingFocusYear}
+          onDraftChange={handleDraftChange}
         />
         {adminGate ? <AdminReportPanel form={lastForm} reading={reading} /> : null}
         {reading ? (

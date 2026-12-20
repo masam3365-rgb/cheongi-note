@@ -267,6 +267,39 @@ export function customerPlanName(planOrId) {
   return plan?.label || "";
 }
 
+/** 첫 화면·바로 신청에 쓰는 고객용 상품명. 서버 상품 라벨과 가격은 바꾸지 않는다. */
+export const HOME_PLAN_CARDS = [
+  {
+    id: "single",
+    name: "개별 맞춤 운세",
+    price: PLANS.single.price,
+    desc: "원하는 주제 1가지를 깊게 풀어 드립니다.",
+  },
+  {
+    id: "triple",
+    name: "맞춤 운세 3종 패키지",
+    price: PLANS.triple.price,
+    desc: "관심 있는 운세 3가지를 묶어 신청합니다.",
+  },
+  {
+    id: "full",
+    name: "평생운세 풀 패키지",
+    price: PLANS.full.price,
+    desc: "평생 총운과 주제별 심층 풀이를 한 권으로 받습니다.",
+  },
+  {
+    id: "dual",
+    name: "2인 종합운세 및 궁합",
+    price: PLANS.dual.price,
+    desc: "두 사람의 종합운세와 궁합을 함께 신청합니다.",
+  },
+];
+
+export function homePlanName(planOrId) {
+  const id = typeof planOrId === "string" ? planOrId : planOrId?.id;
+  return HOME_PLAN_CARDS.find((item) => item.id === id)?.name || customerPlanName(planOrId);
+}
+
 export function priceFor(planId, selectedCount) {
   if (planId === "full") return PLANS.full.price;
   if (planId === "triple" || selectedCount >= 2) return PLANS.triple.price;

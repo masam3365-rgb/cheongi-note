@@ -218,6 +218,7 @@ export default function CustomFortuneSystem({
       {notice ? <p className="rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3 text-sm text-gold">{notice}</p> : null}
 
       <OrderApplyForm
+        key={planId}
         defaultProductId={planId}
         selectedTopics={selected}
         profileForm={profileForm}
