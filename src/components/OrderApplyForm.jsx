@@ -143,11 +143,12 @@ export default function OrderApplyForm({
 }) {
   const plans = useMemo(() => [PLANS.single, PLANS.triple, PLANS.full, PLANS.dual].filter(Boolean), []);
   const [productId, setProductId] = useState(defaultProductId);
-  const [person, setPerson] = useState(() => seedPerson(profileForm, reading) || { ...emptyPerson(), unknownTime: false });
-  const [partner, setPartner] = useState(() => draftPerson(partnerForm) || { ...emptyPerson(), unknownTime: false });
+  const [person, setPerson] = useState(() => ({ ...emptyPerson(), unknownTime: false }));
+  const [partner, setPartner] = useState(() => ({ ...emptyPerson(), unknownTime: false }));
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
-  const [concern, setConcern] = useState(() => String(profileForm?.concern || reading?.concern || "").slice(0, 500));
+  const [concern, setConcern] = useState("");
+  const [reuseConsent, setReuseConsent] = useState(false);
   const [identity, setIdentity] = useState("");
   const [consent, setConsent] = useState(false);
   const [confirmedRequired, setConfirmedRequired] = useState(false);
@@ -165,17 +166,14 @@ export default function OrderApplyForm({
   }, [defaultProductId, plans]);
 
   useEffect(() => {
+    if (!reuseConsent) return;
     const next = seedPerson(profileForm, reading);
     if (next) setPerson((current) => fillEmptyPerson(current, next));
     const nextConcern = String(profileForm?.concern || reading?.concern || "").slice(0, 500);
     if (nextConcern) setConcern((current) => current || nextConcern);
-  }, [profileForm, reading]);
-
-  useEffect(() => {
-    const next = draftPerson(partnerForm);
-    if (!next) return;
-    setPartner((current) => fillEmptyPerson(current, next));
-  }, [partnerForm]);
+    const nextPartner = draftPerson(partnerForm);
+    if (nextPartner) setPartner((current) => fillEmptyPerson(current, nextPartner));
+  }, [reuseConsent, profileForm, reading, partnerForm]);
 
   const selectedPlan = plans.find((plan) => plan.id === productId) || PLANS.full;
   const planTitle = displayPlanName(selectedPlan);
@@ -201,7 +199,7 @@ export default function OrderApplyForm({
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      setCopyNotice(`${label}을 복사했습니다.`);
+      setCopyNotice(`${label}를 복사했습니다.`);
     } catch {
       setCopyNotice(`${label} 복사에 실패했습니다. 직접 선택해 복사해 주세요.`);
     }
@@ -225,7 +223,7 @@ export default function OrderApplyForm({
     if (requireTopics > 0 && selectedTopics.length < requireTopics) {
       setError(
         requireTopics === 1
-          ? "개별 맞춤 운세는 주제 1가지를 골라 주세요."
+          ? "기본 운세는 주제 1가지를 골라 주세요."
           : `이 상품은 주제 ${requireTopics}가지를 골라 주세요.`,
       );
       return;
@@ -330,6 +328,20 @@ export default function OrderApplyForm({
           </label>
         )}
 
+        {reusedProfile ? (
+          <label className="flex items-start gap-3 rounded-2xl border border-white/10 bg-night/30 px-4 py-3 text-sm text-mist">
+            <input
+              type="checkbox"
+              checked={reuseConsent}
+              onChange={(e) => setReuseConsent(e.target.checked)}
+              className="mt-1"
+            />
+            <span className="break-keep">
+              무료운세에서 이미 입력한 출생정보를 신청정보에 사용합니다. 동의하지 않으면 아래에 다시 입력합니다.
+            </span>
+          </label>
+        ) : null}
+
         <div className="rounded-2xl border border-white/10 bg-night/30 p-4">
           <ApplyPersonFields
             title="본인"
@@ -341,9 +353,9 @@ export default function OrderApplyForm({
             showRole={optionalFields.role}
           />
           <p className="mt-3 text-xs leading-5 text-mist break-keep">
-            {reuseHint && reusedProfile
-              ? "이미 입력했거나 이 기기에 기억해 둔 출생정보를 불러왔습니다. 신청 전에 고칠 수 있습니다."
-              : "무료운세에 입력한 출생정보가 있으면 여기에 채워 둡니다. 신청 전에 고칠 수 있습니다."}
+            {reuseConsent
+              ? "동의한 출생정보를 불러왔습니다. 신청 전에 고칠 수 있습니다."
+              : "성명, 생년월일, 양력·음력, 출생시간, 성별을 입력해 주세요. 출생시간을 모르면 모름을 선택하세요."}
           </p>
         </div>
 

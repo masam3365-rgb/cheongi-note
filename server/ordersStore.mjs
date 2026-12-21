@@ -12,16 +12,19 @@ import {
 } from "./jsonBlobStore.mjs";
 import {
   acceptedLatpeedOptions,
+  defaultPaymentMethod,
   isChannelPaymentType,
   isComplimentaryOrderType,
   isValidOrderStatus,
   isValidOrderType,
+  isValidPaymentMethod,
   LATPEED_CHECKOUT_URL,
   normalizeLatpeedOption,
   ORDER_TYPES,
   orderTypeLabel,
   orderTypeMeta,
   PAYMENT_NOTICE,
+  paymentMethodLabel,
   PERSONAL_RETENTION_DAYS,
   productPriceLabel,
   statusLabel,
@@ -160,15 +163,36 @@ export function channelPaymentKey(value) {
   return key;
 }
 
+export function resolvePaymentMethod(order) {
+  const stored = String(order?.paymentMethod || "").trim();
+  if (isValidPaymentMethod(stored)) return stored;
+  return defaultPaymentMethod(resolveOrderType(order));
+}
+
+function usesLoosePaymentKey(orderType, paymentMethod) {
+  return paymentMethod === "bank_transfer" || paymentMethod === "channel" || isChannelPaymentType(orderType);
+}
+
 function storedPaymentKey(order) {
   const type = resolveOrderType(order);
-  if (isChannelPaymentType(type)) return channelPaymentKey(order?.paymentNumber);
+  const method = resolvePaymentMethod(order);
+  if (usesLoosePaymentKey(type, method)) return channelPaymentKey(order?.paymentNumber);
   return paymentNumberKey(order?.paymentNumber);
 }
 
-function recordPaymentKey(orderType, value) {
-  if (isChannelPaymentType(orderType)) return channelPaymentKey(value);
+function recordPaymentKey(orderType, value, paymentMethod = "") {
+  if (usesLoosePaymentKey(orderType, paymentMethod)) return channelPaymentKey(value);
   return paymentNumberKey(value);
+}
+
+function appendAudit(order, action, detail = "") {
+  const log = Array.isArray(order.auditLog) ? order.auditLog.slice() : [];
+  log.push({
+    at: new Date().toISOString(),
+    action: String(action || "update").slice(0, 40),
+    detail: String(detail || "").slice(0, 200),
+  });
+  order.auditLog = log.slice(-40);
 }
 
 function parsePaymentAmount(value) {
@@ -184,7 +208,8 @@ function normalizeProductName(value) {
 
 function acceptedPaymentProducts(order) {
   const type = resolveOrderType(order);
-  if (isChannelPaymentType(type) || isComplimentaryOrder(order)) {
+  const method = resolvePaymentMethod(order);
+  if (isChannelPaymentType(type) || isComplimentaryOrder(order) || method === "bank_transfer") {
     const priced = productPriceLabel(order?.productId);
     const names = [
       order?.productLabel,
@@ -199,8 +224,17 @@ function acceptedPaymentProducts(order) {
   return acceptedLatpeedOptions(order?.productId, order?.latpeedOption);
 }
 
-function paymentFieldCopy(orderType) {
-  if (isChannelPaymentType(orderType)) {
+function paymentFieldCopy(orderType, paymentMethod = "") {
+  if (paymentMethod === "bank_transfer") {
+    return {
+      number: "입금 확인번호는 4자 이상으로 입력해 주세요.",
+      amount: "입금 금액을 입력해 주세요.",
+      product: "입금과 대조한 상품명을 입력해 주세요.",
+      payer: "입금자 정보를 2자 이상 입력해 주세요.",
+      required: "입금 확인번호, 입금 금액, 상품, 입금자 정보를 모두 입력해야 결제 확인으로 처리할 수 있습니다.",
+    };
+  }
+  if (isChannelPaymentType(orderType) || paymentMethod === "channel") {
     const label = orderTypeLabel(orderType);
     return {
       number: `${label} 확인번호는 4자 이상으로 입력해 주세요.`,
@@ -225,13 +259,13 @@ function paymentFieldCopy(orderType) {
  * 일부만 있으면 거절해서 메모 한 줄로 결제 완료 처리되지 않게 한다.
  * 홈페이지는 래피드 번호, 당근·크몽·기타는 해당 채널 확인번호를 받는다.
  */
-export function parsePaymentRecord(body, orderType = "homepage") {
+export function parsePaymentRecord(body, orderType = "homepage", paymentMethod = "") {
   if (!body || typeof body !== "object") return null;
-  if (isComplimentaryOrderType(orderType)) return null;
+  if (isComplimentaryOrderType(orderType) || paymentMethod === "none") return null;
   const touched = ["paymentNumber", "paymentAmount", "paymentProduct", "payerName"].some((key) => key in body);
   if (!touched) return null;
-  const copy = paymentFieldCopy(orderType);
-  const paymentNumber = recordPaymentKey(orderType, body.paymentNumber);
+  const copy = paymentFieldCopy(orderType, paymentMethod);
+  const paymentNumber = recordPaymentKey(orderType, body.paymentNumber, paymentMethod);
   if (!paymentNumber) {
     throwStatus(copy.number, 400, "PAYMENT_NUMBER");
   }
@@ -261,7 +295,13 @@ export function assertPaymentRecord(store, order, record) {
   const accepted = acceptedPaymentProducts(order);
   if (!accepted.includes(record.paymentProduct)) {
     const type = resolveOrderType(order);
-    const kind = isChannelPaymentType(type) ? `${orderTypeLabel(type)} 상품` : "래피드 선택 상품";
+    const method = resolvePaymentMethod(order);
+    const kind =
+      method === "bank_transfer"
+        ? "입금 대조 상품"
+        : isChannelPaymentType(type)
+          ? `${orderTypeLabel(type)} 상품`
+          : "래피드 선택 상품";
     throwStatus(
       `${kind}이 이 주문 옵션(${accepted.join(" 또는 ") || "없음"})과 다릅니다. 결제 확인으로 처리하지 않았습니다.`,
       409,
@@ -578,7 +618,15 @@ function adminOrderView(order) {
     orderType: resolveOrderType(order),
     orderTypeLabel: orderTypeLabel(resolveOrderType(order)),
     orderTypeStored: Boolean(order.orderType),
-    paymentKind: orderTypeMeta(resolveOrderType(order)).paymentKind,
+    paymentKind:
+      resolvePaymentMethod(order) === "bank_transfer"
+        ? "bank_transfer"
+        : orderTypeMeta(resolveOrderType(order)).paymentKind,
+    paymentMethod: resolvePaymentMethod(order),
+    paymentMethodLabel: paymentMethodLabel(resolvePaymentMethod(order)),
+    cashReceiptStatus: order.cashReceiptStatus || "none",
+    cashReceiptNote: order.cashReceiptNote || "",
+    auditLog: Array.isArray(order.auditLog) ? order.auditLog : [],
     contactEmail: order.contactEmail || "",
     paymentConfirmed: isPaymentConfirmed(order),
     fulfillmentApproved: isFulfillmentApproved(order),
@@ -605,6 +653,7 @@ function adminOrderView(order) {
     pdfPreparedAt: order.pdfPreparedAt || null,
     emailSent: Boolean(order.emailSentAt),
     emailSentAt: order.emailSentAt || null,
+    emailRetryNeeded: Boolean(order.emailRetryNeeded),
     inquiryOpen: Boolean(order.inquiryOpen),
     personalDataPurgedAt: order.personalDataPurgedAt || null,
     deletionRequestedAt: order.deletionRequestedAt || null,
@@ -735,7 +784,10 @@ export async function createOrder(body) {
     let amountValue = Number.isFinite(amount) ? amount : 0;
     if (orderType === "free_trial") amountValue = 0;
     if (orderType === "admin_test" && priced) amountValue = priced.amount;
-    const paymentRecord = parsePaymentRecord(body, orderType);
+    const paymentMethod = isValidPaymentMethod(body.paymentMethod)
+      ? String(body.paymentMethod).trim()
+      : defaultPaymentMethod(orderType);
+    const paymentRecord = parsePaymentRecord(body, orderType, paymentMethod);
     const draft = {
       id: "",
       amount: amountValue,
@@ -743,6 +795,7 @@ export async function createOrder(body) {
       productLabel,
       latpeedOption: priced?.latpeedOption || "",
       orderType,
+      paymentMethod,
     };
     if (complimentary) {
       if (PAID_STATUSES.has(status) && !complimentaryApprovalRequested(body)) {
@@ -754,7 +807,7 @@ export async function createOrder(body) {
       }
     } else if (PAID_STATUSES.has(status)) {
       if (!paymentRecord) {
-        throwStatus(paymentFieldCopy(orderType).required, 409, "PAYMENT_RECORD_REQUIRED");
+        throwStatus(paymentFieldCopy(orderType, paymentMethod).required, 409, "PAYMENT_RECORD_REQUIRED");
       }
       assertPaymentRecord(store, draft, paymentRecord);
     }
@@ -775,6 +828,9 @@ export async function createOrder(body) {
       channel: String(body.channel || orderTypeMeta(orderType).channel).trim().slice(0, 40),
       source: String(body.source || "admin").trim().slice(0, 20),
       orderType,
+      paymentMethod,
+      cashReceiptStatus: String(body.cashReceiptStatus || "none").trim().slice(0, 20) || "none",
+      cashReceiptNote: String(body.cashReceiptNote || "").trim().slice(0, 200),
       countsTowardSales: !complimentary,
       latpeedOption: priced?.latpeedOption || "",
       paymentNumber: "",
@@ -786,8 +842,10 @@ export async function createOrder(body) {
       fulfillmentApprovedAt: null,
       contactEmail: "",
       reportProfile: null,
+      auditLog: [],
     };
     applyOrderTypeFields(order, orderType);
+    appendAudit(order, "created", `${orderTypeLabel(orderType)} · ${statusLabel(status)}`);
     if (!complimentary && body.amount != null && orderType !== "free_trial") {
       order.amount = amountValue;
     }
@@ -899,6 +957,9 @@ export async function createCustomerApplication(body) {
       orderType: "homepage",
       countsTowardSales: true,
       contactEmail: email,
+      paymentMethod: "latpeed",
+      cashReceiptStatus: "none",
+      cashReceiptNote: "",
       latpeedOption: priced.latpeedOption,
       latpeedUrl: LATPEED_CHECKOUT_URL,
       paymentConfirmedAt: null,
@@ -911,7 +972,9 @@ export async function createCustomerApplication(body) {
       emailSentAt: null,
       inquiryOpen: false,
       reportProfile,
+      auditLog: [],
     };
+    appendAudit(order, "created", "홈페이지 신청");
     store.orders.unshift(order);
     return {
       ...publicOrderView(order),
@@ -1011,8 +1074,24 @@ export async function updateOrder(id, body) {
 
     applyAdminContactAndProfile(next, body);
 
+    if (body.paymentMethod != null) {
+      if (!isValidPaymentMethod(body.paymentMethod)) {
+        throwStatus("허용되지 않은 결제방법입니다.", 400, "PAYMENT_METHOD");
+      }
+      next.paymentMethod = String(body.paymentMethod).trim();
+    } else if (!next.paymentMethod) {
+      next.paymentMethod = defaultPaymentMethod(resolveOrderType(next));
+    }
+    if (body.cashReceiptStatus != null) {
+      next.cashReceiptStatus = String(body.cashReceiptStatus || "none").trim().slice(0, 20) || "none";
+    }
+    if (body.cashReceiptNote != null) {
+      next.cashReceiptNote = String(body.cashReceiptNote || "").trim().slice(0, 200);
+    }
+
     const orderType = resolveOrderType(next);
     const complimentary = isComplimentaryOrderType(orderType);
+    const paymentMethod = resolvePaymentMethod(next);
     if (complimentary) {
       next.paymentConfirmedAt = null;
       if (complimentaryApprovalRequested(body)) {
@@ -1030,12 +1109,12 @@ export async function updateOrder(id, body) {
       }
     }
 
-    const paymentRecord = complimentary ? null : parsePaymentRecord(body, orderType);
+    const paymentRecord = complimentary ? null : parsePaymentRecord(body, orderType, paymentMethod);
     const becomingPaid = !complimentary && PAID_STATUSES.has(next.status) && !isPaymentConfirmed(current);
     if (becomingPaid) {
       if (!paymentRecord) {
         throwStatus(
-          `${paymentFieldCopy(orderType).required} 신청만으로 결제 완료 처리되지 않습니다.`,
+          `${paymentFieldCopy(orderType, paymentMethod).required} 신청만으로 결제 완료 처리되지 않습니다.`,
           409,
           "PAYMENT_RECORD_REQUIRED",
         );
@@ -1043,9 +1122,11 @@ export async function updateOrder(id, body) {
       assertPaymentRecord(store, next, paymentRecord);
       applyPaymentRecord(next, paymentRecord);
       next.paymentConfirmedAt = next.paymentConfirmedAt || now;
+      appendAudit(next, "payment_confirmed", paymentMethodLabel(paymentMethod));
     } else if (paymentRecord && isPaymentConfirmed(current) && !complimentary) {
       assertPaymentRecord(store, next, paymentRecord);
       applyPaymentRecord(next, paymentRecord);
+      appendAudit(next, "payment_record_updated", paymentMethodLabel(paymentMethod));
     } else if (paymentRecord) {
       throwStatus("결제 확인으로 바꾸기 전에는 결제번호를 주문에 연결하지 않습니다.", 409, "PAYMENT_RECORD_BEFORE_CONFIRM");
     }
@@ -1054,21 +1135,51 @@ export async function updateOrder(id, body) {
       if (!canGeneratePaidReport(next)) {
         throwStatus(
           complimentary
-            ? "승인 전에는 PDF 제작 완료로 표시할 수 없습니다."
-            : "결제 확인 전에는 PDF 제작 완료로 표시할 수 없습니다.",
+            ? "승인 전에는 PDF 생성 완료로 표시할 수 없습니다."
+            : "결제 확인 전에는 PDF 생성 완료로 표시할 수 없습니다.",
           409,
           "PDF_BEFORE_PAYMENT",
         );
       }
       next.pdfPreparedAt = next.pdfPreparedAt || now;
-      if (next.status === "payment_confirmed" || next.status === "analyzing") next.status = "pdf_ready";
+      if (
+        next.status === "payment_confirmed" ||
+        next.status === "analyzing" ||
+        next.status === "needs_retry"
+      ) {
+        next.status = "pdf_ready";
+      }
+      appendAudit(next, "pdf_prepared", "PDF 생성 완료");
+    }
+    if (body.pdfRetry === true) {
+      if (!canGeneratePaidReport(next)) {
+        throwStatus("결제 확인 전에는 PDF를 다시 만들 수 없습니다.", 409, "PDF_BEFORE_PAYMENT");
+      }
+      next.status = "needs_retry";
+      appendAudit(next, "pdf_retry", "기존 주문을 유지하고 PDF를 다시 준비");
     }
     if (body.emailSent === true) {
       if (!next.pdfPreparedAt && next.status !== "pdf_ready" && next.status !== "delivered") {
-        throwStatus("PDF 제작 완료 표시 후에 이메일 발송을 기록할 수 있습니다.", 409, "EMAIL_BEFORE_PDF");
+        throwStatus("PDF 생성 완료 표시 후에 이메일 발송을 기록할 수 있습니다.", 409, "EMAIL_BEFORE_PDF");
       }
-      next.emailSentAt = next.emailSentAt || now;
+      if (next.emailSentAt && !next.emailRetryNeeded && body.emailRetry !== true) {
+        throwStatus("이미 이메일 발송이 기록된 주문입니다. 재발송이 필요하면 재처리를 먼저 선택해 주세요.", 409, "EMAIL_ALREADY_SENT");
+      }
+      next.emailSentAt = now;
+      next.emailRetryNeeded = false;
       next.status = "delivered";
+      appendAudit(next, "email_sent", "이메일 발송 완료");
+    }
+    if (body.emailRetry === true) {
+      next.emailRetryNeeded = true;
+      next.status = "needs_retry";
+      appendAudit(next, "email_retry", "기존 주문을 유지하고 이메일 재처리");
+    }
+    if (body.status != null && body.status !== current.status) {
+      appendAudit(next, "status", `${statusLabel(current.status)} → ${statusLabel(next.status)}`);
+    }
+    if (body.orderType != null && resolveOrderType(current) !== resolveOrderType(next)) {
+      appendAudit(next, "order_type", `${orderTypeLabel(resolveOrderType(current))} → ${orderTypeLabel(resolveOrderType(next))}`);
     }
     next.updatedAt = new Date().toISOString();
     store.orders[idx] = next;

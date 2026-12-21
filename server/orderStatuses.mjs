@@ -2,12 +2,13 @@
 
 export const ORDER_STATUSES = [
   { id: "received", label: "신청 접수" },
-  { id: "awaiting_payment", label: "입금 확인 대기" },
-  { id: "payment_confirmed", label: "입금 확인 완료" },
-  { id: "analyzing", label: "운세 분석 중" },
-  { id: "pdf_ready", label: "PDF 제작 완료" },
-  { id: "delivered", label: "고객 전달 완료" },
+  { id: "awaiting_payment", label: "결제 대기" },
+  { id: "payment_confirmed", label: "결제 확인" },
+  { id: "analyzing", label: "분석 진행 중" },
+  { id: "pdf_ready", label: "PDF 생성 완료" },
+  { id: "delivered", label: "이메일 발송 완료" },
   { id: "cancelled_refund", label: "취소 및 환불" },
+  { id: "needs_retry", label: "오류 및 재처리 필요" },
 ];
 
 const BY_ID = Object.fromEntries(ORDER_STATUSES.map((item) => [item.id, item]));
@@ -72,10 +73,38 @@ export const ORDER_TYPES = [
   { id: "homepage", label: "홈페이지 결제", channel: "site", paymentKind: "latpeed" },
   { id: "daangn", label: "당근 결제", channel: "daangn", paymentKind: "channel" },
   { id: "kmong", label: "크몽 결제", channel: "kmong", paymentKind: "channel" },
+  { id: "threads", label: "스레드 신청", channel: "threads", paymentKind: "channel" },
+  { id: "instagram", label: "인스타그램 신청", channel: "instagram", paymentKind: "channel" },
+  { id: "phone", label: "전화 신청", channel: "phone", paymentKind: "channel" },
   { id: "other", label: "기타 결제", channel: "other", paymentKind: "channel" },
   { id: "free_trial", label: "무료 체험", channel: "free_trial", paymentKind: "none" },
   { id: "admin_test", label: "관리자 테스트", channel: "admin_test", paymentKind: "none" },
 ];
+
+/** 계좌이체는 정책 확인 전까지 고객 화면에 계좌번호를 노출하지 않는다. */
+export const BANK_TRANSFER_PUBLIC_ENABLED = false;
+
+export const PAYMENT_METHODS = [
+  { id: "latpeed", label: "래피드 카드결제" },
+  { id: "channel", label: "해당 채널 결제" },
+  { id: "bank_transfer", label: "계좌이체(관리자 확인)" },
+  { id: "none", label: "결제 없음" },
+];
+
+export function isValidPaymentMethod(id) {
+  return PAYMENT_METHODS.some((item) => item.id === String(id || "").trim());
+}
+
+export function paymentMethodLabel(id) {
+  return PAYMENT_METHODS.find((item) => item.id === String(id || "").trim())?.label || "미지정";
+}
+
+export function defaultPaymentMethod(orderType) {
+  const kind = orderTypeMeta(orderType).paymentKind;
+  if (kind === "none") return "none";
+  if (kind === "channel") return "channel";
+  return "latpeed";
+}
 
 const ORDER_TYPE_BY_ID = Object.fromEntries(ORDER_TYPES.map((item) => [item.id, item]));
 

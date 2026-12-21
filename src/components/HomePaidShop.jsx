@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CUSTOM_CATALOG, HOME_PLAN_CARDS, PLANS, formatWon, homePlanName } from "../lib/customFortune.js";
 import { loadPendingPayment } from "../lib/latpeedCheckout.js";
+import { HOMEPAGE_PAYMENT_NOTICE } from "../lib/paymentPolicy.js";
 import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
 import OrderApplyForm from "./OrderApplyForm";
 
@@ -18,20 +19,20 @@ function pendingPlanId() {
 
 export default function HomePaidShop({ profileForm = null, partnerForm = null, reading = null }) {
   const restoredPlanId = pendingPlanId();
-  const [planId, setPlanId] = useState(restoredPlanId || "full");
-  const [selected, setSelected] = useState(() => defaultTopics(restoredPlanId || "full"));
+  const [planId, setPlanId] = useState(restoredPlanId);
+  const [selected, setSelected] = useState(() => defaultTopics(restoredPlanId));
   const [showApply, setShowApply] = useState(Boolean(restoredPlanId));
   const [notice, setNotice] = useState("");
 
-  const plan = PLANS[planId] || PLANS.full;
+  const plan = planId ? PLANS[planId] : null;
   const needsTopics = planId === "single" || planId === "triple";
   const topicLimit = planId === "single" ? 1 : planId === "triple" ? 3 : CUSTOM_CATALOG.length;
-  const pendingOrder = loadPendingPayment(planId);
+  const pendingOrder = planId ? loadPendingPayment(planId) : null;
 
   function openApply(nextId) {
-    const id = PLANS[nextId] ? nextId : "full";
-    setPlanId(id);
-    setSelected(defaultTopics(id));
+    if (!PLANS[nextId]) return;
+    setPlanId(nextId);
+    setSelected(defaultTopics(nextId));
     setShowApply(true);
     setNotice("");
     window.setTimeout(() => {
@@ -46,8 +47,8 @@ export default function HomePaidShop({ profileForm = null, partnerForm = null, r
       if (current.length >= topicLimit) {
         setNotice(
           planId === "single"
-            ? "개별 맞춤 운세는 주제 1가지만 고를 수 있습니다."
-            : "맞춤 운세 3종 패키지는 주제 3가지까지 고를 수 있습니다.",
+            ? "기본 운세는 주제 1가지만 고를 수 있습니다."
+            : "종합 운세는 주제 3가지까지 고를 수 있습니다.",
         );
         return [...current.slice(1), id];
       }
@@ -67,10 +68,17 @@ export default function HomePaidShop({ profileForm = null, partnerForm = null, r
       <p className="text-xs tracking-[0.22em] text-gold">맞춤 운세 PDF</p>
       <h2 className="mt-2 break-keep font-serif text-2xl text-cream sm:text-3xl">상품을 고르고 바로 신청하세요</h2>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-mist break-keep">
-        무료운세를 먼저 보지 않아도 됩니다. 상품을 고른 뒤 신청정보를 입력하면 주문번호가 발급됩니다. 결제는 래피드에서
-        진행합니다.
+        동양 10대 역학과 서양 점성술로, 이해하기 쉬운 생활 중심의 사주 풀이를 제공합니다. 무료운세를 먼저 보지 않아도
+        됩니다. 상품을 고른 뒤 신청정보를 입력하면 주문번호가 발급됩니다. {HOMEPAGE_PAYMENT_NOTICE}
       </p>
       <p className="mt-2 max-w-3xl text-sm leading-7 text-gold break-keep">{PDF_DELIVERY_NOTICE}</p>
+      <p className="mt-2 max-w-3xl text-sm leading-7 text-mist break-keep">
+        구매 전 구성은{" "}
+        <a href="/samples/paid-report-sample.html" className="text-gold underline-offset-2 hover:underline">
+          가상 인물 샘플 보고서
+        </a>
+        로 확인할 수 있습니다. 실제 고객의 개인정보와 사주 내용은 공개하지 않습니다.
+      </p>
 
       <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {HOME_PLAN_CARDS.map((item) => {
@@ -84,20 +92,23 @@ export default function HomePaidShop({ profileForm = null, partnerForm = null, r
             >
               <h3 className="break-keep font-serif text-lg leading-7 text-cream">{item.name}</h3>
               <p className="mt-1 text-base text-gold">{formatWon(item.price)}</p>
-              <p className="mt-2 flex-1 text-sm leading-6 text-mist break-keep">{item.desc}</p>
+              <p className="mt-2 text-sm leading-6 text-mist break-keep">{item.desc}</p>
+              <p className="mt-2 text-xs leading-5 text-cream/90 break-keep">{item.items}</p>
+              <p className="mt-1 text-xs leading-5 text-mist break-keep">{item.pages}</p>
+              <p className="mt-1 flex-1 text-xs leading-5 text-mist break-keep">{item.delivery}</p>
               <button
                 type="button"
                 onClick={() => openApply(item.id)}
                 className="touch-target mt-4 inline-flex w-full items-center justify-center rounded-full bg-gold px-3 py-2.5 text-sm font-medium text-night"
               >
-                바로 신청하기
+                간편 신청
               </button>
             </article>
           );
         })}
       </div>
 
-      {showApply ? (
+      {showApply && plan ? (
         <div className="mt-6 min-w-0 space-y-4">
           {pendingOrder?.orderNumber ? (
             <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm leading-7 text-cream break-keep">
@@ -150,7 +161,9 @@ export default function HomePaidShop({ profileForm = null, partnerForm = null, r
             lockProduct
           />
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-5 text-sm leading-7 text-mist break-keep">원하는 상품의 간편 신청을 누르면 신청정보 입력으로 이어집니다.</p>
+      )}
     </section>
   );
 }

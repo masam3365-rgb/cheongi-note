@@ -35,6 +35,9 @@ const EMPTY_FORM = {
   status: "received",
   channel: "site",
   orderType: "homepage",
+  paymentMethod: "latpeed",
+  cashReceiptStatus: "none",
+  cashReceiptNote: "",
   contactEmail: "",
   note: "",
   concern: "",
@@ -53,10 +56,26 @@ const ORDER_TYPE_FALLBACK = [
   { id: "homepage", label: "홈페이지 결제", paymentKind: "latpeed" },
   { id: "daangn", label: "당근 결제", paymentKind: "channel" },
   { id: "kmong", label: "크몽 결제", paymentKind: "channel" },
+  { id: "threads", label: "스레드 신청", paymentKind: "channel" },
+  { id: "instagram", label: "인스타그램 신청", paymentKind: "channel" },
+  { id: "phone", label: "전화 신청", paymentKind: "channel" },
   { id: "other", label: "기타 결제", paymentKind: "channel" },
   { id: "free_trial", label: "무료 체험", paymentKind: "none" },
   { id: "admin_test", label: "관리자 테스트", paymentKind: "none" },
 ];
+
+const PAYMENT_METHOD_OPTIONS = [
+  { id: "latpeed", label: "래피드 카드결제" },
+  { id: "channel", label: "해당 채널 결제" },
+  { id: "bank_transfer", label: "계좌이체(관리자 확인)" },
+  { id: "none", label: "결제 없음" },
+];
+
+function defaultPaymentMethod(orderType) {
+  if (orderType === "free_trial" || orderType === "admin_test") return "none";
+  if (orderType === "homepage") return "latpeed";
+  return "channel";
+}
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -159,6 +178,14 @@ function canFulfill(item) {
 }
 
 function paymentCopy(item) {
+  if (item?.paymentKind === "bank_transfer" || item?.paymentMethod === "bank_transfer") {
+    return {
+      number: "입금 확인번호",
+      product: "입금 대조 상품",
+      confirm: "입금 확인",
+      hint: "실제 입금 내역의 확인번호, 입금 금액, 상품, 입금자를 대조한 뒤에만 결제 확인으로 바꾸세요. 입금액과 주문금액이 같아야 합니다.",
+    };
+  }
   if (item?.paymentKind === "channel") {
     const label = item.orderTypeLabel || "채널";
     return {
@@ -346,6 +373,11 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
   const [persistHint, setPersistHint] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentDrafts, setPaymentDrafts] = useState({});
+  const [filterType, setFilterType] = useState("");
+  const [filterProduct, setFilterProduct] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterDate, setFilterDate] = useState("");
+  const [filterPaid, setFilterPaid] = useState("");
 
   const refresh = useCallback(async () => {
     if (!authed) return;
@@ -386,6 +418,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     setForm((prev) => ({
       ...prev,
       orderType,
+      paymentMethod: defaultPaymentMethod(orderType),
       amount: orderType === "free_trial" ? 0 : preset?.amount ?? prev.amount,
     }));
   }
@@ -402,6 +435,9 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       status: item.status || "received",
       channel: item.channel || "",
       orderType: item.orderType || "homepage",
+      paymentMethod: item.paymentMethod || defaultPaymentMethod(item.orderType || "homepage"),
+      cashReceiptStatus: item.cashReceiptStatus || "none",
+      cashReceiptNote: item.cashReceiptNote || "",
       contactEmail: item.contactEmail || "",
       note: item.note || "",
       concern: item.reportProfile?.concern || "",
@@ -444,6 +480,9 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
         status: form.status,
         channel: form.channel,
         orderType: form.orderType,
+        paymentMethod: form.paymentMethod,
+        cashReceiptStatus: form.cashReceiptStatus,
+        cashReceiptNote: form.cashReceiptNote,
         contactEmail: form.contactEmail,
         note: form.note,
         ...formProfilePayload(),
@@ -703,13 +742,22 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
 
   const detail = orders.find((o) => o.id === detailId) || null;
   const typeOptions = orderTypes.length ? orderTypes : ORDER_TYPE_FALLBACK;
+  const visibleOrders = orders.filter((item) => {
+    if (filterType && (item.orderType || "homepage") !== filterType) return false;
+    if (filterProduct && item.productId !== filterProduct) return false;
+    if (filterStatus && item.status !== filterStatus) return false;
+    if (filterDate && String(item.appliedAt || "").slice(0, 10) !== filterDate) return false;
+    if (filterPaid === "paid" && !item.paymentConfirmed && item.paymentKind !== "none") return false;
+    if (filterPaid === "unpaid" && (item.paymentConfirmed || item.paymentKind === "none")) return false;
+    return true;
+  });
 
   return (
     <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs tracking-[0.22em] text-gold/90">주문·진행 상태</p>
-          <h3 className="mt-1 font-serif text-xl text-cream">신청 목록 · 사주풀이</h3>
+          <h3 className="mt-1 font-serif text-xl text-cream">직접 신청 고객 등록 · 신청 목록</h3>
         </div>
         <button
           type="button"
@@ -721,9 +769,11 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       </div>
       {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
       <p className="mt-2 text-xs leading-5 text-mist/70">
-        사이트 신청은 결제 완료가 아닙니다. 홈페이지 주문은 래피드 결제 정보를, 당근·크몽·기타 주문은 해당 채널 결제
-        확인을 마친 뒤에만 유료 PDF를 만듭니다. 무료 체험과 관리자 테스트는 결제 없이 승인하면 선택한 상품의 전체
-        사주풀이와 PDF를 만들 수 있습니다. 무료 체험은 0원이며 정상 매출에 넣지 않습니다.
+        사이트 신청은 결제 완료가 아닙니다. 홈페이지 주문은 래피드 결제 정보를, 당근·크몽·스레드·인스타그램·전화·기타
+        주문은 해당 채널 결제 확인을 마친 뒤에만 유료 PDF를 만듭니다. 계좌이체는 관리자가 실제 입금을 확인한 뒤에만
+        결제 확인으로 바꿉니다. 당근 고객에게 계좌번호나 외부 결제 링크를 자동 안내하지 않습니다. 무료 체험과 관리자
+        테스트는 결제 없이 승인하면 선택한 상품의 전체 사주풀이와 PDF를 만들 수 있습니다. 무료 체험은 0원이며 정상
+        매출에 넣지 않습니다.
       </p>
       {salesSummary ? (
         <p className="mt-2 text-xs leading-5 text-cream">
@@ -763,7 +813,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           />
         </label>
         <label className="text-sm text-mist">
-          주문 유형
+          신청 경로
           <select
             value={form.orderType}
             onChange={(e) => applyOrderType(e.target.value)}
@@ -775,6 +825,41 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="text-sm text-mist">
+          결제방법
+          <select
+            value={form.paymentMethod}
+            onChange={(e) => patch("paymentMethod", e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            {PAYMENT_METHOD_OPTIONS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-mist">
+          현금영수증
+          <select
+            value={form.cashReceiptStatus}
+            onChange={(e) => patch("cashReceiptStatus", e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="none">해당 없음</option>
+            <option value="requested">발급 요청</option>
+            <option value="issued">발급 완료</option>
+          </select>
+        </label>
+        <label className="text-sm text-mist">
+          현금영수증 메모
+          <input
+            value={form.cashReceiptNote}
+            onChange={(e) => patch("cashReceiptNote", e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+            placeholder="발급 여부·확인 메모"
+          />
         </label>
         <label className="text-sm text-mist">
           상품
@@ -855,7 +940,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
         </label>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button type="submit" disabled={busy} className="rounded-full bg-gold px-4 py-2 text-sm text-night disabled:opacity-60">
-            {form.id ? "주문 저장" : "수동 주문 등록"}
+            {form.id ? "주문 저장" : "직접 신청 고객 등록"}
           </button>
           {form.id ? (
             <button type="button" onClick={resetForm} className="rounded-full border border-white/25 px-4 py-2 text-sm text-mist">
@@ -867,13 +952,82 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
 
       {message ? <p className="mt-3 text-sm text-gold/90">{message}</p> : null}
 
+      <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <label className="text-xs text-mist">
+          신청 경로
+          <select
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            {typeOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-mist">
+          상품
+          <select
+            value={filterProduct}
+            onChange={(e) => setFilterProduct(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            {PRODUCT_PRESETS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-mist">
+          진행 상태
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            {(statuses.length ? statuses : []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-mist">
+          주문일자
+          <input
+            type="date"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          />
+        </label>
+        <label className="text-xs text-mist">
+          결제 상태
+          <select
+            value={filterPaid}
+            onChange={(e) => setFilterPaid(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            <option value="paid">결제 확인</option>
+            <option value="unpaid">결제 대기</option>
+          </select>
+        </label>
+      </div>
+
       <ul className="mt-5 space-y-3">
-        {orders.length === 0 ? (
+        {visibleOrders.length === 0 ? (
           <li className="rounded-2xl border border-dashed border-white/15 px-4 py-6 text-center text-sm text-mist">
-            등록된 주문이 없습니다.
+            조건에 맞는 주문이 없습니다.
           </li>
         ) : (
-          orders.map((item) => {
+          visibleOrders.map((item) => {
             const copy = paymentCopy(item);
             const complimentary = item.paymentKind === "none";
             return (
@@ -1101,15 +1255,31 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                     onClick={() => patchFulfillment(item.id, { pdfPrepared: true })}
                     className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
                   >
-                    PDF 제작 완료
+                    PDF 생성 완료
                   </button>
                   <button
                     type="button"
-                    disabled={busy || !item.pdfPrepared || item.emailSent}
+                    disabled={busy || !item.pdfPrepared || (item.emailSent && !item.emailRetryNeeded)}
                     onClick={() => patchFulfillment(item.id, { emailSent: true })}
                     className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
                   >
                     이메일 발송 완료
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !canFulfill(item)}
+                    onClick={() => patchFulfillment(item.id, { pdfRetry: true })}
+                    className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
+                  >
+                    PDF 재처리
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !item.pdfPrepared}
+                    onClick={() => patchFulfillment(item.id, { emailRetry: true })}
+                    className="rounded-full border border-white/20 px-3 py-1 disabled:opacity-50"
+                  >
+                    이메일 재처리
                   </button>
                   <button
                     type="button"
@@ -1221,6 +1391,32 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                   <p className="mt-1 text-mist/70">
                     동의 시각: {item.reportProfile?.consentAt || "—"}
                   </p>
+                  <p className="mt-1">
+                    결제방법: {item.paymentMethodLabel || "미지정"} · 현금영수증: {item.cashReceiptStatus || "none"}
+                    {item.cashReceiptNote ? ` · ${item.cashReceiptNote}` : ""}
+                  </p>
+                  <p className="mt-1">
+                    결제 확인 일시: {item.paymentConfirmedAt ? String(item.paymentConfirmedAt).slice(0, 16).replace("T", " ") : "미확인"}
+                  </p>
+                  <div className="mt-2">
+                    <p className="text-gold">변경 이력</p>
+                    {(item.auditLog || []).length ? (
+                      <ul className="mt-1 space-y-1">
+                        {item.auditLog
+                          .slice()
+                          .reverse()
+                          .slice(0, 12)
+                          .map((entry, index) => (
+                            <li key={`${entry.at}-${index}`}>
+                              {String(entry.at || "").slice(0, 16).replace("T", " ")} · {entry.action}
+                              {entry.detail ? ` · ${entry.detail}` : ""}
+                            </li>
+                          ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1">기록된 변경 이력이 없습니다.</p>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => generateFrom(item)}

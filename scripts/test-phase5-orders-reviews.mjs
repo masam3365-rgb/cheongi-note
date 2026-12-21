@@ -56,8 +56,8 @@ try {
   resetOrdersMemoryCache();
   resetReviewsMemoryCache();
 
-  assert.equal(ORDER_STATUSES.length, 7);
-  assert.equal(statusLabel("analyzing"), "운세 분석 중");
+  assert.equal(ORDER_STATUSES.length, 8);
+  assert.equal(statusLabel("analyzing"), "분석 진행 중");
 
   const created = await createOrder({
     customerName: "테스트고객",
@@ -96,10 +96,10 @@ try {
   assert.equal(otherDenied, true);
 
   const updated = await updateOrder(id, { status: "pdf_ready" });
-  assert.equal(updated.order.statusLabel, "PDF 제작 완료");
+  assert.equal(updated.order.statusLabel, "PDF 생성 완료");
 
   const again = await lookupOrder({ orderNumber, identity: "01012345678" });
-  assert.equal(again.statusLabel, "PDF 제작 완료");
+  assert.equal(again.statusLabel, "PDF 생성 완료");
 
   const adminList = await listOrdersAdmin();
   assert.equal(adminList.length, 1);

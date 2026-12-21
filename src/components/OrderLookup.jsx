@@ -183,7 +183,7 @@ export default function OrderLookup() {
             </div>
           </dl>
           <p className="mt-4 text-xs leading-6 text-mist/80">
-            상태 예: 신청 접수 → 입금 확인 대기 → 입금 확인 완료 → 운세 분석 중 → PDF 제작 완료 → 고객 전달 완료.
+            상태 예: 신청 접수 → 결제 대기 → 결제 확인 → 분석 진행 중 → PDF 생성 완료 → 이메일 발송 완료.
             PDF 본문은 이 조회 화면에 표시되지 않으며, 결제 확인 후 판매자가 전달합니다.
           </p>
           {order.status === "received" || order.status === "awaiting_payment" ? (

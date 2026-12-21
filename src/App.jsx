@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminReportPanel from "./components/AdminReportPanel";
 import BusinessFooter, { EmailLink, PhoneLink } from "./components/BusinessFooter";
+import ConsultApplyGuide from "./components/ConsultApplyGuide";
 import CustomerReviews from "./components/CustomerReviews";
 import HomePaidShop from "./components/HomePaidShop";
 import OrderLookup from "./components/OrderLookup";
@@ -20,7 +21,7 @@ import { PDF_DELIVERY_NOTICE, PUBLIC_BUSINESS } from "./lib/publicBusiness.js";
 import { createReading } from "./lib/reading";
 
 const SCHOOLS = [
-  ["사주명리", "일간과 십신, 신강신약, 대운"],
+  ["사주명리학", "일간과 십신, 신강신약, 대운"],
   ["당사주", "12성 배치 · 초년·중년·말년·평생"],
   ["자미두수", "명궁과 재백·관록·부처궁"],
   ["주역", "매화역수의 본괘와 지괘"],
@@ -238,6 +239,12 @@ export default function App() {
     document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function openConsult(event) {
+    event?.preventDefault?.();
+    setHint("");
+    document.getElementById("consult")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function openCareerGuide(event) {
     openTab(event, "careerGuide", "생년월일을 먼저 풀면, 진로 방향 무료 요약이 열립니다. 직종 상세는 유료 PDF입니다.");
   }
@@ -297,8 +304,11 @@ export default function App() {
             <h1 className="mt-4 break-words-tight font-serif text-[2rem] leading-tight text-cream sm:text-5xl lg:text-6xl">
               천기노트
             </h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-mist break-keep sm:mt-6 sm:text-base sm:leading-8">
-              생년월일과 고민을 바탕으로 흐름과 선택지를 풀어 보는 맞춤형 명리 노트
+            <p className="mt-5 max-w-xl text-base leading-7 text-cream break-keep sm:mt-6 sm:text-lg sm:leading-8">
+              동양 10대 역학과 서양 점성술로 살펴보는 나의 인생 이야기
+            </p>
+            <p className="mt-3 max-w-xl text-sm leading-7 text-mist break-keep sm:text-base sm:leading-8">
+              어려운 사주 용어보다 이해하기 쉬운 생활 속 이야기로 풀어드립니다.
             </p>
             <ul className="mt-5 max-w-xl space-y-2 text-sm leading-6 text-cream/90">
               <li>
@@ -307,21 +317,31 @@ export default function App() {
               <li>
                 <span className="text-gold">· 맞춤형 리포트</span> — 선택한 상품의 PDF를 이메일로 전달
               </li>
+              <li>
+                <span className="text-gold">· 2027년 신년운세</span> — 월별 운세와 무료운세를 함께 확인
+              </li>
             </ul>
-            <div className="mt-7 grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="mt-7 grid min-w-0 gap-3 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={open2027}
-                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep sm:px-6"
+                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep sm:px-5"
               >
-                2027년 무료운세 바로 보기
+                무료운세 바로 보기
               </button>
               <button
                 type="button"
                 onClick={openPaidApply}
-                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full border border-gold bg-gold/15 px-4 py-3 text-center text-sm font-medium text-gold break-keep sm:px-6"
+                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full border border-gold bg-gold/15 px-4 py-3 text-center text-sm font-medium text-gold break-keep sm:px-5"
               >
-                맞춤 운세 PDF 바로 신청
+                맞춤 운세 간편 신청
+              </button>
+              <button
+                type="button"
+                onClick={openConsult}
+                className="inline-flex min-h-12 w-full touch-target items-center justify-center rounded-full border border-gold/50 bg-night/40 px-4 py-3 text-center text-sm font-medium text-cream break-keep sm:px-5"
+              >
+                상담 및 신청 문의
               </button>
             </div>
             <p className="mt-3 max-w-xl text-xs leading-5 text-mist/90 break-keep">{PDF_DELIVERY_NOTICE}</p>
@@ -362,6 +382,7 @@ export default function App() {
         </section>
 
         <HomePaidShop profileForm={applyProfile} partnerForm={applyPartner} reading={reading} />
+        <ConsultApplyGuide />
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {[
@@ -423,7 +444,7 @@ export default function App() {
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="sm:col-span-2 lg:col-span-5">
-            <p className="text-xs tracking-[0.28em] text-gold">동양 10대 역학</p>
+            <p className="text-xs tracking-[0.28em] text-gold">동양 10대 역학과 서양 점성술</p>
             <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">열 갈래로 읽는 흐름</h2>
           </div>
           {SCHOOLS.map(([name, copy]) => (
