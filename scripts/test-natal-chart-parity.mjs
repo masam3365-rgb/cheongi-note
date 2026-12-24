@@ -100,8 +100,8 @@ for (const form of samples) {
   const { hasConcernDeepSection } = await import("../src/lib/concernDeepReport.js");
   assert.equal(hasConcernDeepSection(reading), true);
   const html = generateProductReportHtml(reading, { mode: "full", analysisYear: 2027 });
-  assert.match(html, /가장 궁금한 한 가지/);
-  assert.match(html, /개인 맞춤 심층 분석/);
+  assert.match(html, /고객님이 가장 궁금해하신 질문에 대한 답변/);
+  assert.match(html, /질문의 핵심 답변/);
   assert.ok(html.includes("이직") || html.includes(reading.concern.slice(0, 8)), "concern text in paid html");
   console.log("concern-deep-in-full-pdf: ok");
 }

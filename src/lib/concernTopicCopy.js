@@ -1187,6 +1187,7 @@ export function basisLines(topics, ctx) {
   if (ctx.cycleLabel) {
     lines.push(`대운은 약 10년 단위의 큰 흐름입니다. ${ctx.year}년은 ${ctx.cycleLabel} 안에 있습니다.`);
   }
+  let sharedMonthHead = "";
   for (const topic of list) {
     const voice = voiceOf(topic);
     const elTopic = ELEMENT_TOPIC[voice] || "year";
@@ -1198,7 +1199,15 @@ export function basisLines(topics, ctx) {
     }
     const { best } = pickEnds(ctx.months, topic);
     const anchor = explainAnchor(topic, best[0], ctx);
-    if (anchor) lines.push(anchor);
+    if (!anchor) continue;
+    const monthHead = (anchor.match(/^(\d{1,2}월은 .+?입니다\.)/) || [])[1] || "";
+    if (monthHead && monthHead === sharedMonthHead) {
+      const rest = anchor.slice(monthHead.length).trim();
+      if (rest) lines.push(`「${topic.title}」에서는 ${rest}`);
+      continue;
+    }
+    lines.push(list.length > 1 ? `「${topic.title}」 · ${anchor}` : anchor);
+    if (monthHead) sharedMonthHead = monthHead;
   }
   if (list.some((t) => voiceOf(t) === "health")) {
     lines.push(

@@ -47,7 +47,7 @@ function takeSharedFresh(line) {
   const raw = String(line || "").trim();
   if (!raw) return "";
   const key = lineKey(raw);
-  if (key.length < 28) return raw;
+  if (key.length < 24) return raw;
   if (sharedLineKeys.has(key)) return "";
   sharedLineKeys.add(key);
   return raw;

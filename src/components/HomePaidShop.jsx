@@ -68,8 +68,9 @@ export default function HomePaidShop({ profileForm = null, partnerForm = null, r
       <p className="text-xs tracking-[0.22em] text-gold">맞춤 운세 PDF</p>
       <h2 className="mt-2 break-keep font-serif text-2xl text-cream sm:text-3xl">상품을 고르고 바로 신청하세요</h2>
       <p className="mt-3 max-w-3xl text-sm leading-7 text-mist break-keep">
-        동양 10대 역학과 서양 점성술로, 이해하기 쉬운 생활 중심의 사주 풀이를 제공합니다. 무료운세를 먼저 보지 않아도
-        됩니다. 상품을 고른 뒤 신청정보를 입력하면 주문번호가 발급됩니다. {HOMEPAGE_PAYMENT_NOTICE}
+        동양 10대 역학과 서양 점성술을 바탕으로 어렵고 복잡한 운세를 쉬운 생활 언어로 풀어드립니다. 나의 인생을
+        이해하고 앞으로의 삶을 준비하는 맞춤 운세 지침서입니다. 무료운세를 먼저 보지 않아도 됩니다. 상품을 고른 뒤
+        신청정보를 입력하면 주문번호가 발급됩니다. {HOMEPAGE_PAYMENT_NOTICE}
       </p>
       <p className="mt-2 max-w-3xl text-sm leading-7 text-gold break-keep">{PDF_DELIVERY_NOTICE}</p>
       <p className="mt-2 max-w-3xl text-sm leading-7 text-mist break-keep">

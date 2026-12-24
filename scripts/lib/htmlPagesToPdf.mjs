@@ -165,7 +165,10 @@ async function planBalancedDenseSplits(page) {
     /** 탐욕 패킹: 인덱스 구간으로 관리해 높이 재계산 가능 */
     const isHead = (html) => {
       const plain = String(html || "").replace(/<[^>]+>/g, "").replace(/\s+/g, "");
-      if (/<h2\b|<h3\b|section-head/.test(String(html || "")) && plain.length < 40) return true;
+      if (/<h2\b|<h3\b|section-head/.test(String(html || "")) && (plain.length < 40 || /실생활 행동 지침/.test(plain))) return true;
+      if (/card-keep/.test(String(html || "")) && /<h3\b/.test(String(html || "")) && !/<p[\s>]/.test(String(html || ""))) {
+        return true;
+      }
       return /card-keep/.test(String(html || "")) && plain.length < 24;
     };
     const packs = [];
@@ -254,8 +257,47 @@ function applyZoom(chunk, _z) {
 }
 
 function extractDenseInner(chunk) {
-  const m = String(chunk).match(/<div class="dense"[^>]*>([\s\S]*)<\/div>\s*<div class="footer">/);
+  const m = String(chunk).match(/<div class="dense[^"]*"[^>]*>([\s\S]*)<\/div>\s*<div class="footer">/);
   return m ? m[1] : null;
+}
+
+function stripReportArt(chunk) {
+  return String(chunk)
+    .replace(/<div class="report-art[\s\S]*?<\/div>/g, "")
+    .replace(/\s*has-report-art\b/g, "")
+    .replace(/\s*has-roomy-art\b/g, "");
+}
+
+function isArtOnlyChunk(chunk) {
+  const body = String(extractDenseInner(chunk) || chunk || "");
+  if (!/data-art=|class="report-art/.test(body)) return false;
+  if (/<div class="card|<table|data-visual=|section-head|toc-page|month-pack/.test(body)) return false;
+  const text = body.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+  return text.length < 90;
+}
+
+function takeTrailingEmptyHeading(body) {
+  const text = String(body || "").trim();
+  const keep = text.match(/<div class="card-keep"><h3>[^<]*<\/h3><\/div>\s*$/i);
+  if (keep) {
+    let start = text.length - keep[0].length;
+    let before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    const head = before.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+    if (head && !/<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(head[0])) {
+      start = before.length - head[0].length;
+      before = before.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    } else {
+      start = text.length - keep[0].length;
+      before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    }
+    if (!before) return null;
+    return { tail: text.slice(start).trim(), before };
+  }
+  const headOnly = text.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
+  const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+  if (!before) return null;
+  return { tail: headOnly[0].trim(), before };
 }
 
 /** 잔여 공백 장에 전통 오행도 삽입(본문 유지, 남는 공간 세로 중앙) */
@@ -350,48 +392,78 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       await placeChunk(chunk, 0);
     }
 
-  // 거의 빈 꼬리·고아 짧은 장을 직전 장에 흡수 (표지·의도된 장 구분 유지)
-  absorbed = [];
-  for (const chunk of fitted) {
-    if (!absorbed.length || /cover-page/.test(chunk) || /\bchapter\b/.test(chunk) || /toc-page|目次/.test(chunk)) {
-      absorbed.push(chunk);
-      continue;
-    }
-    const text = String(extractDenseInner(chunk) || "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, "");
-    const prev = absorbed[absorbed.length - 1];
-    if (/cover-page/.test(prev) || /toc-page|目次/.test(prev)) {
-      absorbed.push(chunk);
-      continue;
-    }
-    const prevText = String(extractDenseInner(prev) || "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, "");
-    const micro = text.length < 280;
-    const orphanHead =
-      text.length < 320 &&
-      /section-head/.test(chunk) &&
-      !/<div class="card[\s"]/.test(chunk) &&
-      prevText.length < 1800;
-    // 한 줄·극희소 장·고아 제목은 직전 장에 흡수(오행도 단독 페이지 생성 금지)
-    if ((micro || orphanHead) && prevText.length < 2000) {
-      const merged = mergePageChunks(prev, chunk);
-      if (merged) {
-        await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(merged))), {
-          waitUntil: "domcontentloaded",
-          timeout: 180000,
-        });
-        await page.emulateMediaType("print");
-        const mergedRatio = await unclippedRatio(page);
-        if (mergedRatio <= 1) {
-          absorbed[absorbed.length - 1] = stripInlineZoom(merged);
+  const concernish = /고객님이 가장 궁금해하신 질문|질문의 핵심 답변|역학적 해석 근거|주의할 시기|현실적인 준비 방법|질문과 맞닿은 현재 흐름|맞춤[123]/;
+  async function mergedFits(prev, chunk) {
+    const merged = mergePageChunks(prev, chunk);
+    if (!merged) return null;
+    await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(merged))), {
+      waitUntil: "domcontentloaded",
+      timeout: 180000,
+    });
+    await page.emulateMediaType("print");
+    const mergedRatio = await unclippedRatio(page);
+    return mergedRatio <= 1 ? stripInlineZoom(merged) : null;
+  }
+  async function absorbSparse(list) {
+    const out = [];
+    for (const chunk of list) {
+      const chunkText = String(extractDenseInner(chunk) || "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, "");
+      const shortContinuation = chunkText.length < 280 && !/\bchapter\b/.test(chunk);
+      const prev = out[out.length - 1];
+      const concernCont =
+        prev &&
+        /keep-apart/.test(prev) &&
+        /keep-apart/.test(chunk) &&
+        concernish.test(extractDenseInner(prev) || "") &&
+        concernish.test(extractDenseInner(chunk) || "");
+      if (
+        !out.length ||
+        /cover-page/.test(chunk) ||
+        (/\bchapter\b/.test(chunk) && !shortContinuation && !concernCont) ||
+        /toc-page|目次/.test(chunk)
+      ) {
+        out.push(chunk);
+        continue;
+      }
+      const text = chunkText;
+      if (/cover-page/.test(prev) || /toc-page|目次/.test(prev)) {
+        out.push(chunk);
+        continue;
+      }
+      const prevText = String(extractDenseInner(prev) || "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, "");
+      const micro = text.length < 280;
+      const orphanHead =
+        text.length < 320 &&
+        (/section-head/.test(chunk) || /card-keep/.test(chunk) || /solid-card/.test(chunk)) &&
+        !/<table[\s>]/.test(chunk) &&
+        prevText.length < 1800;
+      const guideOnly =
+        /action-guide-card/.test(chunk) &&
+        text.length < 560 &&
+        !/<table[\s>]/.test(chunk);
+      const artOnly = isArtOnlyChunk(chunk);
+      if ((micro || orphanHead || guideOnly || artOnly || concernCont) && prevText.length < 2200) {
+        let merged = await mergedFits(prev, chunk);
+        if (!merged && /data-art=/.test(chunk)) {
+          merged = await mergedFits(prev, stripReportArt(chunk));
+        }
+        if (merged) {
+          out[out.length - 1] = merged;
           continue;
         }
       }
+      if (artOnly) continue;
+      out.push(chunk);
     }
-    absorbed.push(chunk);
+    return out;
   }
+
+  // 거의 빈 꼬리·고아 짧은 장을 직전 장에 흡수 (표지·의도된 장 구분 유지)
+  absorbed = await absorbSparse(fitted);
 
   const joined = [];
   for (let i = 0; i < absorbed.length; i += 1) {
@@ -401,10 +473,14 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, "");
     const visual = /<svg|<table|<img/i.test(chunk);
+    const orphanTitleOnly =
+      text.length < 160 &&
+      (/card-keep/.test(chunk) || /section-head/.test(chunk) || /solid-card/.test(chunk)) &&
+      !/<table[\s>]/.test(chunk);
     if (
       next &&
-      !visual &&
-      text.length < 80 &&
+      (!visual || orphanTitleOnly) &&
+      (text.length < 80 || orphanTitleOnly) &&
       !/cover-page|toc-page|目次/.test(chunk) &&
       !/cover-page|toc-page|目次/.test(next)
     ) {
@@ -431,16 +507,124 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         }
         fitted.splice(before, fitted.length - before);
       }
+      if (
+        orphanTitleOnly &&
+        /실생활 행동 지침/.test(chunk) &&
+        /action-guide-card/.test(next)
+      ) {
+        const moved = mergePageChunks(chunk, next);
+        if (moved) {
+          joined.push(stripInlineZoom(moved));
+          i += 1;
+          continue;
+        }
+      }
     }
     joined.push(chunk);
   }
-  absorbed = joined;
+  for (let i = 0; i < joined.length - 1; i += 1) {
+    const chunk = joined[i];
+    const next = joined[i + 1];
+    if (/cover-page|toc-page|目次/.test(chunk) || /cover-page|toc-page|目次/.test(next)) continue;
+    const body = extractDenseInner(chunk) || "";
+    const nextBody = extractDenseInner(next) || "";
+    if (/action-guide-card/.test(body) || !/action-guide-card/.test(nextBody)) continue;
+    const headAt = body.lastIndexOf('<div class="section-head">');
+    if (headAt < 0) continue;
+    const tail = body.slice(headAt);
+    if (!/실생활 행동 지침/.test(tail) || /action-guide-card/.test(tail)) continue;
+    const headMatch = tail.match(/^<div class="section-head">[\s\S]*?<\/div>/);
+    if (!headMatch) continue;
+    const before = body
+      .slice(0, headAt)
+      .replace(/<hr class="rule"\s*\/>\s*$/i, "")
+      .trim();
+    const nextClean = /report-art/.test(nextBody)
+      ? nextBody.replace(/<div class="report-art[\s\S]*?<\/div>/g, "").trim()
+      : nextBody;
+    joined[i + 1] = next.replace(nextBody, `${headMatch[0]}\n${nextClean}`);
+    if (before.replace(/<[^>]+>/g, "").replace(/\s+/g, "").length >= 40) {
+      joined[i] = chunk.replace(body, before);
+    } else {
+      joined.splice(i, 1);
+      i -= 1;
+    }
+  }
+  for (let i = 0; i < joined.length - 1; i += 1) {
+    const chunk = joined[i];
+    const next = joined[i + 1];
+    if (/cover-page|toc-page|目次/.test(chunk) || /cover-page|toc-page|目次/.test(next)) continue;
+    const body = extractDenseInner(chunk) || "";
+    const nextBody = extractDenseInner(next) || "";
+    const moved = takeTrailingEmptyHeading(body);
+    if (!moved) continue;
+    const nextClean = /report-art/.test(nextBody)
+      ? nextBody.replace(/<div class="report-art[\s\S]*?<\/div>/g, "").trim()
+      : nextBody;
+    joined[i + 1] = next.replace(nextBody, `${moved.tail}\n${nextClean}`);
+    if (moved.before.replace(/<[^>]+>/g, "").replace(/\s+/g, "").length >= 40) {
+      joined[i] = chunk.replace(body, moved.before);
+    } else {
+      joined.splice(i, 1);
+      i -= 1;
+    }
+  }
+  fitted.length = 0;
+  for (const chunk of joined) {
+    if (/cover-page/.test(chunk) || /toc-page|目次/.test(chunk)) {
+      fitted.push(chunk.replace(/\s*last-page\b/g, ""));
+      continue;
+    }
+    await placeChunk(chunk, 0);
+  }
+  for (let i = 0; i < fitted.length - 1; i += 1) {
+    const chunk = fitted[i];
+    const next = fitted[i + 1];
+    if (/cover-page|toc-page|目次/.test(chunk) || /cover-page|toc-page|目次/.test(next)) continue;
+    const body = extractDenseInner(chunk) || "";
+    const nextBody = extractDenseInner(next) || "";
+    const moved = takeTrailingEmptyHeading(body);
+    if (!moved) continue;
+    fitted[i + 1] = next.replace(nextBody, `${moved.tail}\n${nextBody}`);
+    if (moved.before.replace(/<[^>]+>/g, "").replace(/\s+/g, "").length >= 40) {
+      fitted[i] = chunk.replace(body, moved.before);
+    } else {
+      fitted.splice(i, 1);
+      i -= 1;
+    }
+  }
+  const reunited = fitted.slice();
+  fitted.length = 0;
+  for (const chunk of reunited) {
+    if (/cover-page/.test(chunk) || /toc-page|目次/.test(chunk)) {
+      fitted.push(chunk.replace(/\s*last-page\b/g, ""));
+      continue;
+    }
+    await placeChunk(chunk, 0);
+  }
+  absorbed = await absorbSparse(fitted);
+  for (let i = 0; i < absorbed.length; i += 1) {
+    const chunk = absorbed[i];
+    const body = extractDenseInner(chunk) || "";
+    const text = body.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
+    if (text.length > 0 && text.length < 280 && !/data-art=/.test(chunk) && !/cover-page|toc-page|目次/.test(chunk) && !/<table|data-visual=/.test(body)) {
+      const filled = withSparseWuxingArt(chunk);
+      await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(filled))), {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      await page.emulateMediaType("print");
+      if ((await unclippedRatio(page)) <= 1) absorbed[i] = filled;
+    }
+  }
   } finally {
     await page.close();
   }
 
   // zoom 보정 없이 인라인 zoom만 제거
-  const finalChunks = absorbed.map((chunk) => stripInlineZoom(chunk));
+  const finalChunks = absorbed
+    .map((chunk) => stripInlineZoom(chunk))
+    .filter((chunk, idx) => idx === 0 || !isArtOnlyChunk(chunk));
 
   const renumbered = finalChunks.map((html, idx) =>
     String(html).replace(/(천기노트 — 참고용 안내 자료 &nbsp;\|&nbsp; )\d+/g, `$1${idx + 1}`),

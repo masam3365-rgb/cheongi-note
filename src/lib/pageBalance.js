@@ -673,7 +673,8 @@ function appendFillers(html, fillers) {
  */
 export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = TARGET_FILL } = {}) {
   if (!html || !bank) return html;
-  const isConcernDeep = /맞춤[123]|개인 맞춤 심층|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(html);
+  if (/action-guide-card/.test(html) && !/month-pack|section-head|<table/.test(html)) return html;
+  const isConcernDeep = /맞춤[123]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(html);
   bank.markUsedFromHtml(html);
   let out = html;
   let w = estimateBodyWeight(out);
@@ -740,7 +741,7 @@ function rebuildPage(shellHtml, body) {
 
 function extractDense(html) {
   const m = String(html || "").match(
-    /<div class="dense(?: has-report-art)?">([\s\S]*)<\/div>\s*<div class="footer">/,
+    /<div class="dense[^"]*">([\s\S]*)<\/div>\s*<div class="footer">/,
   );
   return m ? m[1] : null;
 }
@@ -803,7 +804,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
       // 다음이 새 장(부/세운/월운)이면 합치지 않음
       if (/\bchapter\b/.test(next) || /keep-apart/.test(next)) break;
       const nextBody = extractDense(next);
-      if (/월별 리듬|월별 생활 리듬|개인 맞춤 심층|맞춤[123]/.test(nextBody || "")) break;
+      if (/월별 리듬|월별 생활 리듬|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|맞춤[123]/.test(nextBody || "")) break;
       if (nextBody == null) break;
       if (/目次|목차|리포트 시작/.test(nextBody)) break;
       const nextW = estimateBodyWeight(nextBody);
@@ -1053,11 +1054,14 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (/cover-page|toc-page|目次/.test(cur)) continue;
     const body = extractDense(cur);
     if (body == null) continue;
-    const isConcernDeep = /맞춤[123]|개인 맞춤 심층|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(body);
+    const isConcernDeep = /맞춤[123]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(body);
+    if (/action-guide-card/.test(body)) continue;
     const w = estimateBodyWeight(body);
     const chapterish = /\bchapter\b|keep-apart|month-flow|用語/.test(cur) || /month-flow|제\d+부/.test(body);
     // 이미 오행 삽화가 있으면 추가 장식 금지
     if (/data-art=/.test(body)) continue;
+    const textLenForArt = String(body).replace(/<[^>]+>/g, "").replace(/\s+/g, "").length;
+    if (textLenForArt < 220 && !/data-visual=/.test(body)) continue;
     if (/data-visual=/.test(body) && /data-ornament=/.test(body) && w >= SPARSE_SOFT) continue;
     if (!chapterish && w >= SPARSE_SOFT) continue;
     if (chapterish && w >= TARGET_FILL) continue;
@@ -1140,11 +1144,25 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const visualHeavy =
       (/data-visual=/.test(body) || /data-ornament=/.test(body) || /data-art=/.test(body)) &&
       textLen < 120;
+    const artOnly =
+      /data-art=|class="report-art/.test(body) &&
+      !/<div class="card|<table|data-visual=|section-head|month-pack/.test(body) &&
+      textLen < 90;
+    const guideOnly = /action-guide-card/.test(body) && textLen < 560 && !/<table/.test(body);
     const micro = textLen < 80 || w < 280;
-    if (!(visualHeavy || micro)) continue;
+    if (!(visualHeavy || micro || artOnly || guideOnly)) continue;
     const pw = estimateBodyWeight(prevBody);
-    if (pw + w > PRINT_FIT * 1.15) continue;
-    finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n${body}`);
+    let mergeBody = body;
+    if (pw + w > PRINT_FIT * 1.15) {
+      const stripped = String(body).replace(/<div class="report-art[\s\S]*?<\/div>/g, "").trim();
+      if (stripped && stripped !== body && pw + estimateBodyWeight(stripped) <= PRINT_FIT * 1.15) {
+        mergeBody = stripped;
+      } else {
+        if (artOnly) finalPages.splice(i, 1);
+        continue;
+      }
+    }
+    finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n${mergeBody}`);
     finalPages.splice(i, 1);
   }
 
@@ -1179,5 +1197,100 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (!hasCard && (emptyPack || textLen < 40)) finalPages.splice(i, 1);
   }
 
+  // 같은 질문 답변 장의 짧은 이어짐은 앞 장에 붙임
+  for (let i = finalPages.length - 1; i >= 1; i -= 1) {
+    const cur = finalPages[i];
+    const prev = finalPages[i - 1];
+    if (!/keep-apart/.test(cur) || !/keep-apart/.test(prev)) continue;
+    const body = extractDense(cur);
+    const prevBody = extractDense(prev);
+    if (body == null || prevBody == null) continue;
+    const concernish = /고객님이 가장 궁금해하신 질문|질문의 핵심 답변|역학적 해석 근거|주의할 시기|현실적인 준비 방법|질문과 맞닿은 현재 흐름|맞춤[123]/;
+    if (!concernish.test(body) || !concernish.test(prevBody)) continue;
+    if (estimateBodyWeight(prevBody) + estimateBodyWeight(body) > PRINT_FIT) continue;
+    finalPages[i - 1] = rebuildPage(prev, `${prevBody}\n${body}`);
+    finalPages.splice(i, 1);
+  }
+
+  // 실생활 행동 지침 제목이 앞 장 끝에 남으면 다음 카드 장 앞으로 옮김
+  for (let i = 0; i < finalPages.length - 1; i += 1) {
+    const cur = finalPages[i];
+    const next = finalPages[i + 1];
+    if (/cover-page|toc-page|目次/.test(cur) || /cover-page|toc-page|目次/.test(next)) continue;
+    const body = extractDense(cur);
+    const nextBody = extractDense(next);
+    if (body == null || nextBody == null) continue;
+    if (/action-guide-card/.test(body) || !/action-guide-card/.test(nextBody)) continue;
+    const headAt = body.lastIndexOf('<div class="section-head">');
+    if (headAt < 0) continue;
+    const tail = body.slice(headAt);
+    if (!/실생활 행동 지침/.test(tail) || /action-guide-card/.test(tail)) continue;
+    const headMatch = tail.match(/^<div class="section-head">[\s\S]*?<\/div>/);
+    if (!headMatch) continue;
+    const before = body
+      .slice(0, headAt)
+      .replace(/<hr class="rule"\s*\/>\s*$/i, "")
+      .replace(/<div class="keep-block">\s*$/i, "")
+      .trim();
+    let nextClean = nextBody;
+    if (estimateBodyWeight(`${headMatch[0]}\n${nextBody}`) > PRINT_FIT) {
+      nextClean = nextBody.replace(/<div class="report-art[\s\S]*?<\/div>/g, "").trim();
+    }
+    finalPages[i + 1] = rebuildPage(next, `${headMatch[0]}\n${nextClean}`);
+    if (before && estimateBodyWeight(before) >= 80) {
+      finalPages[i] = rebuildPage(cur, before);
+    } else {
+      finalPages.splice(i, 1);
+      i -= 1;
+    }
+  }
+
+  // 본문 없는 제목이 앞 장 끝에 남으면 다음 장 앞으로 옮김
+  for (let i = 0; i < finalPages.length - 1; i += 1) {
+    const cur = finalPages[i];
+    const next = finalPages[i + 1];
+    if (/cover-page|toc-page|目次/.test(cur) || /cover-page|toc-page|目次/.test(next)) continue;
+    const body = extractDense(cur);
+    const nextBody = extractDense(next);
+    if (body == null || nextBody == null) continue;
+    const moved = takeTrailingEmptyHeading(body);
+    if (!moved) continue;
+    let nextClean = nextBody;
+    if (estimateBodyWeight(`${moved.tail}\n${nextBody}`) > PRINT_FIT) {
+      nextClean = nextBody.replace(/<div class="report-art[\s\S]*?<\/div>/g, "").trim();
+    }
+    finalPages[i + 1] = rebuildPage(next, `${moved.tail}\n${nextClean}`);
+    if (moved.before && estimateBodyWeight(moved.before) >= 80) {
+      finalPages[i] = rebuildPage(cur, moved.before);
+    } else {
+      finalPages.splice(i, 1);
+      i -= 1;
+    }
+  }
+
   return finalPages;
+}
+
+function takeTrailingEmptyHeading(body) {
+  const text = String(body || "").trim();
+  const keep = text.match(/<div class="card-keep"><h3>[^<]*<\/h3><\/div>\s*$/i);
+  if (keep) {
+    let start = text.length - keep[0].length;
+    let before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    const head = before.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+    if (head && !/<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(head[0])) {
+      start = before.length - head[0].length;
+      before = before.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    } else {
+      start = text.length - keep[0].length;
+      before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+    }
+    if (!before) return null;
+    return { tail: text.slice(start).trim(), before };
+  }
+  const headOnly = text.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
+  const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
+  if (!before) return null;
+  return { tail: headOnly[0].trim(), before };
 }

@@ -305,10 +305,13 @@ export default function App() {
               천기노트
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-cream break-keep sm:mt-6 sm:text-lg sm:leading-8">
-              동양 10대 역학과 서양 점성술로 살펴보는 나의 인생 이야기
+              운세를 읽는 것에서 인생을 준비하는 것으로
             </p>
             <p className="mt-3 max-w-xl text-sm leading-7 text-mist break-keep sm:text-base sm:leading-8">
-              어려운 사주 용어보다 이해하기 쉬운 생활 속 이야기로 풀어드립니다.
+              동양 10대 역학과 서양 점성술을 바탕으로 어렵고 복잡한 운세를 쉬운 생활 언어로 풀어드립니다.
+            </p>
+            <p className="mt-2 max-w-xl text-sm leading-7 text-cream/90 break-keep sm:text-base sm:leading-8">
+              나의 인생을 이해하고 앞으로의 삶을 준비하는 맞춤 운세 지침서.
             </p>
             <ul className="mt-5 max-w-xl space-y-2 text-sm leading-6 text-cream/90">
               <li>
