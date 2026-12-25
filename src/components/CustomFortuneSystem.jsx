@@ -10,6 +10,7 @@ import {
   formatWon,
   toggleCustomSelection,
 } from "../lib/customFortune.js";
+import { HOMEPAGE_PAYMENT_NOTICE } from "../lib/paymentPolicy.js";
 import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
 import CustomerReviews from "./CustomerReviews";
 import OrderApplyForm from "./OrderApplyForm";
@@ -47,13 +48,13 @@ export default function CustomFortuneSystem({
     if (nextId === "dual") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
       setNotice(
-        "2인 종합운세 및 궁합(55,000원)입니다. 본인과 상대 출생정보를 신청 화면에서 확인하고 래피드에서 결제합니다.",
+        "2인 종합운세 및 궁합(55,000원)입니다. 본인과 상대 출생정보를 신청 화면에서 확인하고 카드결제(래피드) 또는 현금·계좌이체로 결제합니다.",
       );
       return;
     }
     if (nextId === "full") {
       setSelected(CUSTOM_CATALOG.map((item) => item.id));
-      setNotice("풀 패키지 구성입니다. 신청 후 래피드에서 결제하면 확인 뒤 이메일로 PDF를 보내 드립니다.");
+      setNotice("풀 패키지 구성입니다. 신청 후 선택한 방식으로 결제하면 확인 뒤 이메일로 PDF를 보내 드립니다.");
       return;
     }
     if (nextId === "single" && selected.length > 1) {
@@ -114,8 +115,8 @@ export default function CustomFortuneSystem({
         <p className="text-xs tracking-[0.22em] text-gold">맞춤형 운세 · 홈페이지 신청</p>
         <h3 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">상품을 고르고 신청하세요</h3>
         <p className="mt-3 text-sm leading-7 text-mist">
-          {reading.displayName} 님 명식 기준으로 구성을 살펴본 뒤, 각 상품의 신청 및 결제하기로 주문번호를 받습니다.
-          결제는 래피드에서 진행합니다. {PDF_DELIVERY_NOTICE}
+          {reading.displayName} 님 명식 기준으로 구성을 살펴본 뒤, 각 상품의 신청 및 결제하기로 주문번호를 받습니다.{" "}
+          {HOMEPAGE_PAYMENT_NOTICE} {PDF_DELIVERY_NOTICE}
         </p>
         <div className="mt-4">
           <YeonhwaGuideVideo videoId="premium" />
@@ -191,7 +192,7 @@ export default function CustomFortuneSystem({
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm leading-7 text-cream/95">
             <li>본인 출생정보(이미 입력한 명식)</li>
             <li>상대 출생정보(아래 입력 · 서로 다른 명식)</li>
-            <li>신청 후 래피드에서 「2인 종합운세 및 궁합」 55,000원 옵션을 결제</li>
+            <li>신청 후 카드결제(래피드) 또는 현금·계좌이체로 「2인 종합운세 및 궁합」 55,000원을 결제</li>
           </ol>
         </article>
       )}
@@ -241,8 +242,11 @@ export default function CustomFortuneSystem({
         <p className="text-xs tracking-[0.18em] text-gold">구매·전달 안내</p>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-cream/95">
           <li>신청 및 결제하기로 주문번호를 받습니다. 출생정보와 이메일은 신청 화면에서 확인합니다.</li>
-          <li>래피드에서 안내된 옵션과 금액을 결제합니다. 요청란이 있으면 주문번호를 입력합니다.</li>
-          <li>관리자가 결제 내역을 확인한 뒤에만 PDF를 만듭니다. 신청만으로 결제 완료가 되지 않습니다.</li>
+          <li>
+            카드결제(래피드)를 고르면 안내된 옵션과 금액을 결제합니다. 현금·계좌이체를 고르면 주문번호와 입금 안내에 따라
+            입금합니다.
+          </li>
+          <li>관리자가 카드 결제 내역 또는 실제 입금을 확인한 뒤에만 PDF를 만듭니다. 신청만으로 결제 완료가 되지 않습니다.</li>
           <li>{PDF_DELIVERY_NOTICE}</li>
         </ol>
         <CustomerReviews variant="recent" />

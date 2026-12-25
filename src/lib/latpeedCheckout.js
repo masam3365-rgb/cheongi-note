@@ -58,6 +58,11 @@ export function savePendingPayment(order) {
     productLabel: String(order.productLabel || ""),
     amount: Number(order.amount),
     email: String(order.email || "").trim().toLowerCase(),
+    paymentMethod: String(order.paymentMethod || "latpeed"),
+    status: String(order.status || ""),
+    statusLabel: String(order.statusLabel || ""),
+    depositorName: String(order.depositorName || ""),
+    bankTransfer: order.bankTransfer && typeof order.bankTransfer === "object" ? order.bankTransfer : null,
     latpeedOption: String(order.latpeedOption || ""),
     latpeedUrl: latpeedPayUrl(productId),
     duplicate: Boolean(order.duplicate),
@@ -75,6 +80,7 @@ export function loadPendingPayment(productId = "") {
     if (productId && parsed.productId && parsed.productId !== productId) return null;
     return {
       ...parsed,
+      paymentMethod: String(parsed.paymentMethod || "latpeed"),
       latpeedUrl: latpeedPayUrl(parsed.productId),
     };
   } catch {

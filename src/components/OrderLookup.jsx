@@ -230,6 +230,26 @@ export default function OrderLookup() {
                 {order.statusLabel}
               </dd>
             </div>
+            {order.paymentMethodLabel ? (
+              <div>
+                <dt className="text-mist/80">결제 방식</dt>
+                <dd className="mt-0.5 text-cream">{order.paymentMethodLabel}</dd>
+              </div>
+            ) : null}
+            {order.paymentMethod === "bank_transfer" ? (
+              <div>
+                <dt className="text-mist/80">입금자명</dt>
+                <dd className="mt-0.5 text-cream">{order.depositorName || "-"}</dd>
+              </div>
+            ) : null}
+            {order.cashReceiptStatus === "requested" || order.cashReceiptStatus === "issued" ? (
+              <div className="sm:col-span-2">
+                <dt className="text-mist/80">현금영수증</dt>
+                <dd className="mt-0.5 text-cream">
+                  {order.cashReceiptStatus === "issued" ? "관리자 발급 처리 완료" : "요청됨 · 관리자가 발급합니다"}
+                </dd>
+              </div>
+            ) : null}
           </dl>
           <p className="mt-4 text-xs leading-6 text-mist/80">
             상태 예: 신청 접수 → 결제 대기 → 결제 확인 → 분석 진행 중 → PDF 생성 완료 → 이메일 발송 완료.
@@ -239,17 +259,32 @@ export default function OrderLookup() {
             <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3">
               <p className="text-sm leading-7 text-cream">
                 아직 결제 확인 전입니다. 기존 주문번호 {order.orderNumber} 로 {order.productLabel} ·{" "}
-                {formatAmount(order.amount)} 결제를 다시 진행할 수 있습니다. 새 주문을 만들지 마세요.
+                {formatAmount(order.amount)} 결제를 이어가면 됩니다. 새 주문을 만들지 마세요.
               </p>
-              {order.latpeedOption ? (
-                <p className="mt-1 text-sm text-gold">래피드에서 확인할 옵션 · {order.latpeedOption}</p>
-              ) : null}
-              <a
-                href={latpeedPayUrl(order.productId)}
-                className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
-              >
-                기존 주문으로 래피드 결제하기
-              </a>
+              {order.paymentMethod === "bank_transfer" ? (
+                <>
+                  {order.bankTransfer ? (
+                    <p className="mt-2 text-sm text-gold">
+                      입금 계좌 · {order.bankTransfer.bankName} {order.bankTransfer.accountNumber}{" "}
+                      {order.bankTransfer.accountHolder}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-mist">입금 대기 중입니다. 관리자 확인 후 상태가 바뀝니다.</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {order.latpeedOption ? (
+                    <p className="mt-1 text-sm text-gold">래피드에서 확인할 옵션 · {order.latpeedOption}</p>
+                  ) : null}
+                  <a
+                    href={latpeedPayUrl(order.productId)}
+                    className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
+                  >
+                    기존 주문으로 래피드 결제하기
+                  </a>
+                </>
+              )}
             </div>
           ) : null}
           {order.reviewEligible || order.review ? (

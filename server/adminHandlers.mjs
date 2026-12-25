@@ -22,6 +22,12 @@ import {
 } from "./ordersStore.mjs";
 import { ORDER_STATUSES, ORDER_TYPES } from "./orderStatuses.mjs";
 import {
+  getAdminBankSettings,
+  getPublicBankTransfer,
+  settingsPersistenceInfo,
+  updateAdminBankSettings,
+} from "./settingsStore.mjs";
+import {
   createCustomerReview,
   createReview,
   deleteCustomerReview,
@@ -336,6 +342,60 @@ export async function handleAdminReviews(req, res) {
   }
 }
 
+export async function handleAdminSettings(req, res) {
+  refreshAdminEnvFromDotenv();
+  if (!requireAdmin(req, res)) return;
+
+  try {
+    if (req.method === "GET") {
+      const settings = await getAdminBankSettings();
+      sendJson(res, 200, {
+        ok: true,
+        settings,
+        persistence: settingsPersistenceInfo(),
+      });
+      return;
+    }
+
+    if (req.method === "PUT" || req.method === "PATCH") {
+      const body = await readJsonBody(req);
+      const result = await updateAdminBankSettings(body);
+      sendJson(res, 200, {
+        ok: true,
+        settings: result.settings,
+        persist: clientPersist(result.persist),
+      });
+      return;
+    }
+
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, errorBody(cause, "설정 처리 실패"));
+  }
+}
+
+export async function handlePaymentOptions(req, res) {
+  if (req.method !== "GET") {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  try {
+    const bankTransfer = await getPublicBankTransfer();
+    sendJson(res, 200, {
+      ok: true,
+      methods: [
+        { id: "latpeed", label: "카드결제(래피드)" },
+        { id: "bank_transfer", label: "현금·계좌이체(무통장 입금)", available: Boolean(bankTransfer.available) },
+      ],
+      bankTransfer,
+    });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, errorBody(cause, "결제 안내를 불러오지 못했습니다."));
+  }
+}
+
 export async function handleAdminOrders(req, res) {
   refreshAdminEnvFromDotenv();
   if (!requireAdmin(req, res)) return;
@@ -550,6 +610,7 @@ export async function routeAdminApi(req, res, pathname) {
   if (path === "/api/admin/report") return handleAdminReport(req, res);
   if (path === "/api/admin/reviews") return handleAdminReviews(req, res);
   if (path === "/api/admin/orders") return handleAdminOrders(req, res);
+  if (path === "/api/admin/settings") return handleAdminSettings(req, res);
   sendJson(res, 404, { ok: false, error: "Not found" });
 }
 
@@ -569,6 +630,10 @@ export async function routePublicOrderApi(req, res, pathname) {
   }
   if (path === "/api/orders/follow-up") {
     await handleFollowUpQuestion(req, res);
+    return true;
+  }
+  if (path === "/api/orders/payment-options") {
+    await handlePaymentOptions(req, res);
     return true;
   }
   return false;

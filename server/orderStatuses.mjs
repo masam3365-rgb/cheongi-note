@@ -81,13 +81,13 @@ export const ORDER_TYPES = [
   { id: "admin_test", label: "관리자 테스트", channel: "admin_test", paymentKind: "none" },
 ];
 
-/** 계좌이체는 정책 확인 전까지 고객 화면에 계좌번호를 노출하지 않는다. */
+/** 고객 화면 계좌 노출은 관리자 설정 저장소가 결정한다. */
 export const BANK_TRANSFER_PUBLIC_ENABLED = false;
 
 export const PAYMENT_METHODS = [
-  { id: "latpeed", label: "래피드 카드결제" },
+  { id: "latpeed", label: "카드결제(래피드)" },
   { id: "channel", label: "해당 채널 결제" },
-  { id: "bank_transfer", label: "계좌이체(관리자 확인)" },
+  { id: "bank_transfer", label: "현금·계좌이체(무통장 입금)" },
   { id: "none", label: "결제 없음" },
 ];
 

@@ -38,6 +38,7 @@ const EMPTY_FORM = {
   paymentMethod: "latpeed",
   cashReceiptStatus: "none",
   cashReceiptNote: "",
+  cashReceiptIdentity: "",
   contactEmail: "",
   note: "",
   concern: "",
@@ -65,9 +66,9 @@ const ORDER_TYPE_FALLBACK = [
 ];
 
 const PAYMENT_METHOD_OPTIONS = [
-  { id: "latpeed", label: "래피드 카드결제" },
+  { id: "latpeed", label: "카드결제(래피드)" },
   { id: "channel", label: "해당 채널 결제" },
-  { id: "bank_transfer", label: "계좌이체(관리자 확인)" },
+  { id: "bank_transfer", label: "현금·계좌이체(무통장 입금)" },
   { id: "none", label: "결제 없음" },
 ];
 
@@ -378,6 +379,14 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
   const [filterStatus, setFilterStatus] = useState("");
   const [filterDate, setFilterDate] = useState("");
   const [filterPaid, setFilterPaid] = useState("");
+  const [filterMethod, setFilterMethod] = useState("");
+  const [bankForm, setBankForm] = useState({
+    bankTransferEnabled: false,
+    bankName: "",
+    accountNumber: "",
+    accountHolder: "",
+  });
+  const [bankHint, setBankHint] = useState("");
 
   const refresh = useCallback(async () => {
     if (!authed) return;
@@ -391,6 +400,15 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     if (Array.isArray(data.orderTypes) && data.orderTypes.length) setOrderTypes(data.orderTypes);
     setSalesSummary(data.salesSummary || null);
     if (data.persistence?.message) setPersistHint(data.persistence.message);
+    const settingsData = await api("/api/admin/settings");
+    if (settingsData.ok && settingsData.settings) {
+      setBankForm({
+        bankTransferEnabled: Boolean(settingsData.settings.bankTransferEnabled),
+        bankName: settingsData.settings.bankName || "",
+        accountNumber: settingsData.settings.accountNumber || "",
+        accountHolder: settingsData.settings.accountHolder || "",
+      });
+    }
   }, [authed]);
 
   useEffect(() => {
@@ -438,6 +456,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       paymentMethod: item.paymentMethod || defaultPaymentMethod(item.orderType || "homepage"),
       cashReceiptStatus: item.cashReceiptStatus || "none",
       cashReceiptNote: item.cashReceiptNote || "",
+      cashReceiptIdentity: item.cashReceiptIdentity || "",
       contactEmail: item.contactEmail || "",
       note: item.note || "",
       concern: item.reportProfile?.concern || "",
@@ -483,6 +502,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
         paymentMethod: form.paymentMethod,
         cashReceiptStatus: form.cashReceiptStatus,
         cashReceiptNote: form.cashReceiptNote,
+        cashReceiptIdentity: form.cashReceiptIdentity,
         contactEmail: form.contactEmail,
         note: form.note,
         ...formProfilePayload(),
@@ -749,8 +769,34 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     if (filterDate && String(item.appliedAt || "").slice(0, 10) !== filterDate) return false;
     if (filterPaid === "paid" && !item.paymentConfirmed && item.paymentKind !== "none") return false;
     if (filterPaid === "unpaid" && (item.paymentConfirmed || item.paymentKind === "none")) return false;
+    if (filterMethod && (item.paymentMethod || "") !== filterMethod) return false;
     return true;
   });
+
+  async function saveBankSettings(event) {
+    event.preventDefault();
+    setBusy(true);
+    setBankHint("");
+    try {
+      const data = await api("/api/admin/settings", {
+        method: "PUT",
+        body: JSON.stringify(bankForm),
+      });
+      if (!data.ok) {
+        setBankHint(data.error || "계좌 정보를 저장하지 못했습니다.");
+        return;
+      }
+      setBankForm({
+        bankTransferEnabled: Boolean(data.settings?.bankTransferEnabled),
+        bankName: data.settings?.bankName || "",
+        accountNumber: data.settings?.accountNumber || "",
+        accountHolder: data.settings?.accountHolder || "",
+      });
+      setBankHint("계좌 정보를 저장했습니다. 재배포 후에도 이 저장소를 사용합니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-5 sm:p-6">
@@ -768,6 +814,65 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
         </button>
       </div>
       {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
+      <form onSubmit={saveBankSettings} className="mt-4 rounded-2xl border border-gold/20 bg-night/30 p-4">
+        <p className="text-xs tracking-[0.2em] text-gold/80">계좌이체 안내</p>
+        <h4 className="mt-1 font-serif text-lg text-cream">입금 계좌 등록</h4>
+        <p className="mt-1 text-xs leading-5 text-mist/80">
+          은행명, 계좌번호, 예금주를 저장하면 고객 신청 화면에 현금·계좌이체가 열립니다. 이 정보는 주문·후기와 같은 영구
+          저장소에 보관되며, 재배포 후에도 유지됩니다. 법령상 발급 의무가 있는 현금영수증은 고객 요청과 관계없이
+          처리합니다.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-mist sm:col-span-2">
+            <input
+              type="checkbox"
+              className="mr-2"
+              checked={bankForm.bankTransferEnabled}
+              onChange={(e) => setBankForm((prev) => ({ ...prev, bankTransferEnabled: e.target.checked }))}
+            />
+            현금·계좌이체 사용
+          </label>
+          <label className="text-sm text-mist">
+            은행명
+            <input
+              value={bankForm.bankName}
+              onChange={(e) => setBankForm((prev) => ({ ...prev, bankName: e.target.value }))}
+              className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+              placeholder="예: 테스트은행"
+            />
+          </label>
+          <label className="text-sm text-mist">
+            예금주
+            <input
+              value={bankForm.accountHolder}
+              onChange={(e) => setBankForm((prev) => ({ ...prev, accountHolder: e.target.value }))}
+              className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+              placeholder="예금주"
+            />
+          </label>
+          <label className="text-sm text-mist sm:col-span-2">
+            계좌번호
+            <input
+              value={bankForm.accountNumber}
+              onChange={(e) => setBankForm((prev) => ({ ...prev, accountNumber: e.target.value }))}
+              className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+              placeholder="숫자와 하이픈만"
+              inputMode="numeric"
+              autoComplete="off"
+            />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 text-xs text-gold disabled:opacity-50"
+          >
+            계좌 정보 저장
+          </button>
+          {bankHint ? <p className="text-xs text-mist">{bankHint}</p> : null}
+        </div>
+      </form>
       <p className="mt-2 text-xs leading-5 text-mist/70">
         사이트 신청은 결제 완료가 아닙니다. 홈페이지 주문은 래피드 결제 정보를, 당근·크몽·스레드·인스타그램·전화·기타
         주문은 해당 채널 결제 확인을 마친 뒤에만 유료 PDF를 만듭니다. 계좌이체는 관리자가 실제 입금을 확인한 뒤에만
@@ -859,6 +964,16 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
             onChange={(e) => patch("cashReceiptNote", e.target.value)}
             className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
             placeholder="발급 여부·확인 메모"
+          />
+        </label>
+        <label className="text-sm text-mist">
+          현금영수증 번호(관리자 전용)
+          <input
+            value={form.cashReceiptIdentity}
+            onChange={(e) => patch("cashReceiptIdentity", e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+            placeholder="요청 시에만 보관"
+            autoComplete="off"
           />
         </label>
         <label className="text-sm text-mist">
@@ -1019,6 +1134,21 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
             <option value="unpaid">결제 대기</option>
           </select>
         </label>
+        <label className="text-xs text-mist">
+          결제 방식
+          <select
+            value={filterMethod}
+            onChange={(e) => setFilterMethod(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            {PAYMENT_METHOD_OPTIONS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <ul className="mt-5 space-y-3">
@@ -1049,7 +1179,8 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                       </button>
                     ) : null}
                     {" · "}
-                    {item.productLabel} · {formatAmount(item.amount)} · {item.statusLabel}
+                    {item.productLabel} · {formatAmount(item.amount)} · {item.paymentMethodLabel || "결제방식 미지정"} ·{" "}
+                    {item.statusLabel}
                     {item.hasReportProfile ? (
                       <span className="ml-2 text-xs text-gold">보고서용 정보 있음</span>
                     ) : (
@@ -1419,6 +1550,7 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                   </p>
                   <p className="mt-1">
                     결제방법: {item.paymentMethodLabel || "미지정"} · 현금영수증: {item.cashReceiptStatus || "none"}
+                    {item.cashReceiptIdentity ? ` · ${item.cashReceiptIdentity}` : ""}
                     {item.cashReceiptNote ? ` · ${item.cashReceiptNote}` : ""}
                   </p>
                   <p className="mt-1">

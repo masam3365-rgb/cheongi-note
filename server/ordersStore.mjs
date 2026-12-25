@@ -393,6 +393,7 @@ export function applyPersonalPurge(order, now = Date.now(), options = {}) {
     contactEmail: "",
     reportProfile: null,
     note: "",
+    cashReceiptIdentity: "",
     personalDataPurgedAt: new Date(now).toISOString(),
     deletionRequestedAt: request ? new Date(now).toISOString() : order.deletionRequestedAt || null,
     followUpQuestion: order.followUpQuestion
@@ -459,20 +460,53 @@ function latpeedFields(order) {
   };
 }
 
-function publicOrderView(order) {
-  return {
+function publicCashReceiptStatus(order) {
+  const status = String(order?.cashReceiptStatus || "none").trim();
+  if (status === "requested" || status === "issued") return status;
+  return "none";
+}
+
+function publicOrderView(order, bankTransfer = null) {
+  const method = resolvePaymentMethod(order);
+  const view = {
     orderNumber: order.orderNumber,
     appliedAt: order.appliedAt,
     productId: order.productId,
     productLabel: order.productLabel,
     amount: order.amount,
     status: order.status,
-    statusLabel: statusLabel(order.status),
+    statusLabel:
+      method === "bank_transfer" && order.status === "awaiting_payment"
+        ? "입금 대기"
+        : statusLabel(order.status),
+    paymentMethod: method,
+    paymentMethodLabel: paymentMethodLabel(method),
     customerDisplayName: maskName(order.customerName),
     reviewEligible: isPaymentConfirmed(order) && Boolean(order.emailSentAt),
+    cashReceiptStatus: publicCashReceiptStatus(order),
     ...publicFollowUpView(order),
-    ...latpeedFields(order),
   };
+  if (method === "latpeed") {
+    Object.assign(view, latpeedFields(order));
+  }
+  if (method === "bank_transfer") {
+    view.depositorName = order.payerName || "";
+    view.bankTransfer =
+      bankTransfer && bankTransfer.available
+        ? {
+            bankName: bankTransfer.bankName,
+            accountNumber: bankTransfer.accountNumber,
+            accountHolder: bankTransfer.accountHolder,
+          }
+        : null;
+  }
+  return view;
+}
+
+function sanitizeCashReceiptIdentity(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 13) return "";
+  return digits;
 }
 
 /** 신청 시 명시 동의한 보고서용 출생·질문만 보관(관리자 전용). 공개 lookup에는 절대 포함하지 않음. */
@@ -678,6 +712,7 @@ function adminOrderView(order) {
     paymentMethodLabel: paymentMethodLabel(resolvePaymentMethod(order)),
     cashReceiptStatus: order.cashReceiptStatus || "none",
     cashReceiptNote: order.cashReceiptNote || "",
+    cashReceiptIdentity: order.cashReceiptIdentity || "",
     auditLog: Array.isArray(order.auditLog) ? order.auditLog : [],
     contactEmail: order.contactEmail || "",
     paymentConfirmed: isPaymentConfirmed(order),
@@ -786,7 +821,13 @@ async function findOwnedOrder({ orderNumber, identity }) {
 }
 
 export async function lookupOrder({ orderNumber, identity }) {
-  return publicOrderView(await findOwnedOrder({ orderNumber, identity }));
+  const order = await findOwnedOrder({ orderNumber, identity });
+  let bankTransfer = null;
+  if (resolvePaymentMethod(order) === "bank_transfer") {
+    const { getPublicBankTransfer } = await import("./settingsStore.mjs");
+    bankTransfer = await getPublicBankTransfer();
+  }
+  return publicOrderView(order, bankTransfer);
 }
 
 export async function submitFollowUpQuestion(body) {
@@ -946,6 +987,7 @@ export async function createOrder(body) {
       paymentMethod,
       cashReceiptStatus: String(body.cashReceiptStatus || "none").trim().slice(0, 20) || "none",
       cashReceiptNote: String(body.cashReceiptNote || "").trim().slice(0, 200),
+      cashReceiptIdentity: sanitizeCashReceiptIdentity(body.cashReceiptIdentity),
       countsTowardSales: !complimentary,
       latpeedOption: priced?.latpeedOption || "",
       paymentNumber: "",
@@ -1028,6 +1070,41 @@ export async function createCustomerApplication(body) {
     throw err;
   }
 
+  const paymentMethod = String(body.paymentMethod || "latpeed").trim() || "latpeed";
+  if (paymentMethod !== "latpeed" && paymentMethod !== "bank_transfer") {
+    throwStatus("결제 방식은 카드결제(래피드) 또는 현금·계좌이체만 선택할 수 있습니다.", 400, "PAYMENT_METHOD");
+  }
+
+  let bankTransfer = { available: false };
+  if (paymentMethod === "bank_transfer") {
+    const { getPublicBankTransfer } = await import("./settingsStore.mjs");
+    bankTransfer = await getPublicBankTransfer();
+    if (!bankTransfer.available) {
+      throwStatus(
+        "현금·계좌이체가 현재 열려 있지 않습니다. 카드결제(래피드)로 신청해 주세요.",
+        409,
+        "BANK_TRANSFER_UNAVAILABLE",
+      );
+    }
+  }
+
+  const depositorName = String(body.depositorName || body.payerName || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 40);
+  if (paymentMethod === "bank_transfer" && depositorName.length < 2) {
+    throwStatus("입금자명을 2자 이상 입력해 주세요.", 400, "DEPOSITOR_NAME");
+  }
+
+  const cashReceiptRequested = body.cashReceiptRequested === true || body.cashReceiptRequested === "1";
+  let cashReceiptIdentity = "";
+  if (cashReceiptRequested) {
+    cashReceiptIdentity = sanitizeCashReceiptIdentity(body.cashReceiptIdentity);
+    if (!cashReceiptIdentity) {
+      throwStatus("현금영수증을 요청하면 휴대폰 번호 또는 사업자등록번호를 입력해 주세요.", 400, "CASH_RECEIPT");
+    }
+  }
+
   const dedupe = hashDedupe(identity, productId);
   const { result, persist } = await mutateOrders((store) => {
     const dup = store.orders.find(
@@ -1043,7 +1120,10 @@ export async function createCustomerApplication(body) {
       );
       err.status = 409;
       err.existingOrderNumber = dup.orderNumber;
-      err.existingOrder = publicOrderView(dup);
+      err.existingOrder = publicOrderView(
+        dup,
+        resolvePaymentMethod(dup) === "bank_transfer" ? bankTransfer : null,
+      );
       throw err;
     }
 
@@ -1063,7 +1143,7 @@ export async function createCustomerApplication(body) {
       productId,
       productLabel,
       amount: priced.amount,
-      status: "received",
+      status: paymentMethod === "bank_transfer" ? "awaiting_payment" : "received",
       appliedAt: now,
       updatedAt: now,
       note: topics.length ? `선택주제: ${topics.join(",")}` : String(body.note || "").trim().slice(0, 500),
@@ -1072,16 +1152,17 @@ export async function createCustomerApplication(body) {
       orderType: "homepage",
       countsTowardSales: true,
       contactEmail: email,
-      paymentMethod: "latpeed",
-      cashReceiptStatus: "none",
+      paymentMethod,
+      cashReceiptStatus: cashReceiptRequested ? "requested" : "none",
       cashReceiptNote: "",
+      cashReceiptIdentity,
       latpeedOption: priced.latpeedOption,
       latpeedUrl: LATPEED_CHECKOUT_URL,
       paymentConfirmedAt: null,
       paymentNumber: "",
       paymentAmount: null,
       paymentProduct: "",
-      payerName: "",
+      payerName: paymentMethod === "bank_transfer" ? depositorName : "",
       paymentMatchNote: "",
       pdfPreparedAt: null,
       emailSentAt: null,
@@ -1089,10 +1170,14 @@ export async function createCustomerApplication(body) {
       reportProfile,
       auditLog: [],
     };
-    appendAudit(order, "created", "홈페이지 신청");
+    appendAudit(
+      order,
+      "created",
+      paymentMethod === "bank_transfer" ? "홈페이지 계좌이체 신청" : "홈페이지 신청",
+    );
     store.orders.unshift(order);
     return {
-      ...publicOrderView(order),
+      ...publicOrderView(order, paymentMethod === "bank_transfer" ? bankTransfer : null),
       // 신청 직후에만 본인확인 안내 — 이후 조회 API에는 없음
       identityHint: "신청 시 입력한 본인 확인 정보로 주문조회하세요. 확인 값은 서버에 저장되지 않습니다.",
     };
@@ -1215,6 +1300,10 @@ export async function updateOrder(id, body) {
     }
     if (body.cashReceiptStatus != null) {
       next.cashReceiptStatus = String(body.cashReceiptStatus || "none").trim().slice(0, 20) || "none";
+      if (next.cashReceiptStatus === "none") next.cashReceiptIdentity = "";
+    }
+    if (body.cashReceiptIdentity != null) {
+      next.cashReceiptIdentity = sanitizeCashReceiptIdentity(body.cashReceiptIdentity);
     }
     if (body.cashReceiptNote != null) {
       next.cashReceiptNote = String(body.cashReceiptNote || "").trim().slice(0, 200);

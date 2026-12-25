@@ -157,7 +157,28 @@ export default function OrderApplyForm({
   const [result, setResult] = useState(() => paymentResultFromOrder(loadPendingPayment(defaultProductId)));
   const [confirmedPayment, setConfirmedPayment] = useState(false);
   const [copyNotice, setCopyNotice] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("latpeed");
+  const [depositorName, setDepositorName] = useState("");
+  const [cashReceiptRequested, setCashReceiptRequested] = useState(false);
+  const [cashReceiptIdentity, setCashReceiptIdentity] = useState("");
+  const [bankAvailable, setBankAvailable] = useState(false);
   const submitLock = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/orders/payment-options")
+      .then((res) => res.json().catch(() => ({})))
+      .then((data) => {
+        if (cancelled) return;
+        setBankAvailable(Boolean(data?.bankTransfer?.available));
+      })
+      .catch(() => {
+        if (!cancelled) setBankAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (defaultProductId && plans.some((plan) => plan.id === defaultProductId)) {
@@ -180,6 +201,8 @@ export default function OrderApplyForm({
   const reusedProfile = Boolean(seedPerson(profileForm, reading));
   const optionalFields = optionalFieldsFor(productId, selectedTopics);
   const alreadySubmitted = Boolean(result?.orderNumber);
+  const resultMethod = String(result?.paymentMethod || paymentMethod || "latpeed");
+  const isBankResult = resultMethod === "bank_transfer";
   const checkoutUrl = latpeedPayUrl(result?.productId || productId);
   const paymentEmail = String(result?.email || email || "").trim();
   const paymentAmount = Number.isFinite(Number(result?.amount))
@@ -240,6 +263,23 @@ export default function OrderApplyForm({
       setError("맞춤 PDF 제작을 위한 정보 저장에 동의해 주세요.");
       return;
     }
+    if (paymentMethod === "bank_transfer") {
+      if (!bankAvailable) {
+        setError("현금·계좌이체가 현재 열려 있지 않습니다. 카드결제(래피드)를 선택해 주세요.");
+        return;
+      }
+      if (depositorName.trim().length < 2) {
+        setError("입금자명을 2자 이상 입력해 주세요.");
+        return;
+      }
+    }
+    if (paymentMethod === "bank_transfer" && cashReceiptRequested) {
+      const digits = cashReceiptIdentity.replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 13) {
+        setError("현금영수증용 휴대폰 번호 또는 사업자등록번호를 입력해 주세요.");
+        return;
+      }
+    }
     submitLock.current = true;
     setBusy(true);
     try {
@@ -258,6 +298,11 @@ export default function OrderApplyForm({
           concern: concern.trim().slice(0, 500),
           selected: productId === "dual" ? [] : selectedTopics,
           note: String(note || "").trim().slice(0, 500),
+          paymentMethod,
+          depositorName: paymentMethod === "bank_transfer" ? depositorName.trim() : "",
+          cashReceiptRequested: paymentMethod === "bank_transfer" && cashReceiptRequested,
+          cashReceiptIdentity:
+            paymentMethod === "bank_transfer" && cashReceiptRequested ? cashReceiptIdentity : "",
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -298,12 +343,12 @@ export default function OrderApplyForm({
 
   return (
     <section id="order-apply" className="scroll-mt-28 min-w-0 rounded-3xl border border-gold/30 bg-gold/5 p-4 sm:p-6" aria-label="신청 및 결제하기">
-      <p className="text-xs tracking-[0.22em] text-gold">신청 · 래피드 결제</p>
+      <p className="text-xs tracking-[0.22em] text-gold">신청 · 결제</p>
       <h3 className="mt-2 font-serif text-2xl text-cream">신청 및 결제하기</h3>
       <p className="mt-3 text-sm leading-7 text-mist">
         선택 상품은 <strong className="text-cream">{planTitle}</strong>{" "}
         <strong className="text-gold">{formatWon(selectedPlan.price)}</strong>입니다. 신청이 끝나면 주문번호가 발급되고,
-        결제는 래피드에서 같은 금액의 옵션을 골라 진행합니다. {PAYMENT_NOTICE}
+        카드결제(래피드) 또는 현금·계좌이체(무통장 입금) 중 고른 방식으로 결제합니다. {PAYMENT_NOTICE}
       </p>
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4">
@@ -327,6 +372,85 @@ export default function OrderApplyForm({
             </select>
           </label>
         )}
+
+        <fieldset className="rounded-2xl border border-white/10 bg-night/30 px-4 py-3">
+          <legend className="text-sm text-cream">결제 방식</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-white/15 bg-night/40 px-3 py-2 text-sm text-mist">
+              <input
+                type="radio"
+                name="payment-method"
+                checked={paymentMethod === "latpeed"}
+                onChange={() => setPaymentMethod("latpeed")}
+              />
+              <span className="text-cream">카드결제(래피드)</span>
+            </label>
+            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-white/15 bg-night/40 px-3 py-2 text-sm text-mist">
+              <input
+                type="radio"
+                name="payment-method"
+                checked={paymentMethod === "bank_transfer"}
+                onChange={() => setPaymentMethod("bank_transfer")}
+              />
+              <span className="text-cream">현금·계좌이체(무통장 입금)</span>
+            </label>
+          </div>
+          {paymentMethod === "bank_transfer" ? (
+            <div className="mt-3 space-y-3">
+              {bankAvailable ? (
+                <p className="text-xs leading-6 text-mist">
+                  신청 후 주문번호와 입금 안내가 표시됩니다. 관리자가 실제 입금을 확인한 뒤에만 결제가 완료됩니다.
+                </p>
+              ) : (
+                <p className="text-sm text-rose">
+                  현금·계좌이체가 현재 열려 있지 않습니다. 카드결제(래피드)를 선택해 주세요.
+                </p>
+              )}
+              <label className="block text-sm text-mist">
+                입금자명
+                <input
+                  value={depositorName}
+                  onChange={(e) => setDepositorName(e.target.value)}
+                  className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
+                  placeholder="통장에 표시될 이름"
+                  autoComplete="name"
+                />
+              </label>
+              <label className="flex min-h-12 items-start gap-3 text-sm text-mist">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-5 w-5"
+                  checked={cashReceiptRequested}
+                  onChange={(e) => setCashReceiptRequested(e.target.checked)}
+                />
+                <span>
+                  <strong className="text-cream">현금영수증을 요청합니다.</strong>
+                  <span className="mt-1 block text-xs leading-5 text-mist/80">
+                    요청 시에만 휴대폰 번호 또는 사업자등록번호를 받습니다. 실제 발급은 관리자가 처리하며, 공개 주문조회에는
+                    나오지 않습니다. 법령상 발급 의무가 있는 거래는 요청과 관계없이 관련 법령을 따릅니다.
+                  </span>
+                </span>
+              </label>
+              {cashReceiptRequested ? (
+                <label className="block text-sm text-mist">
+                  현금영수증 발급 번호
+                  <input
+                    value={cashReceiptIdentity}
+                    onChange={(e) => setCashReceiptIdentity(e.target.value)}
+                    className="mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-3 text-base text-cream"
+                    placeholder="휴대폰 번호 또는 사업자등록번호"
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs leading-6 text-mist">
+              신청이 끝나면 같은 금액의 래피드 결제 화면으로 이동합니다. 기존 래피드 결제 링크와 상품 가격은 그대로입니다.
+            </p>
+          )}
+        </fieldset>
 
         {reusedProfile ? (
           <label className="flex items-start gap-3 rounded-2xl border border-white/10 bg-night/30 px-4 py-3 text-sm text-mist">
@@ -480,7 +604,9 @@ export default function OrderApplyForm({
               </p>
             </div>
             {alreadySubmitted ? (
-              confirmedPayment ? (
+              isBankResult ? (
+                <p className="text-sm text-gold break-keep">아래 입금 안내를 확인한 뒤 주문번호로 입금해 주세요.</p>
+              ) : confirmedPayment ? (
                 <a
                   href={checkoutUrl}
                   className="touch-target inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-center text-sm font-medium text-night break-keep sm:w-auto sm:px-6"
@@ -513,8 +639,9 @@ export default function OrderApplyForm({
         <div className="mt-4 rounded-2xl border border-gold/35 bg-night/40 px-4 py-4 text-sm text-mist">
           <p className="text-xs tracking-[0.2em] text-gold/80">{result.duplicate ? "기존 신청" : "신청 접수"}</p>
           <p className="mt-2 text-sm leading-7 text-cream">
-            결제 화면으로 이동하기 전에 아래 상품명, 결제금액, PDF 수령 이메일을 확인해 주세요. 출생정보와 고민 내용은
-            래피드로 보내지 않습니다.
+            {isBankResult
+              ? "아래 주문번호와 입금 금액을 확인한 뒤 안내된 계좌로 입금해 주세요. 관리자가 입금을 확인한 뒤에만 결제가 완료됩니다."
+              : "결제 화면으로 이동하기 전에 아래 상품명, 결제금액, PDF 수령 이메일을 확인해 주세요. 출생정보와 고민 내용은 래피드로 보내지 않습니다."}
           </p>
           <dl className="mt-3 grid gap-2 sm:grid-cols-2">
             <div>
@@ -526,17 +653,38 @@ export default function OrderApplyForm({
               <dd className="mt-0.5 text-cream">{paymentProduct}</dd>
             </div>
             <div>
-              <dt className="text-mist/80">결제 금액</dt>
+              <dt className="text-mist/80">{isBankResult ? "입금 금액" : "결제 금액"}</dt>
               <dd className="mt-0.5 text-cream">{paymentAmount}</dd>
             </div>
             <div>
               <dt className="text-mist/80">PDF 수령 이메일</dt>
               <dd className="mt-0.5 text-cream break-all">{paymentEmail || "신청 시 입력한 이메일"}</dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="text-mist/80">래피드에서 확인할 옵션</dt>
-              <dd className="mt-0.5 text-gold">{result.latpeedOption || "상품 페이지에서 같은 금액을 선택"}</dd>
-            </div>
+            {isBankResult ? (
+              <>
+                <div>
+                  <dt className="text-mist/80">입금자명</dt>
+                  <dd className="mt-0.5 text-cream">{result.depositorName || depositorName || "신청 시 입력한 이름"}</dd>
+                </div>
+                <div>
+                  <dt className="text-mist/80">진행 상태</dt>
+                  <dd className="mt-0.5 text-gold">{result.statusLabel || "입금 대기"}</dd>
+                </div>
+                {result.bankTransfer ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-mist/80">입금 계좌</dt>
+                    <dd className="mt-0.5 text-cream">
+                      {result.bankTransfer.bankName} {result.bankTransfer.accountNumber} {result.bankTransfer.accountHolder}
+                    </dd>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="sm:col-span-2">
+                <dt className="text-mist/80">래피드에서 확인할 옵션</dt>
+                <dd className="mt-0.5 text-gold">{result.latpeedOption || "상품 페이지에서 같은 금액을 선택"}</dd>
+              </div>
+            )}
           </dl>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -546,13 +694,24 @@ export default function OrderApplyForm({
             >
               주문번호 복사
             </button>
-            <button
-              type="button"
-              onClick={() => copyText("옵션명", result.latpeedOption)}
-              className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
-            >
-              옵션명 복사
-            </button>
+            {isBankResult && result.bankTransfer?.accountNumber ? (
+              <button
+                type="button"
+                onClick={() => copyText("계좌번호", result.bankTransfer.accountNumber)}
+                className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
+              >
+                계좌번호 복사
+              </button>
+            ) : null}
+            {!isBankResult ? (
+              <button
+                type="button"
+                onClick={() => copyText("옵션명", result.latpeedOption)}
+                className="touch-target inline-flex min-h-12 items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold"
+              >
+                옵션명 복사
+              </button>
+            ) : null}
             {paymentEmail ? (
               <button
                 type="button"
@@ -565,29 +724,38 @@ export default function OrderApplyForm({
           </div>
           {copyNotice ? <p className="mt-2 text-xs text-gold">{copyNotice}</p> : null}
           <p className="mt-3 text-sm leading-7 text-cream">{result.message || result.paymentNotice || PAYMENT_NOTICE}</p>
-          <p className="mt-2 text-xs leading-6">
-            이 신청은 결제 완료가 아닙니다. 래피드에서는 휴대전화 본인 확인, 이름, 이메일, 약관 동의를 그대로 진행합니다.
-            요청란이 있으면 주문번호를 붙여 넣어 주세요. 결제에 실패하거나 뒤로 가면 이 주문번호로 다시 결제할 수 있습니다.
-            관리자가 래피드 결제 내역과 이 주문번호를 대조한 뒤에만 결제를 확인합니다.
-          </p>
-          <label className="mt-3 flex min-h-12 items-start gap-3 text-sm text-mist">
-            <input
-              type="checkbox"
-              className="mt-1 h-5 w-5"
-              checked={confirmedPayment}
-              onChange={(e) => setConfirmedPayment(e.target.checked)}
-            />
-            <span className="text-cream">위 상품명, 결제금액, PDF 수령 이메일을 확인했습니다.</span>
-          </label>
-          {confirmedPayment ? (
-            <a
-              href={checkoutUrl}
-              className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
-            >
-              래피드 결제 화면으로 이동
-            </a>
+          {isBankResult ? (
+            <p className="mt-2 text-xs leading-6">
+              이 신청은 결제 완료가 아닙니다. 입금 대기 상태이며, 관리자가 실제 입금을 확인한 뒤에만 PDF를 만듭니다.
+              주문조회에서 진행 상태를 확인할 수 있습니다.
+            </p>
           ) : (
-            <p className="mt-3 text-sm text-gold">확인에 체크하면 해당 상품의 래피드 결제 화면으로 이동할 수 있습니다.</p>
+            <>
+              <p className="mt-2 text-xs leading-6">
+                이 신청은 결제 완료가 아닙니다. 래피드에서는 휴대전화 본인 확인, 이름, 이메일, 약관 동의를 그대로 진행합니다.
+                요청란이 있으면 주문번호를 붙여 넣어 주세요. 결제에 실패하거나 뒤로 가면 이 주문번호로 다시 결제할 수 있습니다.
+                관리자가 래피드 결제 내역과 이 주문번호를 대조한 뒤에만 결제를 확인합니다.
+              </p>
+              <label className="mt-3 flex min-h-12 items-start gap-3 text-sm text-mist">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-5 w-5"
+                  checked={confirmedPayment}
+                  onChange={(e) => setConfirmedPayment(e.target.checked)}
+                />
+                <span className="text-cream">위 상품명, 결제금액, PDF 수령 이메일을 확인했습니다.</span>
+              </label>
+              {confirmedPayment ? (
+                <a
+                  href={checkoutUrl}
+                  className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-gold px-4 py-3 text-sm font-medium text-night sm:w-auto"
+                >
+                  래피드 결제 화면으로 이동
+                </a>
+              ) : (
+                <p className="mt-3 text-sm text-gold">확인에 체크하면 해당 상품의 래피드 결제 화면으로 이동할 수 있습니다.</p>
+              )}
+            </>
           )}
         </div>
       ) : null}

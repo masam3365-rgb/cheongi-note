@@ -44,4 +44,5 @@ dalbit-sajugwan-backup-*.zip
 *.sln
 *.sw?
 .vercel
+data/settings.json
 # keep !.env.example above; do not re-ignore with a trailing .env* rule

@@ -28,6 +28,10 @@
       "memory": 256,
       "maxDuration": 15
     },
+    "api/admin/settings.js": {
+      "memory": 256,
+      "maxDuration": 15
+    },
     "api/reviews.js": {
       "memory": 256,
       "maxDuration": 10
@@ -45,6 +49,10 @@
       "maxDuration": 10
     },
     "api/orders/follow-up.js": {
+      "memory": 256,
+      "maxDuration": 10
+    },
+    "api/orders/payment-options.js": {
       "memory": 256,
       "maxDuration": 10
     }

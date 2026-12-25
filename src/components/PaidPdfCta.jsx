@@ -1,4 +1,5 @@
 import { PLAN_DETAILS, PLANS, customerPlanName, formatWon } from "../lib/customFortune.js";
+import { HOMEPAGE_PAYMENT_NOTICE } from "../lib/paymentPolicy.js";
 import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
 import CustomerReviews from "./CustomerReviews";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
@@ -25,8 +26,8 @@ export default function PaidPdfCta({ context = "detail", onApply }) {
       <h3 className="mt-2 font-serif text-2xl text-cream">상세 분석은 홈페이지에서 신청하세요</h3>
       <p className="mt-3 text-sm leading-7 text-mist">{lead}</p>
       <p className="mt-2 text-sm leading-7 text-mist">
-        신청 및 결제하기를 누르면 출생정보와 PDF 수신 이메일을 확인한 뒤 주문번호가 발급됩니다. 결제는 래피드에서
-        진행합니다. {PDF_DELIVERY_NOTICE}
+        신청 및 결제하기를 누르면 출생정보와 PDF 수신 이메일을 확인한 뒤 주문번호가 발급됩니다. {HOMEPAGE_PAYMENT_NOTICE}{" "}
+        {PDF_DELIVERY_NOTICE}
       </p>
 
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
