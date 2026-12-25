@@ -1,6 +1,13 @@
 import { EmailLink, PhoneLink } from "./BusinessFooter";
+import { KakaoBubbleIcon } from "./KakaoConsult";
 import { DAANGN_PAYMENT_NOTICE, HOMEPAGE_PAYMENT_NOTICE } from "../lib/paymentPolicy.js";
-import { PDF_DELIVERY_NOTICE } from "../lib/publicBusiness.js";
+import {
+  KAKAO_CONSULT_HOURS,
+  KAKAO_CONSULT_HOURS_NOTE,
+  KAKAO_CONSULT_LEAD,
+  PDF_DELIVERY_NOTICE,
+  PUBLIC_BUSINESS,
+} from "../lib/publicBusiness.js";
 
 const DAANGN_STEPS = [
   "당근 채팅으로 ‘사주신청’을 보냅니다.",
@@ -29,7 +36,35 @@ export default function ConsultApplyGuide() {
         <li>
           이메일: <EmailLink />
         </li>
+        <li>
+          카카오톡:{" "}
+          <a
+            href={PUBLIC_BUSINESS.kakaoChatUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-gold underline-offset-2 hover:underline"
+          >
+            공식 상담 채널
+          </a>
+        </li>
       </ul>
+
+      <div className="mt-5 rounded-2xl border border-[#FEE500]/40 bg-[#FEE500]/10 p-4">
+        <h3 className="font-serif text-lg text-cream">카카오톡 상담</h3>
+        <p className="mt-2 text-sm leading-7 text-mist break-keep">{KAKAO_CONSULT_LEAD}</p>
+        <p className="mt-2 text-sm leading-7 text-cream break-keep">
+          상담시간 {KAKAO_CONSULT_HOURS}. {KAKAO_CONSULT_HOURS_NOTE}
+        </p>
+        <a
+          href={PUBLIC_BUSINESS.kakaoChatUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#FEE500] px-4 py-2.5 text-sm font-medium text-black"
+        >
+          <KakaoBubbleIcon className="h-5 w-5 text-black" />
+          카카오톡 상담하기
+        </a>
+      </div>
 
       <div className="mt-5 rounded-2xl border border-white/10 bg-night/30 p-4">
         <h3 className="font-serif text-lg text-gold">당근 채팅 신청</h3>

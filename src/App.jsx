@@ -8,6 +8,7 @@ import OrderLookup from "./components/OrderLookup";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
+import { KakaoConsultFab, KakaoConsultHero } from "./components/KakaoConsult";
 import {
   clearBirthMemory,
   formFromBirthMemory,
@@ -348,6 +349,7 @@ export default function App() {
                 상담 및 신청 문의
               </button>
             </div>
+            <KakaoConsultHero />
             <p className="mt-3 max-w-xl text-xs leading-5 text-mist/90 break-keep">{PDF_DELIVERY_NOTICE}</p>
             <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
               <a
@@ -594,10 +596,25 @@ export default function App() {
               <li>
                 전화: <PhoneLink />
               </li>
+              <li>
+                카카오톡 상담:{" "}
+                <a
+                  href={PUBLIC_BUSINESS.kakaoChatUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-gold underline-offset-2 hover:underline"
+                >
+                  카카오톡 공식 채널
+                </a>
+                <span className="mt-1 block text-mist/80">
+                  매일 오전 9시~오후 8시. 상담시간 외 문의는 다음 상담시간에 순차적으로 답변드립니다.
+                </span>
+              </li>
             </ul>
           </section>
         </div>
       </footer>
+      {adminGate ? null : <KakaoConsultFab />}
     </div>
   );
 }
