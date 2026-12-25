@@ -8,7 +8,7 @@ import OrderLookup from "./components/OrderLookup";
 import ReadingBoard from "./components/ReadingBoard";
 import ReadingForm from "./components/ReadingForm";
 import YeonhwaGuideVideo from "./components/YeonhwaGuideVideo";
-import { KakaoConsultFab, KakaoConsultHero } from "./components/KakaoConsult";
+import { KakaoConsultHero, openKakaoConsult } from "./components/KakaoConsult";
 import {
   clearBirthMemory,
   formFromBirthMemory,
@@ -300,7 +300,8 @@ export default function App() {
         </div>
       </header>
       <main className="page-shell mx-auto flex max-w-6xl min-w-0 flex-col gap-10 px-4 py-8 sm:gap-14 sm:px-5 sm:py-12">
-        <section className="grid min-w-0 items-center gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-10">
+        <section className="flex min-w-0 flex-col gap-3">
+          <div className="grid min-w-0 items-center gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-10">
           <div className="min-w-0">
             <p className="text-xs tracking-[0.32em] text-gold">CHEONGI NOTE</p>
             <h1 className="mt-4 break-words-tight font-serif text-[2rem] leading-tight text-cream sm:text-5xl lg:text-6xl">
@@ -349,7 +350,6 @@ export default function App() {
                 상담 및 신청 문의
               </button>
             </div>
-            <KakaoConsultHero />
             <p className="mt-3 max-w-xl text-xs leading-5 text-mist/90 break-keep">{PDF_DELIVERY_NOTICE}</p>
             <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
               <a
@@ -385,6 +385,8 @@ export default function App() {
             <span className="absolute inset-6 rounded-full bg-gold/20 blur-2xl" />
             <span className="relative h-32 w-32 rounded-full bg-gradient-to-br from-cream via-gold to-gold-deep shadow-[0_0_80px_rgba(230,203,140,0.35)] sm:h-40 sm:w-40" />
           </div>
+          </div>
+          <KakaoConsultHero />
         </section>
 
         <HomePaidShop profileForm={applyProfile} partnerForm={applyPartner} reading={reading} />
@@ -602,19 +604,21 @@ export default function App() {
                   href={PUBLIC_BUSINESS.kakaoChatUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={openKakaoConsult}
                   className="break-all text-gold underline-offset-2 hover:underline"
                 >
                   카카오톡 공식 채널
                 </a>
                 <span className="mt-1 block text-mist/80">
-                  매일 오전 9시~오후 8시. 상담시간 외 문의는 다음 상담시간에 순차적으로 답변드립니다.
+                  매일 오전 9시~오후 8시. 상담시간 외 문의는 다음 상담시간에 순차적으로 답변드립니다. PC에서는 카카오
+                  로그인이 필요할 수 있습니다. 연결이 어려우면 카카오톡에서 ‘{PUBLIC_BUSINESS.kakaoSearchId}’를 검색해
+                  주세요.
                 </span>
               </li>
             </ul>
           </section>
         </div>
       </footer>
-      {adminGate ? null : <KakaoConsultFab />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { EmailLink, PhoneLink } from "./BusinessFooter";
-import { KakaoBubbleIcon } from "./KakaoConsult";
+import { KakaoConsultButton, openKakaoConsult } from "./KakaoConsult";
 import { DAANGN_PAYMENT_NOTICE, HOMEPAGE_PAYMENT_NOTICE } from "../lib/paymentPolicy.js";
 import {
   KAKAO_CONSULT_HOURS,
@@ -42,10 +42,12 @@ export default function ConsultApplyGuide() {
             href={PUBLIC_BUSINESS.kakaoChatUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={openKakaoConsult}
             className="text-gold underline-offset-2 hover:underline"
           >
             공식 상담 채널
           </a>
+          <span className="text-mist"> · 검색 아이디 {PUBLIC_BUSINESS.kakaoSearchId}</span>
         </li>
       </ul>
 
@@ -55,15 +57,11 @@ export default function ConsultApplyGuide() {
         <p className="mt-2 text-sm leading-7 text-cream break-keep">
           상담시간 {KAKAO_CONSULT_HOURS}. {KAKAO_CONSULT_HOURS_NOTE}
         </p>
-        <a
-          href={PUBLIC_BUSINESS.kakaoChatUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#FEE500] px-4 py-2.5 text-sm font-medium text-black"
-        >
-          <KakaoBubbleIcon className="h-5 w-5 text-black" />
-          카카오톡 상담하기
-        </a>
+        <p className="mt-2 text-sm leading-7 text-mist break-keep">
+          PC에서는 카카오 로그인이 필요할 수 있습니다. 카카오 안내에 따라 로그인한 뒤 상담을 이어가 주세요. 연결이
+          어려우면 카카오톡에서 ‘{PUBLIC_BUSINESS.kakaoSearchId}’를 검색해 주세요.
+        </p>
+        <KakaoConsultButton className="mt-3" />
       </div>
 
       <div className="mt-5 rounded-2xl border border-white/10 bg-night/30 p-4">
