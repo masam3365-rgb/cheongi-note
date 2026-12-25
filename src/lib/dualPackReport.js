@@ -85,10 +85,11 @@ export function buildDualPackReports(formA, formB, options = {}) {
 
   const dualPersonCover = "2인 프리미엄 종합운세 · 개인별 보고서";
   const dualCompatCover = "2인 프리미엄 종합운세 · 두 사람의 심층 궁합";
-  const htmlOptsA = { mode: "full", analysisYear, coverLabel: dualPersonCover };
-  const htmlOptsB = { mode: "full", analysisYear, coverLabel: dualPersonCover };
+  const htmlOptsA = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover };
+  const htmlOptsB = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover };
   const htmlOptsCompat = {
     mode: "single",
+    productId: "dual",
     topicId: "compatibility",
     selected: ["compatibility"],
     analysisYear,

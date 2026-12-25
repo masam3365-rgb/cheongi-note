@@ -759,6 +759,7 @@ h3 {
 }
 .closing-card p:last-child,
 .intro-card p:last-child { margin-bottom: 0; }
+.closing-card a { color: #3a342e; text-decoration: underline; }
 .month-pack .card { margin-bottom: 6px; padding: 7px 9px; }
 .month-pack .card p { margin: 0 0 0.35em; font-size: 12.5pt; line-height: 1.55; }
 .month-pack .card > h3 { margin: 0 0 5px; font-size: 12.5pt; }
@@ -3376,7 +3377,47 @@ function tenYearChartPage(reading, pageNo) {
   );
 }
 
-function closingPage(reading, pageNo) {
+const REPORT_HOME_URL = "https://dalbit-sajugwan.vercel.app/";
+
+function reportProductKind(options = {}) {
+  if (options.productId === "dual" || options.mode === "dual") return "dual";
+  if (options.mode === "single") return "single";
+  if (options.mode === "triple") return "triple";
+  return "full";
+}
+
+function closingRecommendCard(options = {}) {
+  const kind = reportProductKind(options);
+  const copy = {
+    single: {
+      line: "재물·직업·인간관계 등 더욱 폭넓은 운세가 궁금하시다면 종합 운세를 만나보세요.",
+      product: "종합 운세 19,000원",
+    },
+    triple: {
+      line: "인생 전반의 흐름과 앞으로의 삶을 더욱 깊이 이해하고 싶으시다면 프리미엄 평생운세를 만나보세요.",
+      product: "프리미엄 평생운세 29,000원",
+    },
+    full: {
+      line: "배우자, 연인 또는 소중한 사람과의 인생 흐름과 관계가 궁금하시다면 2인 종합운세 및 궁합을 만나보세요.",
+      product: "2인 종합운세 및 궁합 55,000원",
+    },
+    dual: {
+      line: "천기노트와 함께해 주셔서 감사합니다. 두 분의 삶에 건강과 행복이 함께하기를 바랍니다.",
+      product: "",
+    },
+  }[kind];
+  return solidCard(
+    "안내",
+    [
+      p(copy.line),
+      copy.product ? p(copy.product) : "",
+      `<p>천기노트 홈페이지<br><a href="${REPORT_HOME_URL}">${REPORT_HOME_URL}</a></p>`,
+    ].join(""),
+    "closing-card",
+  );
+}
+
+function closingPage(reading, pageNo, options = {}) {
   const chart = reading.chart;
   const ys = yongsinSummary(chart);
   const engines = engineMap(reading);
@@ -3419,6 +3460,7 @@ function closingPage(reading, pageNo) {
       "closing-card",
     ),
     wuxing,
+    closingRecommendCard(options),
   ].join("");
   return page(body, pageNo);
 }
@@ -3550,7 +3592,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
 
   }
 
-  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
+  pages.push(markFirstToc(closingPage(reading, ++n, singleOpts), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
@@ -3652,7 +3694,7 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
       n = dang.nextNo;
     }
   });
-  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
+  pages.push(markFirstToc(closingPage(reading, ++n, options), "맺음", "종합 결론"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
@@ -3882,7 +3924,7 @@ export function generateFullProductHtml(reading, options = {}) {
     });
   }
 
-  pages.push(markFirstToc(closingPage(reading, ++n), "맺음", "종합 결론"));
+  pages.push(markFirstToc(closingPage(reading, ++n, options), "맺음", "종합 결론"));
 
   // 전체 페이지: 얇은 장 병합·실데이터 도표/삽화로 하단 공백 보정(임의 수치·반복 삽화 금지)
   const bank = createVisualBank(reading);

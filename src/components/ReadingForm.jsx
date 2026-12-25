@@ -7,6 +7,7 @@ import {
   storageCautionMessage,
 } from "../lib/birthMemory.js";
 import { ROLE_OPTIONS, STATUS_OPTIONS } from "../lib/profile.js";
+import { optionalHanjaPair } from "../lib/publicPerson.js";
 import PersonFields from "./PersonFields";
 import YeonhwaGuideVideo from "./YeonhwaGuideVideo";
 
@@ -76,12 +77,20 @@ export default function ReadingForm({
     setError("");
     setLocalNotice("");
     try {
+      const selfHanja = optionalHanjaPair(self.surname, self.given, self.surnameHanja, self.givenHanja);
+      const partnerHanja = optionalHanjaPair(
+        partner.surname,
+        partner.given,
+        partner.surnameHanja,
+        partner.givenHanja,
+      );
       const payload = {
         ...self,
+        ...selfHanja,
         minute: self.minute === "" ? "0" : self.minute,
         concern: concern.trim().slice(0, 500),
         partner: withPartner
-          ? { ...partner, minute: partner.minute === "" ? "0" : partner.minute }
+          ? { ...partner, ...partnerHanja, minute: partner.minute === "" ? "0" : partner.minute }
           : null,
         rememberBirth: remember,
       };

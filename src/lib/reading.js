@@ -21,7 +21,7 @@ import { buildYearFortuneBook } from "./yearFortune.js";
 import { buildZiwei } from "./ziwei.js";
 import { buildDangSaju, dangSajuEngineFromChart } from "./dangSaju.js";
 import { preferredGiven, preferredSurname } from "./hanjaSuggest.js";
-import { resolvePublicName } from "./publicPerson.js";
+import { optionalHanjaPair, resolvePublicName } from "./publicPerson.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { clampAnalysisYear } from "./analysisYear.js";
 
@@ -31,10 +31,6 @@ function normalizeName(value) {
     .replace(/\s+/g, "");
 }
 
-function hanjaChars(value) {
-  return [...value].filter((ch) => /\p{Script=Han}/u.test(ch)).join("");
-}
-
 function cleanPerson(input, label, { allowMissingName = false } = {}) {
   if (allowMissingName) {
     const named = resolvePublicName(input, label);
@@ -42,17 +38,15 @@ function cleanPerson(input, label, { allowMissingName = false } = {}) {
   }
   const surname = normalizeName(input.surname);
   const given = normalizeName(input.given);
-  const surnameHanja = hanjaChars(normalizeName(input.surnameHanja));
-  const givenHanja = hanjaChars(normalizeName(input.givenHanja));
   if (!/^[가-힣]{1,5}$/.test(surname) || !/^[가-힣]{1,5}$/.test(given)) {
     throw new Error(`${label} 성과 이름을 한글로 입력해 주세요.`);
   }
-  if ((input.surnameHanja || input.givenHanja) && (!surnameHanja || !givenHanja)) {
-    throw new Error(`${label} 한자는 성과 이름을 함께 적어 주세요.`);
-  }
-  if (surnameHanja && ([...surnameHanja].length !== [...surname].length || [...givenHanja].length !== [...given].length)) {
-    throw new Error(`${label} 한자 글자 수가 한글과 같지 않습니다.`);
-  }
+  const { surnameHanja, givenHanja } = optionalHanjaPair(
+    surname,
+    given,
+    input.surnameHanja,
+    input.givenHanja,
+  );
   return { ...input, surname, given, surnameHanja, givenHanja, nameMissing: false };
 }
 

@@ -395,7 +395,58 @@ export function applyPersonalPurge(order, now = Date.now(), options = {}) {
     note: "",
     personalDataPurgedAt: new Date(now).toISOString(),
     deletionRequestedAt: request ? new Date(now).toISOString() : order.deletionRequestedAt || null,
+    followUpQuestion: order.followUpQuestion
+      ? { ...order.followUpQuestion, body: "" }
+      : order.followUpQuestion,
     updatedAt: new Date(now).toISOString(),
+  };
+}
+
+const FOLLOW_UP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const FOLLOW_UP_MAX_CHARS = 500;
+
+function readFollowUpQuestion(order) {
+  const raw = order?.followUpQuestion;
+  if (!raw || typeof raw !== "object") return null;
+  const submittedAt = String(raw.submittedAt || "").trim();
+  if (!submittedAt) return null;
+  const answered = raw.status === "answered" || Boolean(raw.answeredAt);
+  return {
+    body: String(raw.body || "").trim().slice(0, FOLLOW_UP_MAX_CHARS),
+    submittedAt,
+    status: answered ? "answered" : "received",
+    statusLabel: answered ? "답변 완료" : "질문 접수",
+    answeredAt: answered ? raw.answeredAt || null : null,
+  };
+}
+
+export function followUpEligibility(order, now = Date.now()) {
+  if (!order) return { eligible: false, reason: "missing" };
+  if (order.status === "cancelled_refund") return { eligible: false, reason: "cancelled" };
+  if (readFollowUpQuestion(order)) return { eligible: false, reason: "already_submitted" };
+  if (!isPaymentConfirmed(order) || !order.emailSentAt) return { eligible: false, reason: "not_ready" };
+  const sent = Date.parse(order.emailSentAt);
+  if (!Number.isFinite(sent)) return { eligible: false, reason: "not_ready" };
+  const ends = sent + FOLLOW_UP_WINDOW_MS;
+  if (now > ends) return { eligible: false, reason: "expired", windowEndsAt: new Date(ends).toISOString() };
+  return { eligible: true, reason: "ok", windowEndsAt: new Date(ends).toISOString() };
+}
+
+function publicFollowUpView(order) {
+  const question = readFollowUpQuestion(order);
+  const eligibility = followUpEligibility(order);
+  return {
+    followUpEligible: eligibility.eligible,
+    followUpWindowEndsAt: eligibility.windowEndsAt || null,
+    followUpQuestion: question
+      ? {
+          body: question.body,
+          submittedAt: question.submittedAt,
+          status: question.status,
+          statusLabel: question.statusLabel,
+          answeredAt: question.answeredAt,
+        }
+      : null,
   };
 }
 
@@ -419,6 +470,7 @@ function publicOrderView(order) {
     statusLabel: statusLabel(order.status),
     customerDisplayName: maskName(order.customerName),
     reviewEligible: isPaymentConfirmed(order) && Boolean(order.emailSentAt),
+    ...publicFollowUpView(order),
     ...latpeedFields(order),
   };
 }
@@ -655,6 +707,7 @@ function adminOrderView(order) {
     emailSentAt: order.emailSentAt || null,
     emailRetryNeeded: Boolean(order.emailRetryNeeded),
     inquiryOpen: Boolean(order.inquiryOpen),
+    followUpQuestion: readFollowUpQuestion(order),
     personalDataPurgedAt: order.personalDataPurgedAt || null,
     deletionRequestedAt: order.deletionRequestedAt || null,
     personalRetention: personalRetention(order),
@@ -734,6 +787,68 @@ async function findOwnedOrder({ orderNumber, identity }) {
 
 export async function lookupOrder({ orderNumber, identity }) {
   return publicOrderView(await findOwnedOrder({ orderNumber, identity }));
+}
+
+export async function submitFollowUpQuestion(body) {
+  const question = String(body?.question || body?.body || "").trim();
+  if (!question) {
+    throwStatus("질문 내용을 입력해 주세요.", 400);
+  }
+  if (question.length > FOLLOW_UP_MAX_CHARS) {
+    throwStatus("질문은 최대 500자까지 입력할 수 있습니다.", 400);
+  }
+
+  const owned = await findOwnedOrder({
+    orderNumber: body.orderNumber,
+    identity: body.identity || body.identitySecret || body.confirm,
+  });
+  const eligibility = followUpEligibility(owned);
+  if (eligibility.reason === "already_submitted") {
+    throwStatus("이 주문에는 이미 추가 질문이 접수되어 있습니다.", 409, "FOLLOW_UP_ALREADY_SUBMITTED");
+  }
+  if (eligibility.reason === "expired") {
+    throwStatus("PDF 발송 후 7일이 지나 추가 질문을 접수할 수 없습니다.", 403, "FOLLOW_UP_EXPIRED");
+  }
+  if (!eligibility.eligible) {
+    throwStatus("결제 확인과 PDF 이메일 발송이 끝난 주문만 추가 질문을 남길 수 있습니다.", 403, "FOLLOW_UP_NOT_ELIGIBLE");
+  }
+
+  const { result, persist } = await mutateOrders((store) => {
+    const idx = store.orders.findIndex(
+      (item) => normalizeOrderNumber(item.orderNumber) === normalizeOrderNumber(owned.orderNumber),
+    );
+    if (idx < 0) throwStatus("일치하는 주문을 찾을 수 없습니다. 주문번호와 본인 확인 정보를 다시 확인해 주세요.", 404);
+    const current = store.orders[idx];
+    if (!safeEqualHex(current.identityHash, owned.identityHash)) {
+      throwStatus("일치하는 주문을 찾을 수 없습니다. 주문번호와 본인 확인 정보를 다시 확인해 주세요.", 404);
+    }
+    const again = followUpEligibility(current);
+    if (again.reason === "already_submitted") {
+      throwStatus("이 주문에는 이미 추가 질문이 접수되어 있습니다.", 409, "FOLLOW_UP_ALREADY_SUBMITTED");
+    }
+    if (again.reason === "expired") {
+      throwStatus("PDF 발송 후 7일이 지나 추가 질문을 접수할 수 없습니다.", 403, "FOLLOW_UP_EXPIRED");
+    }
+    if (!again.eligible) {
+      throwStatus("결제 확인과 PDF 이메일 발송이 끝난 주문만 추가 질문을 남길 수 있습니다.", 403, "FOLLOW_UP_NOT_ELIGIBLE");
+    }
+    const now = new Date().toISOString();
+    const next = {
+      ...current,
+      followUpQuestion: {
+        body: question,
+        submittedAt: now,
+        status: "received",
+        answeredAt: null,
+      },
+      updatedAt: now,
+    };
+    appendAudit(next, "follow_up_received", "구매 고객 추가 질문 접수");
+    store.orders[idx] = next;
+    return publicOrderView(next);
+  });
+
+  return { order: result, persist: sanitizePersistMeta(persist) };
 }
 
 /** 후기 작성 자격 확인. 이메일·출생정보·고민은 반환하지 않는다. */
@@ -1007,6 +1122,22 @@ export async function updateOrder(id, body) {
     if (body.inquiryOpen === false) {
       if (next.inquiryOpen) next.inquiryClosedAt = now;
       next.inquiryOpen = false;
+    }
+    if (body.followUpAnswered === true) {
+      const existing = readFollowUpQuestion(next);
+      if (!existing) {
+        throwStatus("접수된 추가 질문이 없습니다.", 409, "FOLLOW_UP_MISSING");
+      }
+      if (existing.status === "answered") {
+        throwStatus("이미 답변 완료로 표시된 질문입니다.", 409, "FOLLOW_UP_ALREADY_ANSWERED");
+      }
+      next.followUpQuestion = {
+        body: existing.body,
+        submittedAt: existing.submittedAt,
+        status: "answered",
+        answeredAt: now,
+      };
+      appendAudit(next, "follow_up_answered", "추가 질문 답변 완료");
     }
     if (body.status != null) {
       if (!isValidOrderStatus(body.status)) {

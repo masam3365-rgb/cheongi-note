@@ -1136,6 +1136,32 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                 </p>
                 <p>PDF 제작: {item.pdfPrepared ? "제작 완료" : "제작 전"}</p>
                 <p>이메일 발송: {item.emailSent ? "발송 완료" : "미발송"}</p>
+                {item.followUpQuestion ? (
+                  <div className="rounded-xl border border-gold/25 bg-gold/5 p-2">
+                    <p className="text-cream">구매 고객 추가 질문</p>
+                    <p className="mt-1">접수일: {String(item.followUpQuestion.submittedAt || "").slice(0, 16).replace("T", " ")}</p>
+                    <p>답변 상태: {item.followUpQuestion.statusLabel}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-cream">{item.followUpQuestion.body || "질문 내용 없음"}</p>
+                    {item.followUpQuestion.status !== "answered" ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => patchFulfillment(item.id, { followUpAnswered: true })}
+                        className="mt-2 rounded-full border border-gold/40 px-3 py-1 text-gold disabled:opacity-50"
+                      >
+                        답변 완료 표시
+                      </button>
+                    ) : (
+                      <p className="mt-1">
+                        답변 완료
+                        {item.followUpQuestion.answeredAt
+                          ? ` · ${String(item.followUpQuestion.answeredAt).slice(0, 16).replace("T", " ")}`
+                          : ""}
+                      </p>
+                    )}
+                    <p className="mt-1 text-mist/80">이 화면에서 이메일을 보내지 않습니다. 관리자가 직접 답변한 뒤 완료로 표시합니다.</p>
+                  </div>
+                ) : null}
                 {complimentary ? (
                   <p>
                     {item.orderType === "free_trial" ? "무료 체험 0원 · 정상 매출 제외" : "관리자 테스트 · 정상 매출 제외"}

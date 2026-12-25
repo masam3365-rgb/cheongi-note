@@ -28,11 +28,11 @@ export default function PersonFields({ value, onChange, title, nameOptional = fa
     const text = hangulOnly(raw).slice(0, 5);
     const next = { ...value, [key]: text };
     const hanjaKey = key === "surname" ? "surnameHanja" : "givenHanja";
-    const current = value[hanjaKey];
-    if (!current || current === auto.current[key]) {
-      const suggested = key === "surname" ? preferredSurname(text) : preferredGiven(text);
-      next[hanjaKey] = suggested;
-      auto.current[key] = suggested;
+    const current = String(value[hanjaKey] || "");
+    // 한자 성명은 선택 입력이다. 한글만 적어도 자동으로 한자 성을 채우지 않는다.
+    if (current && [...current].length !== [...text].length) {
+      next[hanjaKey] = "";
+      auto.current[key] = "";
     }
     if (key === "given") setGivenDraft([]);
     onChange(next);

@@ -456,6 +456,41 @@ export async function handleOrderLookup(req, res) {
   }
 }
 
+export async function handleFollowUpQuestion(req, res) {
+  if (req.method !== "POST") {
+    sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    return;
+  }
+  try {
+    const { checkLookupRateLimit } = await import("./lookupRateLimit.mjs");
+    const limited = checkLookupRateLimit(req);
+    if (!limited.ok) {
+      sendJson(
+        res,
+        429,
+        {
+          ok: false,
+          error: `질문 시도가 너무 많습니다. ${limited.retryAfterSec}초 후 다시 시도해 주세요.`,
+        },
+        { "Retry-After": String(limited.retryAfterSec) },
+      );
+      return;
+    }
+    const body = await readJsonBody(req);
+    const { submitFollowUpQuestion } = await import("./ordersStore.mjs");
+    const result = await submitFollowUpQuestion(body);
+    sendJson(res, 201, {
+      ok: true,
+      order: result.order,
+      persist: clientPersist(result.persist),
+      message: "추가 질문을 접수했습니다. 48시간 이내에 이메일로 답변해 드립니다.",
+    });
+  } catch (cause) {
+    const status = cause?.status || 500;
+    sendJson(res, status, errorBody(cause, "추가 질문 접수 실패"));
+  }
+}
+
 export async function handlePublicReviews(req, res) {
   if (req.method !== "GET") {
     sendJson(res, 405, { ok: false, error: "Method not allowed" });
@@ -530,6 +565,10 @@ export async function routePublicOrderApi(req, res, pathname) {
   }
   if (path === "/api/orders/review") {
     await handleCustomerReview(req, res);
+    return true;
+  }
+  if (path === "/api/orders/follow-up") {
+    await handleFollowUpQuestion(req, res);
     return true;
   }
   return false;

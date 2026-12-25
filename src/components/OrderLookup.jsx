@@ -33,6 +33,9 @@ export default function OrderLookup() {
   const [stars, setStars] = useState(5);
   const [reviewBody, setReviewBody] = useState("");
   const [reviewMessage, setReviewMessage] = useState("");
+  const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [followUpBody, setFollowUpBody] = useState("");
+  const [followUpMessage, setFollowUpMessage] = useState("");
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -40,6 +43,9 @@ export default function OrderLookup() {
     setError("");
     setOrder(null);
     setReviewOpen(false);
+    setFollowUpOpen(false);
+    setFollowUpBody("");
+    setFollowUpMessage("");
     try {
       const res = await fetch("/api/orders/lookup", {
         method: "POST",
@@ -56,6 +62,9 @@ export default function OrderLookup() {
       setStars(data.order?.review?.stars || 5);
       setReviewBody(data.order?.review?.body || "");
       setReviewMessage("");
+      setFollowUpOpen(false);
+      setFollowUpBody("");
+      setFollowUpMessage("");
     } catch {
       setError("네트워크 오류로 조회에 실패했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -102,6 +111,36 @@ export default function OrderLookup() {
     }
   }
 
+  async function sendFollowUp(event) {
+    event.preventDefault();
+    setBusy(true);
+    setFollowUpMessage("");
+    try {
+      const res = await fetch("/api/orders/follow-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber,
+          identity,
+          question: followUpBody,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setFollowUpMessage(data.error || "추가 질문을 접수하지 못했습니다.");
+        return;
+      }
+      setOrder((prev) => (prev ? { ...prev, ...data.order, review: prev.review } : data.order));
+      setFollowUpOpen(false);
+      setFollowUpBody("");
+      setFollowUpMessage(data.message || "추가 질문을 접수했습니다. 48시간 이내에 이메일로 답변해 드립니다.");
+    } catch {
+      setFollowUpMessage("네트워크 오류로 추가 질문을 접수하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section
       id="orders"
@@ -114,6 +153,16 @@ export default function OrderLookup() {
         주문번호와 신청 시 입력한 본인 확인 정보로 <strong className="text-cream">본인 주문만</strong> 조회합니다.
         다른 고객 정보는 표시되지 않으며, 유료 PDF는 결제 확인 전 이 화면에서 제공하지 않습니다.
       </p>
+      <div className="mt-4 rounded-2xl border border-gold/20 bg-gold/5 px-4 py-3 text-sm leading-7 text-mist">
+        <p className="font-medium text-cream">구매 고객 무료 추가 질문 1회</p>
+        <p className="mt-2">천기노트는 운세 리포트를 전달하는 것으로 끝나지 않습니다.</p>
+        <p className="mt-2">
+          리포트를 읽으신 후 이해하기 어려운 부분이나 추가로 궁금한 사항이 있으시면 무료로 한 번 더 질문하실 수 있습니다.
+        </p>
+        <p className="mt-2">
+          PDF 수령 후 7일 이내에 구매하신 운세 풀이와 관련된 질문을 남겨주세요. 접수 후 48시간 이내에 이메일로 답변해 드립니다.
+        </p>
+      </div>
 
       <form onSubmit={onSubmit} className="mt-5 grid gap-3 sm:grid-cols-2">
         <label className="block text-left text-sm text-mist">
@@ -284,6 +333,68 @@ export default function OrderLookup() {
             </p>
           )}
           {reviewMessage ? <p className="mt-3 text-sm text-gold">{reviewMessage}</p> : null}
+          {order.followUpQuestion || order.followUpEligible ? (
+            <div className="mt-4 border-t border-white/10 pt-4">
+              <p className="text-sm font-medium text-cream">구매 고객 무료 추가 질문 1회</p>
+              {order.followUpQuestion ? (
+                <div className="mt-3 space-y-2 text-sm leading-6 text-mist">
+                  <p>
+                    상태: <span className="text-gold">{order.followUpQuestion.statusLabel}</span>
+                    {order.followUpQuestion.submittedAt
+                      ? ` · 접수 ${formatDate(order.followUpQuestion.submittedAt)}`
+                      : ""}
+                  </p>
+                  {order.followUpQuestion.body ? (
+                    <p className="whitespace-pre-wrap text-cream">{order.followUpQuestion.body}</p>
+                  ) : null}
+                  {order.followUpQuestion.status === "answered" ? (
+                    <p>답변이 완료되었습니다. 신청하신 이메일에서 답변을 확인해 주세요.</p>
+                  ) : (
+                    <p>질문을 접수했습니다. 48시간 이내에 이메일로 답변해 드립니다.</p>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setFollowUpOpen((open) => !open)}
+                    className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full border border-gold/40 px-4 py-2 text-sm text-gold sm:w-auto"
+                  >
+                    추가 질문하기
+                  </button>
+                  {followUpOpen ? (
+                    <form className="mt-3 space-y-3" onSubmit={sendFollowUp}>
+                      <label className="block text-sm text-mist">
+                        질문 내용 (최대 500자)
+                        <textarea
+                          value={followUpBody}
+                          onChange={(event) => setFollowUpBody(event.target.value.slice(0, 500))}
+                          rows={4}
+                          required
+                          maxLength={500}
+                          className="mt-1.5 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2.5 text-cream"
+                          placeholder="구매하신 운세 풀이와 관련해 궁금한 점을 적어 주세요."
+                        />
+                      </label>
+                      <p className="text-xs text-mist/80">{followUpBody.length}/500</p>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="touch-target rounded-full bg-gold px-4 py-2 text-sm font-medium text-night disabled:opacity-60"
+                      >
+                        질문 접수하기
+                      </button>
+                    </form>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : order.reviewEligible ? (
+            <p className="mt-4 text-sm leading-6 text-mist">
+              PDF 발송 후 7일이 지나 추가 질문을 접수할 수 없습니다.
+            </p>
+          ) : null}
+          {followUpMessage ? <p className="mt-3 text-sm text-gold">{followUpMessage}</p> : null}
         </div>
       ) : null}
     </section>
