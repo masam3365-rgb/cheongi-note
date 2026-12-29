@@ -7,6 +7,7 @@ import { generateProductReportHtml } from "../src/lib/productReportHtml.js";
 import { clampAnalysisYear, defaultAnalysisYear } from "../src/lib/analysisYear.js";
 import { buildDualPackReports } from "../src/lib/dualPackReport.js";
 import { buildFormFromInput, productMode } from "./reportInput.mjs";
+import { localImprovedHtmlFlags } from "../src/lib/localImprovedIntegration.js";
 
 function pickSelected(input, fallback) {
   if (Array.isArray(input.selected) && input.selected.length) {
@@ -22,6 +23,11 @@ function resolveAnalysisYear(input) {
   return defaultAnalysisYear();
 }
 
+/** 운영 기본은 꺼짐. true를 명시한 로컬·승인 경로만 켠다. */
+function explicitReportFlags(input) {
+  return localImprovedHtmlFlags(input);
+}
+
 export function buildPaidReport(input) {
   const prod = productMode(input.product);
   const analysisYear = resolveAnalysisYear(input);
@@ -30,7 +36,7 @@ export function buildPaidReport(input) {
     if (!input.partner) throw new Error("2인 상품은 두 번째 사람 정보가 필요합니다.");
     const formA = buildFormFromInput(input);
     const formB = buildFormFromInput(input.partner);
-    const dual = buildDualPackReports(formA, formB, { analysisYear });
+    const dual = buildDualPackReports(formA, formB, { analysisYear, ...explicitReportFlags(input) });
     const primary = dual.reports[0];
     return {
       html: primary.html,
@@ -42,7 +48,7 @@ export function buildPaidReport(input) {
       analysisYear: dual.analysisYear,
       selected: null,
       reading: null,
-      htmlOptions: { mode: "dual", analysisYear },
+      htmlOptions: { mode: "dual", analysisYear, ...explicitReportFlags(input) },
       dualReports: dual.reports,
       price: dual.price,
     };
@@ -53,16 +59,18 @@ export function buildPaidReport(input) {
   const customSelected = pickSelected(input, prod.selected || ["wealth", "career", "marriage"]);
   const topicId = String(input.topicId || customSelected[0] || prod.topicId || "wealth");
 
+  const flags = explicitReportFlags(input);
   const htmlOptions =
     prod.mode === "full"
-      ? { mode: "full", analysisYear }
+      ? { mode: "full", analysisYear, ...flags }
       : prod.mode === "triple"
-        ? { mode: "triple", selected: customSelected.slice(0, 3), analysisYear }
+        ? { mode: "triple", selected: customSelected.slice(0, 3), analysisYear, ...flags }
         : {
             mode: "single",
             topicId,
             selected: [topicId],
             analysisYear,
+            ...flags,
           };
 
   const html = generateProductReportHtml(reading, htmlOptions);

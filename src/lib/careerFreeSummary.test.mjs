@@ -12,6 +12,7 @@ import {
   freeExportLeaksCareerDetail,
 } from "./careerFreeSummary.js";
 import { buildCareerPlaybook, buildRemedyGuide } from "./careerRemedyGuide.js";
+import { resolveLifeSituation } from "./lifeSituation.js";
 
 const form = {
   surname: "가",
@@ -55,10 +56,11 @@ assert.ok(remedy.rows?.length >= 3, "remedy rows exist");
 
 const paid = generateProductReportHtml(reading, { mode: "full" });
 assert.ok(paid.includes("진로 지침서") || paid.includes("진로 적성"), "paid has career guide part");
-const fieldToken = play.primaryFields[0].name.split("·")[0];
+const playPaid = buildCareerPlaybook(reading.chart, { situation: resolveLifeSituation(reading) });
+const fieldToken = (playPaid.primaryFields?.[0]?.name || play.primaryFields[0].name).split("·")[0];
 assert.ok(paid.includes(fieldToken), "paid has primary field token");
 assert.ok(
-  play.primaryFields[0].jobs.some((job) => paid.includes(job)),
+  (playPaid.primaryFields?.[0]?.jobs || play.primaryFields[0].jobs).some((job) => paid.includes(job)),
   "paid includes concrete job titles",
 );
 assert.ok(

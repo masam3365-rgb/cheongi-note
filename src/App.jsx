@@ -311,7 +311,7 @@ export default function App() {
               운세를 읽는 것에서 인생을 준비하는 것으로
             </p>
             <p className="mt-3 max-w-xl text-sm leading-7 text-mist break-keep sm:text-base sm:leading-8">
-              동양 10대 역학과 서양 점성술을 바탕으로 어렵고 복잡한 운세를 쉬운 생활 언어로 풀어드립니다.
+              동양 10대 역학과 서양 점성학을 바탕으로 어렵고 복잡한 운세를 쉬운 생활 언어로 풀어드립니다.
             </p>
             <p className="mt-2 max-w-xl text-sm leading-7 text-cream/90 break-keep sm:text-base sm:leading-8">
               나의 인생을 이해하고 앞으로의 삶을 준비하는 맞춤 운세 지침서.
@@ -453,7 +453,7 @@ export default function App() {
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="sm:col-span-2 lg:col-span-5">
-            <p className="text-xs tracking-[0.28em] text-gold">동양 10대 역학과 서양 점성술</p>
+            <p className="text-xs tracking-[0.28em] text-gold">동양 10대 역학과 서양 점성학</p>
             <h2 className="mt-2 font-serif text-2xl text-cream sm:text-3xl">열 갈래로 읽는 흐름</h2>
           </div>
           {SCHOOLS.map(([name, copy]) => (

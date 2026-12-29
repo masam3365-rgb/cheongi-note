@@ -9,6 +9,7 @@ import { buildReport } from "./report.js";
 import { buildTaegil } from "./taegil.js";
 import { buildSky } from "./tarotAstro.js";
 import { buildWesternAstrology } from "./westernAstrology.js";
+import { westernForReport } from "./localImprovedIntegration.js";
 import { buildToday } from "./today.js";
 import { branchRelation, eul, eun, koGz, levelFromScore, stemRelation } from "./ganzhi.js";
 import { buildLiuren } from "./liuren.js";
@@ -233,7 +234,11 @@ export function createReading(raw, options = {}) {
   const face = buildPhysiognomy(chart, guide);
   const sky = buildSky(chart);
   const birthPlaceId = selfInput.birthPlaceId || raw.birthPlaceId || "";
-  const western = buildWesternAstrology(stripChart(chart), { birthPlaceId });
+  const westernOps = buildWesternAstrology(stripChart(chart), { birthPlaceId });
+  const western = westernForReport(
+    { chart: stripChart(chart), birthPlaceId },
+    { localImprovedIntegration: true, birthPlaceId },
+  );
   const taegil = buildTaegil(chart);
   const yearEngines = { ziwei, qimen };
   const plainChart = stripChart(chart);
@@ -285,6 +290,8 @@ export function createReading(raw, options = {}) {
     face,
     sky,
     western,
+    westernOps,
+    westernPaid: western,
     taegil,
     yearEngines,
     yearFortune,

@@ -3,7 +3,8 @@
  * 개수는 chart.count(천간·지지)만 사용한다. 건강 점수·장기 기능·질병은 만들지 않는다.
  */
 
-import { BRANCH_ELEMENT, STEM_ELEMENT, koGz } from "./ganzhi.js";
+import { BRANCH_ELEMENT, STEM_ELEMENT, koGz, lastHangul } from "./ganzhi.js";
+import { yongsinSummary } from "./natalChartBoard.js";
 
 const ORDER = ["목", "화", "토", "금", "수"];
 
@@ -144,6 +145,7 @@ function hideTally(chart) {
   const tally = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
   let seen = 0;
   for (const pillar of chart?.pillars || []) {
+    if (chart?.hourUnknown && pillar.label === "시주") continue;
     for (const stem of pillar.hide || []) {
       const el = KO_STEM_EL[stem];
       if (!el) continue;
@@ -170,10 +172,9 @@ function jieqiMonthLabel(month) {
 }
 
 function lastJong(word) {
-  const ch = [...String(word || "")].pop() || "";
-  const code = ch.charCodeAt(0);
-  if (code < 0xac00 || code > 0xd7a3) return null;
-  return (code - 0xac00) % 28;
+  const ch = lastHangul(word);
+  if (!ch) return null;
+  return (ch.charCodeAt(0) - 0xac00) % 28;
 }
 
 function eulReul(word) {
@@ -207,7 +208,7 @@ function ageAdvice(age, yong) {
   if (age < 65) {
     return `${who}에는 환절기에 일정을 조금 줄이고, ${obj} 먼저 지키는 생활이 맞습니다.`;
   }
-  return `${who}에는 하루 순서와 쉬는 칸을 먼저 두고, ${obj} 서두르지 않는 속도로 이어 가세요.`;
+  return `${who}에는 하루 순서와 숨 고를 시간을 먼저 두고, ${obj} 서두르지 않는 속도로 이어 가세요.`;
 }
 
 /**
@@ -223,8 +224,13 @@ function ageAdvice(age, yong) {
 export function buildHealthElementReading(chart, options = {}) {
   const year = Number(options.year) || Number(chart?.solar?.year) || 2027;
   const rows = placeOf(countsOf(chart));
-  const fav = chart?.strength?.favorable || [];
-  const unfav = chart?.strength?.unfavorable || [];
+  const ys = yongsinSummary(chart);
+  const fav = String(ys.hee || "")
+    .split(/[·,/\s]+/)
+    .filter((el) => el && el !== "—");
+  const unfav = String(ys.gi || "")
+    .split(/[·,/\s]+/)
+    .filter((el) => el && el !== "—");
   const roles = chart?.strength?.roles || {};
   const monthPillar = (chart?.pillars || []).find((p) => p.label === "월주");
   const monthSeason = SEASON_BY_ZHI[monthPillar?.zhi] || SEASON_BY_ZHI[monthPillar?.zhiKo] || "";
@@ -237,7 +243,7 @@ export function buildHealthElementReading(chart, options = {}) {
   const traditional = [
     "아래 배속은 전통 명리학과 한의학에서 오행을 몸자리에 상징적으로 대응시킨 관계입니다. 검사 결과나 병명이 아닙니다.",
     "목(木)은 간장·담낭·눈·근육·힘줄, 화(火)는 심장·소장·혀·혈맥, 토(土)는 비장·위장·소화·영양, 금(金)은 폐장·대장·코·피부·호흡, 수(水)는 신장·방광·귀·뼈·비뇨기의 상징으로 읽어 왔습니다.",
-    "오행이 많거나 적다는 말은 그 장기가 고장 났다는 뜻이 아닙니다. 생활 리듬을 어느 쪽에 두면 좋은지의 전통적 힌트일 뿐입니다.",
+    "오행이 많거나 적다는 말은 그 장기가 고장 났다는 뜻이 아닙니다. 수면·식사·숨 고를 시간을 어느 쪽에 두면 좋은지의 전통적 힌트일 뿐입니다. 검진과 치료는 의료진의 판단을 따릅니다.",
   ];
 
   const personal = [
@@ -246,8 +252,10 @@ export function buildHealthElementReading(chart, options = {}) {
   if (many.length || few.length) {
     const manyText = many.length ? many.map((r) => `${elName(r.el)} ${r.n}개`).join("·") : "없음";
     const fewText = few.length ? few.map((r) => `${elName(r.el)} ${r.n}개`).join("·") : "없음";
+    const minN = Math.min(...rows.map((r) => r.n));
+    const leastExact = rows.filter((r) => r.n === minN).map((r) => `${elName(r.el)} ${r.n}개`).join("·");
     personal.push(
-      `같은 명식 안에서 상대적으로 많은 오행은 ${manyText}, 상대적으로 적은 오행은 ${fewText}입니다. 많은 쪽의 상징은 ${many.map((r) => r.organs).join(" / ") || "—"}이고, 적은 쪽의 상징은 ${few.map((r) => r.organs).join(" / ") || "—"}입니다. 이는 배속 관계의 설명이지 기능 저하를 뜻하지 않습니다.`,
+      `같은 명식 안에서 가장 적은 오행은 ${leastExact}입니다. 상대적으로 많은 쪽은 ${manyText}, 상대적으로 적은 쪽(최솟값과 같은 오행)은 ${fewText}입니다. 목(木)이 1개여도 화(火)가 0개이면 가장 적은 쪽은 화입니다. 많은 쪽의 상징은 ${many.map((r) => r.organs).join(" / ") || "—"}이고, 적은 쪽의 상징은 ${few.map((r) => r.organs).join(" / ") || "—"}입니다. 이는 배속 관계의 설명이지 기능 저하·질병을 뜻하지 않습니다.`,
     );
   } else {
     personal.push("다섯 오행 개수가 서로 같아, 어느 한 장기의 상징으로 치우쳐 읽지 않습니다.");
@@ -255,7 +263,7 @@ export function buildHealthElementReading(chart, options = {}) {
   const master = dayMasterLabel(chart);
   if (master) {
     personal.push(
-      `일간은 ${master}입니다. 일간은 일주 천간만 가리키고, 일지 오행을 붙여 부르지 않습니다. 강약은 ${chart.strength?.label || "—"}입니다. 강약은 천간·지지 오행 개수로 본 힘이며, 아래 지장간 개수와는 따로 셉니다.`,
+      `일간은 ${master}입니다. 일간은 일주 천간만 가리키고, 일지 오행을 붙여 부르지 않습니다. 명식표 강약 표시는 ${chart.strength?.label || "—"}(여덟 글자 개수)이며 확정이 아닙니다. 지장간 개수와는 따로 셉니다.`,
     );
   }
   if (monthPillar?.zhiKo || monthSeason) {
@@ -276,7 +284,7 @@ export function buildHealthElementReading(chart, options = {}) {
   if (yong) {
     const hee = fav.slice(1);
     personal.push(
-      `용신은 ${elName(yong)}, 희신은 ${hee.map(elName).join("·") || "—"}, 기신은 ${unfav.map(elName).join("·") || "—"}입니다. 이 셋은 일간의 강약으로 가른 보완 방향이고, 위의 오행 개수나 지장간 개수와 같은 숫자가 아닙니다. ${elName(yong)}을 보완한다는 것은 ${LIFE[yong] || "생활 리듬"}${eulReul(LIFE[yong] || "생활 리듬")} 조금 더 두라는 생활 뜻이지, 그 오행의 장기를 치료하라는 뜻이 아닙니다.`,
+      `명식표 용신 후보는 ${elName(yong)}, 희신은 ${hee.map(elName).join("·") || "—"}, 기신은 ${unfav.map(elName).join("·") || "—"}입니다. 억부·조후와 하나로 맞추지 않았고, 오행 개수·지장간 개수와 같은 숫자도 아닙니다. ${elName(yong)}${eulReul(yong)} 보완한다는 것은 ${LIFE[yong] || "수면과 끼니"}${eulReul(LIFE[yong] || "수면과 끼니")} 조금 더 두라는 생활 뜻이지, 그 오행의 장기를 치료하라는 뜻이 아닙니다.`,
     );
   }
 
@@ -292,7 +300,7 @@ export function buildHealthElementReading(chart, options = {}) {
   }
   if (cycle) {
     yearFlow.push(
-      `${year}년이 속한 대운은 ${cycle.gzKo || cycle.gz}(${cycle.startYear}~${cycle.endYear}년)입니다. 대운 천간 ${elName(cycleEls.stem)}${eunNeun(cycleEls.stem)} ${sideOf(cycleEls.stem, fav, unfav)}입니다. 세운과 대운이 같은 오행으로 겹치면 그 상징의 생활 리듬을 더 또렷이 보고, 서로 극하는 자리면 페이스를 낮추는 전통적 신호로만 읽습니다.`,
+      `${year}년이 속한 대운은 ${cycle.gzKo || cycle.gz}(${cycle.startYear}~${cycle.endYear}년)입니다. 대운 천간 ${elName(cycleEls.stem)}${eunNeun(cycleEls.stem)} ${sideOf(cycleEls.stem, fav, unfav)}입니다. 세운과 대운이 같은 오행으로 겹치면 그 상징의 생활 리듬을 더 또렷이 보고, 서로 극하는 자리면 속도를 낮추는 전통적 신호로만 읽습니다.`,
     );
   }
   const buckets = seasonBuckets(options.months);
@@ -322,14 +330,14 @@ export function buildHealthElementReading(chart, options = {}) {
     "여기서부터는 전통 배속과 구분한 생활 관리입니다. 사주가 치료 방법을 정하지 않습니다.",
     ageAdvice(age, yong),
     yong
-      ? `보완 기운 ${yong}에 대응하는 생활은 ${LIFE[yong]}입니다. 증상이 있거나 컨디션이 이어지면 운세가 아니라 의료진과 상담하세요.`
+      ? `보완 기운 ${yong}에 대응하는 생활은 ${LIFE[yong]}입니다. 증상이 이어지면 운세가 아니라 의료진과 상담하세요.`
       : "증상이 있으면 운세가 아니라 의료진과 상담하세요.",
-    "오행의 많고 적음으로 질병, 장기 기능 저하, 수명, 수술, 사고, 치료 결과를 확정하거나 예측하지 않습니다.",
+    "검진과 치료 시기는 의료진 판단을 따릅니다. 오행의 많고 적음으로 질병·수명·수술 결과를 확정하지 않습니다.",
   ];
 
   const brief = [
     `전통 명리학·한의학의 상징으로 목은 간장·담낭·눈·근육·힘줄, 화는 심장·소장·혀·혈맥, 토는 비장·위장·소화·영양, 금은 폐장·대장·코·피부·호흡, 수는 신장·방광·귀·뼈·비뇨기에 배속합니다. 검사 결과가 아닙니다.`,
-    `이 명식의 오행 개수는 ${countText(rows)}입니다.${many.length || few.length ? ` 상대적으로 많은 쪽은 ${many.map((r) => r.el).join("·") || "—"}, 적은 쪽은 ${few.map((r) => r.el).join("·") || "—"}입니다.` : " 다섯 기운이 고르게 나뉩니다."} 개수만으로 장기 기능을 판단하지 않습니다.`,
+    `이 명식의 오행 개수는 ${countText(rows)}입니다.${many.length || few.length ? ` 가장 적은 오행은 ${rows.filter((r) => r.n === Math.min(...rows.map((x) => x.n))).map((r) => r.el).join("·") || "—"}입니다. 상대적으로 많은 쪽은 ${many.map((r) => r.el).join("·") || "—"}입니다.` : " 다섯 기운이 고르게 나뉩니다."} 개수만으로 장기 기능이나 질병을 판단하지 않습니다.`,
   ];
 
   return { rows, traditional, personal, yearFlow, modern, brief };

@@ -95,25 +95,37 @@ function starsFromScore(score) {
   return 1;
 }
 
-function headline(year, gzKo, meta, age) {
-  if (meta.score >= 78) {
-    return `${year}년(${gzKo}년)은 세는나이 ${age}세, 문을 열어도 되는 해입니다. 미뤄 둔 일을 하나씩 꺼내세요.`;
-  }
-  if (meta.score >= 64) {
-    return `${year}년(${gzKo}년)은 세는나이 ${age}세, 차근히 쌓는 해입니다. 한 가지만 끝까지 하세요.`;
-  }
-  if (meta.score >= 50) {
-    return `${year}년(${gzKo}년)은 세는나이 ${age}세, 지키는 해입니다. 벌리기보다 정리와 확인이 이득입니다.`;
-  }
-  return `${year}년(${gzKo}년)은 세는나이 ${age}세, 속도를 낮출 해입니다. 큰 약속은 미루고 몸과 서류를 먼저 보세요.`;
+const YEAR_TG_HINT = {
+  정재: "고정 수입·청구 날짜를 지키는 쪽으로 읽습니다.",
+  편재: "한 건의 부업·거래 날짜만 시험하는 쪽으로 읽습니다.",
+  식신: "만든 결과물을 작은 수입으로 남기는 쪽으로 읽습니다.",
+  상관: "제안은 빠르게, 지출은 같은 주에 올리지 않는 쪽으로 읽습니다.",
+  정관: "서류·기한·절차가 돈을 지키는 쪽으로 읽습니다.",
+  편관: "급한 일거리는 범위만 글로 남기는 쪽으로 읽습니다.",
+  정인: "자격·문서가 나중에 힘이 되는 쪽으로 읽습니다.",
+  편인: "혼자 파는 경험·자료를 나누는 쪽으로 읽습니다.",
+  비견: "내 몫과 역할을 먼저 나누는 쪽으로 읽습니다.",
+  겁재: "보증·충동 지출을 멈추는 쪽으로 읽습니다.",
+};
+
+function headline(year, gzKo, meta, age, tg, chart, zhi) {
+  const dae = (chart?.daYun?.cycles || []).find(
+    (c) => year >= Number(c.startYear) && year <= Number(c.endYear) && c.gz,
+  );
+  const daeBit = dae?.gzKo || (dae?.gz ? koGz(dae.gz) : "");
+  const rel = branchRelation(chart?.dayBranch, zhi);
+  const relBit = rel ? `일지와 ${rel}` : "일지와 충·합이 두드러지지 않음";
+  const tgBit = YEAR_TG_HINT[tg] || "맡은 일과 장부를 점검하는 쪽으로 읽습니다.";
+  return `${year}년(${gzKo}년, 세운 ${tg || "—"})은 세는나이 ${age}세입니다. ${year}년은 ${daeBit ? `대운 ${daeBit}, ` : ""}${relBit}. ${tgBit} 종합 ${meta.score}점.`;
 }
 
-function loveTextFor(profile, tg) {
+function loveTextFor(profile, tg, year) {
   const base = LOVE_TEXT[tg] || "관계는 긴 설명보다 짧은 확인이 도움이 됩니다.";
+  const y = year ? `${year}년에는 ` : "";
   if (profile?.status === "married") {
-    return `${base} 기혼이라면 배우자와 생활 달력을 같이 쓰는 쪽이 온도를 올립니다.`;
+    return `${y}${base}`;
   }
-  return `${base} 미혼이라면 한 사람과 다음 약속을 구체적으로 정하세요.`;
+  return `${y}${base}`;
 }
 
 export function buildTenYearFortune(chart, profile, startYear = new Date().getFullYear()) {
@@ -140,7 +152,7 @@ export function buildTenYearFortune(chart, profile, startYear = new Date().getFu
       score: meta.score,
       level: meta.level,
       stars: starsFromScore(meta.score),
-      headline: easeSentence(headline(year, gzKo, meta, age)),
+      headline: easeSentence(headline(year, gzKo, meta, age, tg, chart, gz.zhi)),
       wealth: {
         score: wealthScore,
         level: levelFromScore(wealthScore),
@@ -154,7 +166,7 @@ export function buildTenYearFortune(chart, profile, startYear = new Date().getFu
       love: {
         score: loveScore,
         level: levelFromScore(loveScore),
-        text: easeSentence(loveTextFor(profile, tg)),
+        text: easeSentence(loveTextFor(profile, tg, year)),
       },
     };
   });
@@ -169,7 +181,13 @@ export function buildTenYearFortune(chart, profile, startYear = new Date().getFu
   return {
     startYear,
     endYear: startYear + 9,
-    summary: easeSentence(`${startYear}년부터 ${startYear + 9}년까지 열 번의 세운입니다. 비교적 밝은 해는 ${best.year}년(${best.gzLabel}), 숨을 고를 해는 ${hard.year}년(${hard.gzLabel})입니다.`),
+    summary: easeSentence(
+      `${startYear}년부터 ${startYear + 9}년까지 열 번의 세운입니다. 비교적 밝은 해는 ${best.year}년(${best.gzLabel}), 숨을 고를 해는 ${hard.year}년(${hard.gzLabel})입니다. 표와 본문의 종합 점수는 사건 확률이나 수익률이 아닙니다.${
+        profile?.status === "married"
+          ? " 기혼이라면 배우자와 생활 일정을 같이 적는 편이 덜 무겁습니다."
+          : ""
+      }`,
+    ),
     years: rows,
   };
 }

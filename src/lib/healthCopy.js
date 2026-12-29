@@ -1,4 +1,5 @@
 /** 건강운 생활 설명 — 기존 전문 해석 뒤에만 붙임. 질병·수명 예측 없음 */
+import { hiddenElementNoteOnce } from "./mingliRefine.js";
 
 const LIFE_BY_STEM = {
   갑: "내 중심 기운이 곧은 나무에 가깝습니다. 일을 벌리기 쉬우니, 잠드는 시각을 지키면 컨디션이 한결 고르기 쉽습니다.",
@@ -24,7 +25,7 @@ const LIFE_BY_YONG = {
 
 /** 과하면 부담이 되기 쉬운 쪽 → 생활 페이스 조절 (질환 연결 금지) */
 const PACE_BY_UNFAV = {
-  목: "상대적으로 부담이 되기 쉬운 흐름에서는, 새 일정을 더 넣기보다 쉬는 칸을 먼저 남겨 두는 편이 안전합니다.",
+  목: "상대적으로 부담이 되기 쉬운 흐름에서는, 새 일정을 더 넣기보다 숨 고를 시간을 먼저 남겨 두는 편이 안전합니다.",
   화: "상대적으로 부담이 되기 쉬운 흐름에서는, 늦은 밤 자극(과한 카페·화면)을 줄이고 수면 시간을 지키는 편이 도움이 됩니다.",
   토: "상대적으로 부담이 되기 쉬운 흐름에서는, 과식·불규칙한 끼니보다 따뜻한 식사 리듬을 우선해 보세요.",
   금: "상대적으로 부담이 되기 쉬운 흐름에서는, 완벽을 조금 내려놓고 일정을 하나 줄이는 것만으로도 숨이 트입니다.",
@@ -41,17 +42,18 @@ const ACTION_BY_YONG = {
 
 function describeCount(count) {
   if (!count || typeof count !== "object") return "";
-  const entries = ["목", "화", "토", "금", "수"]
-    .map((el) => [el, Number(count[el]) || 0])
-    .filter(([, n]) => n > 0)
-    .sort((a, b) => b[1] - a[1]);
-  if (!entries.length) return "";
-  const [topEl, topN] = entries[0];
-  const [lowEl, lowN] = entries[entries.length - 1];
+  const entries = ["목", "화", "토", "금", "수"].map((el) => [el, Number(count[el]) || 0]);
+  const sorted = [...entries].sort((a, b) => b[1] - a[1]);
+  const [topEl, topN] = sorted[0];
+  const [lowEl, lowN] = sorted[sorted.length - 1];
+  const zero = entries.filter(([, n]) => n === 0).map(([el]) => el);
+  const zeroBit = zero.length
+    ? ` 겉 글자에서 ${zero.join("·")}는 0개이나, 지장간까지 본 뒤에만 ‘없다’고 말하지 않습니다.`
+    : "";
   if (topEl === lowEl) {
-    return `오행 분포를 보면 ${topEl} 쪽이 상대적으로 눈에 띕니다. 생활 리듬을 맞출 때의 참고일 뿐, 몸의 상태를 진단하는 말은 아닙니다.`;
+    return `오행 분포를 보면 ${topEl} 쪽이 상대적으로 눈에 띕니다. 생활 리듬을 맞출 때의 참고일 뿐, 몸의 상태를 진단하는 말은 아닙니다.${zeroBit}`;
   }
-  return `오행 분포를 보면 ${topEl} 쪽(${topN})이 상대적으로 많고, ${lowEl} 쪽(${lowN})은 적은 편입니다. 많고 적음은 페이스 조절의 힌트일 뿐, 특정 증상·병명과 바로 이어지지 않습니다.`;
+  return `오행 분포를 보면 ${topEl} 쪽(${topN})이 상대적으로 많고, ${lowEl} 쪽(${lowN})은 적은 편입니다. 많고 적음은 생활 속도 조절의 힌트일 뿐, 특정 증상·병명과 바로 이어지지 않습니다.${zeroBit}`;
 }
 
 export function buildHealthLifePlain(chart, guide) {
@@ -72,22 +74,27 @@ export function buildHealthLifePlain(chart, guide) {
   if (label === "신강" || label === "신약") {
     lines.push(
       label === "신강"
-        ? "지금의 체질 온도는 ‘힘이 센 편’으로 읽힙니다. 밀어붙이기보다 쉬는 날을 달력에 적어 두면 컨디션이 오래갑니다."
-        : "지금의 체질 온도는 ‘채움이 필요한 편’으로 읽힙니다. 무리한 일정 전에 식사·수면부터 채우면 몸이 한결 편해지기 쉽습니다.",
+        ? "글자 개수로 보면 나를 받치는 기운이 더 많습니다. 밀어붙이기보다 쉬는 날을 달력에 적어 두면 컨디션이 오래갑니다."
+        : "글자 개수로 보면 채움이 필요한 편입니다. 무리한 일정 전에 식사·수면부터 채우면 몸이 한결 편해지기 쉽습니다.",
     );
   }
 
   const countLine = describeCount(chart?.count);
   if (countLine) lines.push(countLine);
+  const fireNote = chart ? hiddenElementNoteOnce(chart) : null;
+  if (fireNote?.copy) lines.push(fireNote.copy);
 
   // 생활관리 2~3문장: 수면·휴식·식사·가벼운 운동·스트레스 중 관련 있는 것
   const tips = [];
-  if (yong && LIFE_BY_YONG[yong]) tips.push(LIFE_BY_YONG[yong]);
+  if (yong && LIFE_BY_YONG[yong]) {
+    const repeatsCount = countLine && yong && countLine.includes(`${yong} 쪽`);
+    if (!repeatsCount) tips.push(LIFE_BY_YONG[yong]);
+  }
   if (unfav && PACE_BY_UNFAV[unfav]) tips.push(PACE_BY_UNFAV[unfav]);
   if (habit) tips.push(String(habit));
   if (!tips.length) {
     tips.push(
-      "수면·휴식·식사만 규칙적으로 맞춰도 하루 리듬이 한결 안정되는 경우가 많습니다. 스트레스가 클 때는 일정을 하나 줄이는 것이 가장 빠른 회복입니다.",
+      "스트레스가 클 때는 일정을 하나 줄이는 것이 가장 빠른 회복입니다. 검진과 치료 시기는 의료진 판단을 따릅니다.",
     );
   }
   lines.push(...tips.slice(0, 3));

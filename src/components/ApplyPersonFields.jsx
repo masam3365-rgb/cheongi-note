@@ -210,7 +210,7 @@ export default function ApplyPersonFields({
           {showBirthPlace ? (
             <>
               <p className="text-xs leading-5 text-mist break-keep">
-                출생지는 서양 점성술의 상승궁·하우스 참고 계산에 쓰입니다. 비워 두면 서울 기준으로 안내합니다.
+                출생지는 서양 점성학의 상승궁·하우스 참고 계산에 쓰입니다. 비워 두면 서울 기준으로 안내합니다.
               </p>
               <label className="block text-sm text-mist">
                 출생지

@@ -15,7 +15,7 @@
  * - 국립한글박물관 한박웃음(2021-11) — 음력 변환 후 배치 예시
  */
 
-import { BRANCHES, koGz } from "./ganzhi.js";
+import { BRANCHES, koGz, eul } from "./ganzhi.js";
 
 /** @typedef {"子"|"丑"|"寅"|"卯"|"辰"|"巳"|"午"|"未"|"申"|"酉"|"戌"|"亥"} Branch */
 
@@ -232,7 +232,7 @@ const STAR_VOICE = Object.freeze({
     career: "영업·물류·현장·외근형 업무가 잘 맞습니다.",
     family: "집을 비우는 시간이 길 수 있습니다. 짧은 안부라도 정해진 리듬을 만드세요.",
     relation: "멀리 있는 인연·여행 중 만남이 열리기 쉽습니다.",
-    caution: "이사·이직을 너무 자주 겹치지 말고, 한 번에 하나만 움직이세요.",
+    caution: "이사·큰 이동을 너무 자주 겹치지 말고, 한 번에 하나만 움직이세요.",
   },
   申: {
     temperament: "독립심이 강하고 혼자만의 시간이 필요합니다. 군중 속에서도 중심을 지킵니다.",
@@ -240,7 +240,7 @@ const STAR_VOICE = Object.freeze({
     career: "전문 기술·연구·프리랜스처럼 자율성이 있는 일이 잘 맞습니다.",
     family: "정이 있어도 표현이 적을 수 있습니다. 짧은 관심 한 줄이 관계를 지킵니다.",
     relation: "소수의 깊은 인연이 소중합니다. 억지 네트워킹보다 품질을 택하세요.",
-    caution: "고립감이 오면 산책·취미로 몸을 움직이고, 믿을 사람 한 명과 이야기하세요.",
+    caution: "고립감이 오면 산책·취미로 몸을 움직이고, 가까운 사람과 짧게 이야기하세요.",
   },
   酉: {
     temperament: "결단이 빠르고 원칙이 분명합니다. 날카로운 시선으로 허점을 잘 봅니다.",
@@ -299,8 +299,16 @@ function buildLifeStages(stars) {
       fortune: s.fortune,
       lines: [
         `${s.periodLabel}의 별은 ${s.name}(${s.hanja}, ${s.branchKo})입니다. ${fortuneTone(s.fortune)}`,
-        voice.temperament,
-        `실천: ${voice.caution}`,
+        s.name === "천권성" && s.period === "mal"
+          ? "말년의 천권성은 앞에서 끌기보다, 쌓아 온 판단력을 작은 역할로 나누는 결입니다."
+          : s.name === "천권성" && s.period === "jung"
+            ? "중년의 천권성은 방향과 책임을 맡기 쉬운 결입니다. 문서와 역할이 힘이 됩니다."
+            : voice.temperament,
+        `실천: ${
+          s.name === "천권성" && s.period === "mal"
+            ? "큰 권한보다 시간·금액이 보이는 일 하나만 남기세요."
+            : voice.caution
+        }`,
       ],
     };
   });
@@ -309,7 +317,23 @@ function buildLifeStages(stars) {
 function topicBundle(placement, key) {
   return placement.map((s) => {
     const voice = STAR_VOICE[s.branch];
-    return `${s.periodLabel}·${s.name}: ${voice[key]}`;
+    let bit = voice[key];
+    if (s.name === "천권성" && key === "wealth") {
+      bit =
+        s.period === "mal"
+          ? "이미 아는 역할·조언을 작은 규모로 나누는 쪽이 맞습니다. 권한은 문서와 시간 한도로 남기세요."
+          : s.period === "jung"
+            ? "한창 일할 때는 목표와 역할을 문서로 남기며 수입 길을 넓히기 쉽습니다. 권한을 말로만 두지 마세요."
+            : bit;
+    } else if (s.name === "천권성" && key === "career") {
+      bit =
+        s.period === "mal"
+          ? "지휘를 키우기보다 경험을 짧게 나누는 자리가 맞습니다. 새 직함을 나이로 막지는 않습니다."
+          : s.period === "jung"
+            ? "관리·기획처럼 주도권이 있는 자리에서 힘이 나기 쉽습니다."
+            : bit;
+    }
+    return `${s.periodLabel}·${s.name}: ${bit}`;
   });
 }
 
@@ -318,7 +342,7 @@ function topicLead(placement, theme) {
   const names = placement.map((s) => `${s.periodLabel} ${s.name}`).join(" · ");
   const leads = {
     wealth: `돈의 흐름은 ${names}의 결을 시기별로 나눠 읽습니다. ‘크게 번다/잃는다’가 아니라, 모으기·쓰기·기다리기의 리듬 참고입니다.`,
-    career: `일과 사업의 적성은 ${names}를 이어서 봅니다. 직함보다 ‘어떤 페이스의 일자리’가 오래가는지에 초점을 둡니다.`,
+    career: `일과 사업의 적성은 ${eul(names)} 이어서 봅니다. 직함보다 ‘어떤 페이스의 일자리’가 오래가는지에 초점을 둡니다.`,
     family: `부부·가족 분위기는 ${names}의 온도로 가늠합니다. 점수나 길흉 한마디로 관계를 단정하지 않습니다.`,
     relation: `인간관계·귀인은 ${names}에서 누가 힘이 되는지 힌트를 줍니다. 만남의 성패보다 신뢰·연락 리듬을 점검하세요.`,
   };
@@ -330,7 +354,7 @@ function buildCompareWithBazi() {
     "공통점: 둘 다 태어난 연·월·일·시를 재료로 삶의 리듬을 참고합니다. 결정은 본인의 선택과 준비가 최종입니다.",
     "차이점: 사주명리는 간지·오행·십신·대운으로 세밀히 보고, 당사주는 12성의 만남으로 초·중·말·평생의 결을 단순하게 봅니다.",
     "당사주 연지는 음력 해의 띠를 쓰고, 명리 년주는 입춘 절기 기준일 수 있어 설 전후·입춘 전후에 글자가 다를 수 있습니다. 서로 틀린 것이 아니라 체계가 다릅니다.",
-    "시진은 이 사이트 명식 시주와 같은 표를 쓰므로, 같은 출생시각이면 당사주 시성과 명리 시지가 어긋나지 않습니다.",
+    "시진은 명식과 같은 출생시각·시지를 재료로 씁니다. 다만 당사주 시성은 일성에서 시진 칸만큼 순행해 ‘별이 앉은 지지’를 구하므로, 명식 시지와 글자가 다를 수 있습니다. 서로 틀린 계산이 아니라 세는 법이 다릅니다.",
   ];
 }
 
@@ -417,7 +441,12 @@ export function buildDangSaju(chart) {
     family: [topicLead(placement, "family"), ...topicBundle(placement, "family")],
     relation: [topicLead(placement, "relation"), ...topicBundle(placement, "relation")],
     practice: buildPractice(placement),
-    compareWithBazi: buildCompareWithBazi(),
+    compareWithBazi: [
+      ...buildCompareWithBazi(),
+      hourUnknown || !core.stars.total
+        ? ""
+        : `이 명식: 사주명식 시주는 ${chart.pillars?.[3]?.gzKo || "—"}(시지 ${chart.pillars?.[3]?.zhiKo || "—"})입니다. 당사주 시성 ${core.stars.total.name}의 지지 ${core.stars.total.branchKo}는 일성에서 시진 ${core.hourIndex}칸을 순행해 별이 앉은 자리입니다.`,
+    ].filter(Boolean),
     topics,
     /** 엔진 탭·렌즈용 */
     cells: BRANCHES.map((b) => ({

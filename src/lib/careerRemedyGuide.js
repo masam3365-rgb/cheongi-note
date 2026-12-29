@@ -2,6 +2,8 @@
  * 2026 현대 직종·전공 기반 진로 지침서 + 맞춤 개운 7대 비교표
  */
 
+import { yongsinSummary } from "./natalChartBoard.js";
+
 const GOD_GROUP = {
   식신: "식상",
   상관: "식상",
@@ -418,8 +420,148 @@ function fieldsFor(el, take = 3) {
   }));
 }
 
-/** 진로 지침서 데이터 */
-export function buildCareerPlaybook(chart) {
+function hashSeed(str) {
+  let h = 2166136261;
+  for (const ch of String(str)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function pickRotated(list, seed, n) {
+  const src = [...(list || [])];
+  if (!src.length) return [];
+  const out = [];
+  for (let i = 0; i < Math.min(n, src.length); i += 1) {
+    out.push(src[(seed + i * 5) % src.length]);
+  }
+  return [...new Set(out)];
+}
+
+const GROUP_FIELD_INDEX = {
+  목: { 식상: 2, 인성: 0, 재성: 1, 관성: 0, 비겁: 2 },
+  화: { 식상: 0, 관성: 1, 재성: 2, 인성: 0, 비겁: 2 },
+  토: { 식상: 2, 재성: 0, 관성: 1, 인성: 2, 비겁: 1 },
+  금: { 관성: 1, 재성: 0, 식상: 2, 인성: 1, 비겁: 0 },
+  수: { 식상: 0, 재성: 1, 인성: 2, 관성: 0, 비겁: 1 },
+};
+
+function oneField(el, topGroup, seed, situation) {
+  const pack = CAREER_FIELDS[el] || CAREER_FIELDS.토;
+  let idx = GROUP_FIELD_INDEX[el]?.[topGroup] ?? seed % pack.length;
+  const techAsk = /IT|개발|보안|코딩|프로그래머/.test(situation?.concern || "");
+  if (el === "화" && idx === 1 && !techAsk && situation?.mode !== "seeker") {
+    idx = seed % 2 === 0 ? 0 : 2;
+  }
+  const f = pack[idx] || pack[0];
+  return {
+    element: el,
+    name: f.name,
+    jobs: f.jobs,
+    majors: f.majors,
+  };
+}
+
+function filterJobsForSituation(jobs, situation) {
+  const mode = situation?.mode || "";
+  const techAsk = /IT|개발|보안|코딩|프로그래머/.test(situation?.concern || "");
+  return (jobs || []).filter((job) => {
+    if (/스타트업 CTO/.test(job) && !techAsk) return false;
+    if (!techAsk && /사이버보안 분석가|머신러닝 엔지니어|양자·/.test(job)) return false;
+    if (mode === "retiree" || mode === "seniorCare") {
+      return !/CTO|사이버보안|머신러닝|양자·|반도체 공정|로봇·자율/.test(job);
+    }
+    if (mode === "seeker" || mode === "student") {
+      return !/CTO 트랙/.test(job);
+    }
+    return true;
+  });
+}
+
+function reasonForField(field, chart, situation, topGroup) {
+  const day = `${chart.dayMasterKo || ""}${chart.dayElement || ""}`;
+  const month = chart.monthGod || "월주";
+  const label = situation?.mode === "owner" ? "사업 적성" : situation?.mode === "retiree" || situation?.mode === "seniorCare" ? "경험을 나눌 방향" : "일 적성";
+  return `${label} 근거: 일간 ${day}, 월령 태도 ${month}, 원국에서 두드러진 ${GROUP_LABEL[topGroup] || topGroup}, 분야 「${field.name}」(${field.element}). 특정 직업의 성공·수입을 보장하지 않습니다.`;
+}
+
+function buildMatchedPlaybook(chart, situation) {
+  const { primary, secondary, yong, hee } = pickElements(chart);
+  const pillars = (chart.pillars || []).filter((p) => !(chart.hourUnknown && p.label === "시주"));
+  const godCounts = countGods({ ...chart, pillars, monthGod: chart.monthGod });
+  const topGroup = strongestGroup(godCounts);
+  const seed = hashSeed(
+    pillars.map((p) => p.gz || "").join("") + (chart.dayStem || "") + (situation?.mode || "") + (chart.monthGod || ""),
+  );
+  const senior = situation?.mode === "retiree" || situation?.mode === "seniorCare";
+  const first = senior
+    ? oneField(situation.mode === "seniorCare" ? "수" : "토", "인성", seed, situation)
+    : oneField(primary, topGroup, seed, situation);
+  const secondEl = senior
+    ? situation.mode === "seniorCare"
+      ? "토"
+      : "목"
+    : secondary.find((el) => el !== primary) || secondary[0] || "토";
+  const second = oneField(secondEl, senior ? "인성" : topGroup, seed + 11, situation);
+  const jobN = situation?.mode === "retiree" || situation?.mode === "seniorCare" ? 4 : 5;
+  const primaryFields = [
+    {
+      ...first,
+      jobs: pickRotated(filterJobsForSituation(first.jobs, situation), seed, jobN),
+      reason: reasonForField(first, chart, situation, topGroup),
+    },
+  ];
+  const secondaryFields = [];
+  if (second.name !== first.name) {
+    secondaryFields.push({
+      ...second,
+      jobs: pickRotated(filterJobsForSituation(second.jobs, situation), seed + 7, 4),
+      reason: reasonForField(second, chart, situation, topGroup),
+    });
+  }
+  const majorTips =
+    situation?.mode === "seeker" || situation?.mode === "student"
+      ? [...new Set([...(first.majors || []), ...(second.majors || [])])].slice(0, 6)
+      : [];
+  const sitBit =
+    situation?.mode === "jobChange"
+      ? "지금 적어 주신 이직 질문에는 경력 활용·근무 조건을 우선합니다."
+      : situation?.mode === "employee"
+        ? "직장 생활·경력 발전 질문 범위에서만 직종을 참고합니다."
+        : situation?.mode === "owner"
+          ? "사업 적성·운영 참고이며 확장 성공을 약속하지 않습니다."
+          : situation?.mode === "seeker"
+            ? "취업 준비·직업 선택 참고입니다."
+            : situation?.mode === "retiree" || situation?.mode === "seniorCare"
+              ? "전일제 직함보다 생활비를 흔들지 않는 일거리를 참고합니다."
+              : "입력하신 질문 범위만 봅니다.";
+  return {
+    primaryElement: primary,
+    secondaryElements: secondary,
+    yong,
+    hee,
+    topGroup,
+    topGroupLabel: GROUP_LABEL[topGroup],
+    primaryIntro: `일간·월령·오행·십성·용신 후보 ${yong}을 함께 본 ${sitBit} 핵심 분야는 「${first.name}」입니다.`,
+    secondaryIntro: secondaryFields.length
+      ? "같은 명식의 차선 분야입니다. 직함을 사실처럼 단정하지 않습니다."
+      : "차선 분야는 핵심과 겹쳐 따로 늘리지 않습니다.",
+    primaryFields,
+    secondaryFields,
+    majorTips,
+    majorTipText: majorTips.length
+      ? `전공 후보는 ${majorTips.map((m) => `${m}`).join(", ")}입니다. 성적만으로 정하지 말고, 수업·실습을 버티는지가 기준입니다.`
+      : "지금 역할에 맞는 일 리듬을 우선하고, 전공·입시는 해당 질문이 있을 때만 깊게 보세요.",
+    noGuarantee: "직업 추천은 적성 참고이며 취업·수입·성공을 보장하지 않습니다.",
+  };
+}
+
+/** 진로 지침서 데이터. options.situation이 있으면 유료 맞춤 분기. */
+export function buildCareerPlaybook(chart, options = {}) {
+  if (options?.situation) {
+    return buildMatchedPlaybook(chart, options.situation);
+  }
   const { primary, secondary, yong, hee } = pickElements(chart);
   const godCounts = countGods(chart);
   const topGroup = strongestGroup(godCounts);
@@ -455,7 +597,7 @@ export function buildCareerPlaybook(chart) {
     hee,
     topGroup,
     topGroupLabel: GROUP_LABEL[topGroup],
-    primaryIntro: `지금 가장 필요한 기운(용신) ${yong}과 도움이 되는 기운(희신) ${hee.join("·") || yong}, 그리고 사주에서 가장 강하게 드러나는 ${GROUP_LABEL[topGroup]}을 기준으로, 타고난 적성을 살려 상위급 성취를 노릴 수 있는 핵심 분야 3가지입니다.`,
+    primaryIntro: `명식표 용신 후보(${yong})와 희신 후보(${hee.join("·") || yong}), 그리고 사주에서 자주 드러나는 ${GROUP_LABEL[topGroup]}을 참고한 분야입니다. 용신을 확정하지 않으며, 적성을 단정하거나 성취를 보장하지 않습니다.`,
     secondaryIntro:
       "1순위 분야로 진출하기 어려운 환경이라면, 차선책으로 안정적인 성취를 이룰 수 있는 분야와 직종은 다음과 같습니다.",
     primaryFields,
@@ -467,12 +609,9 @@ export function buildCareerPlaybook(chart) {
 
 /** 개운 7대 비교표 행 */
 export function buildRemedyCompareRows(chart) {
-  const fav = chart.strength?.favorable?.length ? chart.strength.favorable : [chart.dayElement || "토"];
-  const unfav = chart.strength?.unfavorable?.length
-    ? chart.strength.unfavorable
-    : ["목", "화", "토", "금", "수"].filter((e) => !fav.includes(e)).slice(0, 2);
-  const goodEl = fav[0];
-  const badEl = unfav[0] || "화";
+  const ys = yongsinSummary(chart);
+  const fav = ys.heeList?.length ? ys.heeList : [chart.dayElement || "토"];
+  const unfav = ys.giList?.length ? ys.giList : ["목", "화", "토", "금", "수"].filter((e) => !fav.includes(e)).slice(0, 2);
 
   const tasteGood = fav.map((e) => `${TASTE[e].taste}(${e}): ${TASTE[e].foods}`).join(" · ");
   const tasteBad = unfav.map((e) => `${TASTE[e].taste} 과다·${e} 기운 과한 메뉴`).join(" · ");
@@ -484,16 +623,26 @@ export function buildRemedyCompareRows(chart) {
   const decorBad = unfav.map((e) => DECOR[e].bad).slice(0, 2).join(" / ");
 
   const dirGood = fav.map((e) => DIR[e].good).join(" · ");
-  const dirBad = unfav.map((e) => DIR[e].bad).join(" · ");
+  const dirBad = dropOverlapDir(
+    dirGood,
+    unfav.map((e) => DIR[e].bad).join(" · "),
+  );
 
   const seasonGood = fav.map((e) => SEASON[e].good).slice(0, 2).join(" / ");
   const seasonBad = unfav.map((e) => SEASON[e].bad).slice(0, 2).join(" / ");
 
-  const numGood = [...new Set(fav.flatMap((e) => LUCKY_NUM[e].good.split("·")))].slice(0, 4).join("·");
-  const numBad = [...new Set(unfav.flatMap((e) => LUCKY_NUM[e].good.split("·")))].slice(0, 4).join("·");
+  const numGoodList = [...new Set(fav.flatMap((e) => LUCKY_NUM[e].good.split("·")))];
+  const numBadList = [...new Set(unfav.flatMap((e) => LUCKY_NUM[e].good.split("·")))].filter(
+    (n) => !numGoodList.includes(n),
+  );
+  const numGood = numGoodList.slice(0, 4).join("·");
+  const numBad = numBadList.slice(0, 4).join("·") || "과한 반복만 피하기";
 
   const choGood = fav.map((e) => LUCKY_CHO[e].good).slice(0, 2).join(" / ");
-  const choBad = unfav.map((e) => LUCKY_CHO[e].bad).slice(0, 2).join(" / ");
+  const choBad = dropOverlapCho(
+    choGood,
+    unfav.map((e) => LUCKY_CHO[e].bad).slice(0, 2).join(" / "),
+  );
 
   return [
     { label: "음식 & 맛", good: tasteGood, bad: tasteBad || "과식·야식·찬 음료 남용" },
@@ -505,14 +654,14 @@ export function buildRemedyCompareRows(chart) {
     { label: "인테리어·소품", good: decorGood, bad: decorBad },
     {
       label: "방향",
-      good: `잠자리 머리·책상·이사 길방: ${dirGood}`,
-      bad: `흉방·피하면 좋은 쪽: ${dirBad}`,
+      good: `잠자리 머리·책상 참고: ${dirGood}`,
+      bad: `오래 머물기 부담스러운 자리: ${dirBad}`,
     },
     { label: "계절·시기", good: seasonGood, bad: seasonBad },
     {
       label: "행운의 숫자",
-      good: `비밀번호·일정 끝자리로 쓰기 좋은 수: ${numGood} (용신·희신 ${goodEl} 계열)`,
-      bad: `피하거나 덜 쓸 끝자리: ${numBad} (기신 ${badEl} 계열)`,
+      good: `일정·메모 끝자리 참고: ${numGood} (희신 ${fav.join("·")} 상징)`,
+      bad: `덜 쓸 끝자리 참고: ${numBad} (기신 ${unfav.join("·")} 상징)`,
     },
     {
       label: "행운의 초성",
@@ -522,11 +671,37 @@ export function buildRemedyCompareRows(chart) {
   ];
 }
 
+function compassBits(s) {
+  return String(s || "")
+    .split(/[·,/ ]+/)
+    .map((t) => t.replace(/쪽.*$/, "").replace(/과열.*$/, "").trim())
+    .filter((t) => t.length >= 1);
+}
+
+function dropOverlapDir(good, bad) {
+  const g = compassBits(good);
+  return String(bad || "")
+    .split(/[·,/]+/)
+    .map((t) => t.trim())
+    .filter((t) => t && !g.some((bit) => t.includes(bit) || bit.includes(t.replace(/쪽.*|과열.*/g, ""))))
+    .join(" · ") || "한곳에만 오래 머무는 자리";
+}
+
+function jamoOf(s) {
+  return [...String(s || "")].filter((ch) => /[ㄱ-ㅎ]/.test(ch));
+}
+
+function dropOverlapCho(good, bad) {
+  const g = new Set(jamoOf(good));
+  const parts = String(bad || "").split(/\s*\/\s*/);
+  const kept = parts.filter((p) => !jamoOf(p).some((j) => g.has(j)));
+  return kept.join(" / ") || "같은 초성만 반복하는 습관";
+}
+
 export function buildRemedyGuide(chart) {
-  const fav = chart.strength?.favorable || [];
-  const unfav = chart.strength?.unfavorable || [];
+  const ys = yongsinSummary(chart);
   return {
-    intro: `도움이 되는 기운(용신·희신) ${fav.join("·") || "—"}을 생활에서 보강하고, 과하면 부담이 되는 기운(기신) ${unfav.join("·") || "—"}은 줄이는 것이 맞춤 개운의 핵심입니다.`,
+    intro: `명식표에서 도움이 된다고 보는 기운(희신 후보)은 ${ys.hee}입니다. 과하면 부담으로 읽는 기운(기신 후보)은 ${ys.gi}입니다. 억부·조후 용신과 같지 않을 수 있으며, 음식·색·방향·숫자는 상징입니다. 치료나 수입 증가를 보장하지 않습니다.`,
     rows: buildRemedyCompareRows(chart),
   };
 }

@@ -1,0 +1,157 @@
+/**
+ * 유료 보고서 문장 분기. 나이만으로 직업·은퇴·가족을 단정하지 않는다.
+ * 명리 점수·원국 공식은 여기서 계산하지 않는다.
+ */
+
+export function koreanAge(reading, analysisYear) {
+  const year = Number(analysisYear || reading?.analysisYear || reading?.yearFortune?.defaultYear || 2027);
+  const birth = Number(reading?.chart?.solar?.year || 0);
+  if (!birth || birth < 1900) return null;
+  return year - birth;
+}
+
+export function resolveLifeSituation(reading, analysisYear) {
+  const role = String(reading?.profile?.role || "");
+  const q = String(reading?.concern || reading?.profile?.concern || "");
+  const status = reading?.profile?.status || "";
+  const hourUnknown = Boolean(reading?.chart?.hourUnknown || reading?.notices?.hourUnknown);
+  const age = koreanAge(reading, analysisYear);
+
+  const asked = {
+    jobSeek: /취업|첫 직장|지원 시기|구직|직종/.test(q),
+    jobChange: /이직/.test(q),
+    career: /직장|직업|일 리듬|평가|경력/.test(q),
+    business: /사업|가게|확장|창업|현금 흐름/.test(q),
+    sideJob: /부업|알바|투잡|나눔 수입/.test(q),
+    retire: /은퇴|연금|부업|생활비/.test(q),
+    health: /건강|병원/.test(q),
+    family: /가족|배우자|자녀|결혼/.test(q),
+  };
+
+  let mode = "general";
+  if (role === "seeker") mode = "seeker";
+  else if (role === "student") mode = "student";
+  else if (role === "owner") mode = "owner";
+  else if (role === "retiree") mode = asked.health || asked.family ? "seniorCare" : "retiree";
+  else if (role === "employee" && asked.jobChange) mode = "jobChange";
+  else if (role === "employee") mode = "employee";
+  else if (asked.jobSeek) mode = "seeker";
+  else if (asked.jobChange) mode = "jobChange";
+  else if (asked.business) mode = "owner";
+  else if (asked.retire) mode = "retiree";
+
+  return {
+    mode,
+    role: role || "general",
+    asked,
+    hourUnknown,
+    age,
+    status,
+    concern: q,
+  };
+}
+
+export function isRetireeMode(sit) {
+  return sit?.mode === "retiree" || sit?.mode === "seniorCare";
+}
+
+export function allowsBusinessExpansionCopy(sit) {
+  return sit?.mode === "owner" || Boolean(sit?.asked?.business);
+}
+
+/** 가벼운 부업 질문은 점포 확장·채용 문장과 구분한다. */
+export function allowsSideJobCopy(sit) {
+  return Boolean(sit?.asked?.sideJob) && sit?.mode !== "owner" && !sit?.asked?.business;
+}
+
+export function allowsExamCopy(sit) {
+  return sit?.mode === "student" || sit?.mode === "seeker";
+}
+
+export function allowsHireInterviewCopy(sit) {
+  return sit?.mode === "seeker" || sit?.mode === "jobChange" || sit?.mode === "employee";
+}
+
+export function situationLabel(sit) {
+  switch (sit?.mode) {
+    case "seeker":
+      return "취업 준비";
+    case "student":
+      return "학업";
+    case "employee":
+      return "직장 생활";
+    case "jobChange":
+      return "이직 준비";
+    case "owner":
+      return "사업 운영";
+    case "retiree":
+      return "은퇴 후 생활";
+    case "seniorCare":
+      return "생활 안정·가족·건강";
+    default:
+      return "일상";
+  }
+}
+
+/** 십성 연도·대운 문장을 고객 상황에 맞게 다시 쓴다. 점수는 바꾸지 않는다. */
+export function overlayCareerYearText(text, sit) {
+  const raw = String(text || "");
+  if (!raw) return raw;
+  if (isRetireeMode(sit)) {
+    return raw
+      .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "생활 리듬을 지키면서 작은 수입이나 새 일을 작게 시험해 볼 수 있는 10년입니다.")
+      .replace(/자격, 문서, 공부를 쌓는 10년입니다\. 당장의 현금보다 간판과 실력이 나중에 돈이 됩니다\./g, "이미 가진 경험과 서류를 정리해 두면, 가벼운 일거리가 생길 때 바로 쓸 수 있습니다.")
+      .replace(/승진, 채용, 자격처럼 이름이 붙는 기회가 열립니다\. 기한과 평판을 지키면 자리가 남습니다\./g, "이름보다 지급 날짜와 조건을 지키면 생활비가 흔들리지 않습니다.")
+      .replace(/사업과 외출, 움직이는 돈이 늘어납니다\. 판을 키울 때는 한 번에 한 계약만 여세요\./g, "움직이는 돈은 한 건씩만 시험하세요. 판을 키우기보다 입금이 보이는 일만 남깁니다.")
+      .replace(/손기술, 콘텐츠, 먹고 만드는 일에서 인정과 수입이 같이 옵니다\./g, "손과 말로 나누는 작은 일에서 용돈이 붙기 쉽습니다. 초기 비용이 큰 일은 피하세요.")
+      .replace(/아이디어는 빠른데 말과 지출이 먼저 나갑니다\. 단가와 마감을 미리 적으세요\./g, "아이디어는 메모만 하고, 지출은 같은 주에 올리지 마세요.")
+      .replace(/압박과 책임, 갑작스러운 보직 이야기가 나올 수 있습니다\. 권한의 범위를 글로 남기면 소모가 줄어듭니다\./g, "갑작스러운 부탁은 시간과 대가를 글로 남기면 소모가 줄어듭니다.")
+      .replace(/혼자 파는 기술과 특수 분야가 맞습니다\./g, "혼자 해 온 경험·자료를 나누는 쪽이 맞습니다.")
+      .replace(/자격과 문서가 나중에 돈이 됩니다\. 당장의 현금보다 간판을 쌓으세요\./g, "이미 가진 서류와 경험을 정리해 두면, 작은 일거리가 생길 때 바로 쓸 수 있습니다.")
+      .replace(/자격·문서가 나중에 힘이 되는 쪽으로 읽습니다\./g, "이미 가진 서류가 나중에 힘이 되는 쪽으로 읽습니다.")
+      .replace(/배움과 자격이 나중 수입이 됩니다\. 당장의 큰돈보다 준비를 쌓으세요\./g, "이미 가진 경험과 서류를 정리하면, 작은 일거리가 생길 때 바로 쓸 수 있습니다.")
+      .replace(/당장의 현금보다 간판을 쌓으세요/g, "당장의 큰돈보다 약속과 서류를 먼저 정리하세요")
+      .replace(/미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요/g, "생활비와 가벼운 일거리를 한 줄씩 시험하세요")
+      .replace(/이사·이직/g, "이사·큰 이동")
+      .replace(/지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "서류·기한·생활 약속을 지키는 쪽이 힘이 됩니다. 새 직함보다 하루 리듬을 먼저 맞추세요.")
+      .replace(/면접·승진/g, "서류·약속")
+      .replace(/지원·면접/g, "생활 일정")
+      .replace(/이직/g, "가벼운 일거리")
+      .replace(/간판/g, "경험")
+      .replace(/승진/g, "역할 정리")
+      .replace(/면접/g, "약속");
+  }
+  if (sit?.mode === "owner") {
+    return raw
+      .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "가게의 역할과 정산을 다듬을 수 있는 10년입니다. 한 번에 점포를 키우기보다 입금이 보이는 일부터 남기세요.")
+      .replace(/자격, 문서, 공부를 쌓는 10년입니다\. 당장의 현금보다 간판과 실력이 나중에 돈이 됩니다\./g, "허가·계약·정산 서류가 가게를 지키는 10년입니다. 당장의 매출보다 장부가 나중에 돈이 됩니다.")
+      .replace(/지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "계약·정산·기한 서류가 힘을 받기 쉽습니다. 정해진 절차를 지키세요.")
+      .replace(/면접·승진/g, "계약·정산");
+  }
+  if (sit?.mode === "jobChange") {
+    return raw
+      .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "옮길 조건과 지금 일의 마감을 나누어 볼 수 있는 10년입니다. 이직이 이루어진다고 단정하지 않습니다.")
+      .replace(/지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "이직 서류·면담·근로 조건 확인이 힘을 받기 쉽습니다. 기한을 지키세요.");
+  }
+  if (sit?.mode === "seeker") {
+    return raw
+      .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "지원 서류와 면접 일정을 하나씩 열 수 있는 10년입니다. 합격을 점수로 단정하지 않습니다.")
+      .replace(/지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "지원 서류와 면접 일정이 힘을 받기 쉽습니다. 정해진 절차와 기한을 지키세요.");
+  }
+  if (sit?.mode === "employee") {
+    return raw.replace(
+      /힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g,
+      "맡은 일의 마감과 역할 정리를 하나씩 열 수 있는 10년입니다. 이직은 적어 주신 질문이 있을 때만 연결합니다.",
+    );
+  }
+  return raw;
+}
+
+export function hourUnknownLimits(sit) {
+  if (!sit?.hourUnknown) return [];
+  return [
+    "출생 시각이 없어 시주는 미상입니다. 정오 글자를 실제 시주처럼 읽지 않습니다.",
+    "시주에 기대는 자녀운·말년운 세부는 확정하지 않고, 제한 사항으로만 안내합니다.",
+    "서양 점성학 상승궁·중천·하우스는 미확정입니다.",
+  ];
+}

@@ -19,19 +19,19 @@ const WEALTH_W = { 정재: 12, 편재: 10, 식신: 8, 정관: 4, 정인: 2, 상�
 const CAREER_W = { 정관: 12, 편관: 8, 정인: 7, 편인: 5, 식신: 6, 상관: 4, 정재: 3, 편재: 2, 비견: -2, 겁재: -6 };
 const REL_W = { 식신: 8, 상관: 6, 정재: 5, 편재: 7, 정관: 4, 편관: -2, 정인: 3, 편인: 1, 비견: 2, 겁재: -8 };
 
-const DISHI_EASY = {
-  장생: "새 기운이 자라나는 때",
-  목욕: "겉모습이 드러나고 마음이 들뜨기 쉬운 때",
-  관대: "옷과 자리를 갖추며 이름을 올리는 때",
-  건록: "내 힘으로 일을 밀고 가기 좋은 때",
-  제왕: "힘이 가장 센 때",
-  쇠: "속도를 줄여야 하는 때",
-  병: "몸과 일정이 무거워지기 쉬운 때",
-  사: "억지로 밀면 지치는 때",
-  묘: "모아 두고 정리하기 좋은 때",
-  절: "끊고 비우는 때",
-  태: "씨앗을 심는 때",
-  양: "조용히 키우는 때",
+  const DISHI_EASY = {
+  장생: "새 기운이 자라나는 때 — 일을 크게 벌리기보다 관계·씨앗을 여는 단계",
+  목욕: "겉모습이 드러나고 마음이 들뜨기 쉬운 때 — 평판과 충동 지출을 함께 볼 단계",
+  관대: "옷과 자리를 갖추며 이름을 올리는 때 — 명함·직함·서류가 돈을 돕는 단계",
+  건록: "내 힘으로 일을 밀고 가기 좋은 때 — 맡은 일을 끝까지 마감하면 금액이 따라오는 단계",
+  제왕: "힘이 가장 센 때 — 추진은 잘되나 과하면 지출과 고집이 커지는 단계",
+  쇠: "속도를 줄여야 하는 때 — 새 판보다 정리·정산이 이득인 단계",
+  병: "몸과 일정이 무거워지기 쉬운 때 — 수면·고정비를 먼저 지키는 단계",
+  사: "억지로 밀면 지치는 때 — 큰 결정을 하루 미루는 단계",
+  묘: "모아 두고 정리하기 좋은 때 — 장부·자료를 묶는 단계",
+  절: "끊고 비우는 때 — 쓰지 않을 자동결제·계약을 정리하는 단계",
+  태: "씨앗을 심는 때 — 시험 한 건만 여는 단계",
+  양: "조용히 키우는 때 — 티 내지 않고 남는 칸을 만드는 단계",
 };
 
 const WEALTH_LINE = {
@@ -254,14 +254,16 @@ function summaryLine(year, month, meta, diShi, chart) {
     : tgBit
       ? `(${tgBit})`
       : "";
+  const age = year && chart?.solar?.year ? Number(year) - Number(chart.solar.year) + 1 : 0;
+  const senior = age >= 60;
   const tail =
     meta.score >= 78
-      ? `${pace}에 가깝습니다. 미뤄 둔 일을 하나씩 열면 됩니다.`
+      ? `${pace}에 가깝습니다. ${month}월에 ${senior ? "받을 돈·가벼운 부업의 날짜가" : "미뤄 둔 청구·면담이"} 있으면 날짜만 옮기면 됩니다.`
       : meta.score >= 64
-        ? `${pace}에 맞춰 한 가지만 끝까지 하세요.`
+        ? `${pace}에 가깝습니다. ${month}월 십신(${meta.tg || "—"})에 맞춰 ${senior ? "고정 수입을 지키며 작은 나눔만 이어 보세요" : "맡은 일만 마감하세요"}.`
         : meta.score >= 48
-          ? `${pace}에 가깝습니다. 벌리기보다 정리와 확인이 이득입니다.`
-          : `${pace}에 가깝습니다. 큰 약속은 미루고 수면·서류부터 챙기세요.`;
+          ? `${pace}에 가깝습니다. ${month}월에는 ${senior ? "새 일거리보다 공과금·약 일정 확인" : "새 거래보다 장부 확인"}이 맞습니다.`
+          : `${pace}에 가깝습니다. ${month}월의 큰 약속은 미루고 수면·서류부터 챙기세요.`;
   return `${head}${mid ? ` ${mid}` : ""}입니다. ${tail}`;
 }
 
@@ -271,7 +273,7 @@ function healthLine(month, meta, diShi) {
     return `${month}월은 몸·일정이 겹치기 쉬운 호흡(${diShi})입니다. 수면·식사 리듬을 먼저 챙기고, 컨디션 점검은 일반 건강관리 차원에서 보세요.`;
   }
   if (meta.relDay === "충") {
-    return `${month}월은 일정이 겹치기 쉬운 달입니다. 쉬는 칸을 미리 비우고, 과한 야근·밤샘은 하루 미루세요.`;
+    return `${month}월은 일정이 겹치기 쉬운 달입니다. 저녁 약속은 하루 미루고, 과한 야근·밤샘을 줄이세요.`;
   }
   if (meta.score >= 70) {
     return `${month}월은 활동량을 늘려도 되지만, ${month}월 중 쉬는 날을 먼저 달력에 표시해 두면 실수가 줄어듭니다.`;
@@ -307,26 +309,71 @@ function axisLine(base, meta, chart, axis) {
   return bits.filter(Boolean).join(" ");
 }
 
+const MONTH_FOCUS = [
+  "미수금·세금 일정만 달력에 옮기세요",
+  "쓰지 않는 구독·자동결제 하나를 점검하세요",
+  "받을 돈의 날짜만 장부에 옮기세요",
+  "고정 지출 명세를 한 장으로 대조하세요",
+  "면담·서류는 오전에 두고 저녁은 비우세요",
+  "휴가·가족 일정이 생활비를 흔들지 않게 날짜를 나눠 적으세요",
+  "더위·일정 과밀이 오기 전에 숨 고를 날을 먼저 넣으세요",
+  "추석·가족 일정이 있으면 생활비와 날짜를 나눠 적으세요",
+  "하반기 정산·보험·세금 기한을 달력에 옮기세요",
+  "연말 기부·큰 송금은 하루를 넘기세요",
+  "난방·고정비를 확인하고 새 투자 결정은 미루세요",
+  "한 해를 닫는 장부와 다음 해 이체일만 남기세요",
+];
+
+const SENIOR_MONTH = [
+  "연금·공과금 명세를 한 장으로 맞춰 보세요",
+  "쓰지 않는 구독만 정리하세요",
+  "경험을 나누는 일이 오면 시간과 보수만 적어 보세요",
+  "걷기·병원 약속을 오전에 두세요",
+  "가까운 가족과 식사 한 끼만 잡아 보세요",
+  "더위 오기 전 짧은 나들이 날짜를 비워 두세요",
+  "낮잠·수분·그늘을 일정에 넣으세요",
+  "명절 전 생활비와 선물을 나눠 준비하세요",
+  "보험·세금 안내문만 따로 보관하세요",
+  "큰 송금은 하루를 넘기세요",
+  "난방·옷·이불을 점검하고 새 투자 결정은 미루세요",
+  "한 해를 고마운 일 하나로 닫아 보세요",
+];
+
 function practiceLine(month, meta, bestHint, chart) {
   const yearNum = Number(meta._year || 0);
   const dae = (chart?.daYun?.cycles || []).find(
     (c) => yearNum >= Number(c.startYear) && yearNum <= Number(c.endYear) && c.gz,
   );
   const daeLabel = dae?.gzKo || (dae?.gz ? koGz(dae.gz) : "");
-  const daeBit = daeLabel ? `${gwa(`대운 ${daeLabel}`)} 맞춰` : "";
-  if (meta.score >= 70) {
-    return `${month}월에는 ${daeBit || "세운·월운에 맞춰"} 미뤄 둔 청구·면담·서류 중 하나만 구체 날짜로 옮기세요.${bestHint ? ` ${bestHint}` : ""}`;
+  const age = yearNum && chart?.solar?.year ? yearNum - Number(chart.solar.year) + 1 : 0;
+  const senior = age >= 60;
+  const idx = Math.max(0, Math.min(11, Number(month) - 1));
+  const focus = (senior ? SENIOR_MONTH[idx] : MONTH_FOCUS[idx]) || MONTH_FOCUS[0];
+  const rel =
+    meta.relDay === "충" ? "일지와 충이라 날짜가 뒤집히기 쉽습니다. " : meta.relDay === "합" ? "일지와 합이라 사람·돈이 한꺼번에 움직이기 쉽습니다. " : "";
+  const hint = bestHint ? ` ${bestHint}` : "";
+  if (senior) {
+    const scoreBit =
+      meta.tg === "겁재" || meta.relDay === "충"
+        ? "보증·큰 지출은 하루를 넘기세요"
+        : meta.score >= 70
+          ? `${meta.tg || "이 달"} 결이라 나눔·부업은 작게만 이어 보세요`
+          : meta.score >= 55
+            ? "건강 약속과 가족 일정을 먼저 두세요"
+            : "새 일은 열지 말고 리듬만 지키세요";
+    return `${month}월(${meta.tg || "월운"} ${meta.score}점)에는 ${rel}${focus}. ${scoreBit}.${hint}`;
   }
   if (meta.wealth <= 50) {
-    return `${month}월에는 장부·자동결제만 확인하고, 큰 송금·보증은 다음 달로 미루세요.`;
+    return `${month}월에는 ${rel}장부·자동결제만 확인하고, 큰 송금·보증은 다음 달로 미루세요. ${focus}.`;
   }
-  if (meta.relDay === "충") {
-    return `${month}월에는 신규 약속보다 기존 일정·고정비·수면 점검만 하세요. 큰 결정은 하루 이상 미루세요.`;
-  }
-  if (meta.score >= 55) {
-    return `${month}월에는 ‘할 일 하나·하지 않을 일 하나’만 같은 메모에 적고, 큰 확장은 다음 달로 미루세요.`;
-  }
-  return `${month}월에는 신규 계약·보증보다 기존 일정·고정비·수면 점검만 하세요. 큰 결정은 하루 이상 미루는 편이 안전합니다.`;
+  return `${month}월(${meta.tg || "월운"})에는 ${rel}${focus}.${daeLabel ? ` ${gwa(`대운 ${daeLabel}`)} 겹치면 속도를 한 단계 낮추세요.` : ""}${hint}`;
+}
+
+function ageForMonth(chart, year) {
+  const born = Number(chart?.solar?.year);
+  const y = Number(year);
+  if (!Number.isFinite(born) || !Number.isFinite(y)) return 0;
+  return y - born + 1;
 }
 
 function buildMonthCard(chart, year, month, qimen) {
@@ -364,8 +411,15 @@ function buildMonthCard(chart, year, month, qimen) {
     diShiEasy: DISHI_EASY[pillar.diShi] || "",
     hide: pillar.hide,
     summary: easeSentence(summaryLine(year, month, meta, pillar.diShi, chart)),
-    wealth: easeSentence(axisLine(wealthBase, meta, chart, "wealth"), { wealth: true }),
-    career: easeSentence(axisLine(careerBase, meta, chart, "career")),
+    wealth: easeSentence(
+      `${month}월 재물 ${meta.wealth}점. ${axisLine(wealthBase, meta, chart, "wealth")}`,
+      { wealth: true },
+    ),
+    career: easeSentence(
+      ageForMonth(chart, year) >= 60
+        ? `${month}월 직업·일거리 ${meta.career}점 · ${meta.tg || "—"}. 승진·채용이 아니라 무리하지 않는 일거리 페이스로 읽습니다.`
+        : axisLine(careerBase, meta, chart, "career"),
+    ),
     relation: easeSentence(axisLine(relBase, meta, chart, "relation")),
     health,
     practice: easeSentence(practiceLine(month, meta, specialHints[0] || "", chart)),
@@ -377,6 +431,10 @@ function buildMonthCard(chart, year, month, qimen) {
     traditionNote: traditionBits.length ? traditionBits.join(" · ") : "",
     remedy: easeSentence(remedyFor(meta, qimen, pillar.diShi)),
     specialHints,
+    tg: meta.tg,
+    relDay: meta.relDay,
+    gan: pillar.gan,
+    zhi: pillar.zhi,
   };
 }
 
@@ -479,7 +537,7 @@ export function buildYearFortune(chart, year, engines = {}, profile = null) {
   const age = year - chart.solar.year + 1;
   const strengthEasy = chart.strength.strong
     ? "혼자 버티는 힘이 센 편이라, 올해는 방향을 정하면 끝까지 밀 수 있습니다."
-    : "옆에서 채워 줄 사람과 환경이 있어야 편한 편이라, 올해는 혼자 욕심내기보다 도움을 받는 쪽이 맞습니다.";
+    : "도움을 받을 때 실력이 잘 드러나는 체질이라, 올해는 혼자 욕심내기보다 역할을 나누는 쪽이 맞습니다.";
   const emptyEasy = meta.empty
     ? "올해는 약속이 느슨해지기 쉬운 기운이 있습니다. 중요한 날짜는 문자로 한 번 더 확인하세요."
     : "올해는 약속의 뼈대가 비교적 단단합니다. 말한 기한을 지키면 신뢰가 쌓입니다.";
@@ -488,7 +546,7 @@ export function buildYearFortune(chart, year, engines = {}, profile = null) {
     ? `별자리 흐름으로는 돈의 창고가 ${zi.재백궁 || "재물 자리"} 쪽, 일의 자리는 ${zi.관록궁 || "직장 자리"} 쪽으로 읽힙니다. 이름보다 생활의 숫자와 역할로 보시면 됩니다.`
     : "별자리 흐름은 생활의 숫자와 역할을 함께 보면 더 또렷해집니다.";
   const qimenEasy = engines.qimen?.doors
-    ? `집과 책상에서 숨이 트이는 방향은 ${engines.qimen.doors.생문}, 일과 만남이 수월한 쪽은 ${engines.qimen.doors.개문}입니다. 잠자리 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`
+    ? `집과 책상에서 정돈하면 수월한 방향은 ${engines.qimen.doors.생문}, 일과 만남이 수월한 쪽은 ${engines.qimen.doors.개문}입니다. 잠자리 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`
     : "책상과 잠자리는 밝고 비운 쪽이 마음을 편하게 합니다.";
   const yearTradition = [
     engines.ziwei?.bureau ? `자미 ${engines.ziwei.bureau}` : "",
@@ -517,7 +575,13 @@ export function buildYearFortune(chart, year, engines = {}, profile = null) {
     age,
     gz: `${gz.gan}${gz.zhi}`,
     gzKo: koGz(`${gz.gan}${gz.zhi}`),
+    gan: gz.gan,
+    zhi: gz.zhi,
     score: meta.score,
+    wealth: meta.wealth,
+    career: meta.career,
+    tg: meta.tg,
+    relDay: meta.relDay,
     level: meta.level,
     title: yearTitle(year, now),
     summary: easeSentence(summary),

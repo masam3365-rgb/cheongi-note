@@ -128,18 +128,21 @@ export async function chromePrintHtmlToPdf(browser, html) {
  * @param {object} [htmlOptions]
  * @param {{ preferMerged?: boolean, preferChromePrint?: boolean }} [pdfOpts]
  */
-export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}, pdfOpts = {}) {
+export async function generateSyncedHtmlPdf(browser, html, pdfOpts = {}) {
   // 기본: 논리 .page 1장 = PDF 1쪽(병합). 관리자 브라우저 인쇄와 쪽수를 맞춘다.
   // preferChromePrint=true 이면 크롬 전체인쇄(브라우저 PDF 저장 재현용).
   const useMerged = !Boolean(pdfOpts.preferChromePrint);
 
-  let html = generateProductReportHtml(reading, htmlOptions);
   html = await refitHtmlPagesForPrint(browser, html);
   // refit이 이미 zoom을 심음 — 추가 inject는 이중 zoom 방지로 생략
   // (잔여 초과만 보완)
   html = await injectPrintFitZoom(browser, html);
+  const restamp =
+    typeof pdfOpts.rebuildToc === "function"
+      ? (doc, total) => pdfOpts.rebuildToc(doc, total)
+      : (doc, total) => restampReportNavigation(doc, total);
   // 인쇄 맞춤 후 목차·바닥글 쪽수를 논리 장 기준으로 재동기화
-  html = restampReportNavigation(html, logicalPageCount(html));
+  html = restamp(html, logicalPageCount(html));
 
   const renderPdf = (docHtml) =>
     useMerged ? htmlPagesToMergedPdf(browser, docHtml) : chromePrintHtmlToPdf(browser, docHtml);
@@ -157,22 +160,33 @@ export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}
     pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
   }
 
-  html = restampReportNavigation(html, pdfPages);
+  html = restamp(html, pdfPages);
   html = stampTotalPages(html, pdfPages);
   let shown = shownTotalPages(html);
   let synced = shown === pdfPages;
 
   for (let pass = 0; pass < 2 && !synced; pass += 1) {
-    html = restampReportNavigation(html, logicalPageCount(html));
+    html = restamp(html, logicalPageCount(html));
     html = stampTotalPages(html, logicalPageCount(html));
     logicalPages = logicalPageCount(html);
     pdfBytes = await htmlPagesToMergedPdf(browser, html);
     pdfPages = (await PDFDocument.load(pdfBytes)).getPageCount();
-    html = restampReportNavigation(html, pdfPages);
+    html = restamp(html, pdfPages);
     html = stampTotalPages(html, pdfPages);
     shown = shownTotalPages(html);
     synced = shown === pdfPages;
   }
 
   return { html, pdfBytes, pdfPages, logicalPages, synced, shownTotal: shown };
+}
+
+/**
+ * @param {import('puppeteer').Browser} browser
+ * @param {object} reading
+ * @param {object} [htmlOptions]
+ * @param {{ preferMerged?: boolean, preferChromePrint?: boolean }} [pdfOpts]
+ */
+export async function generateSyncedReportPdf(browser, reading, htmlOptions = {}, pdfOpts = {}) {
+  const html = generateProductReportHtml(reading, htmlOptions);
+  return generateSyncedHtmlPdf(browser, html, pdfOpts);
 }

@@ -107,7 +107,7 @@ export function buildZiwei(chart) {
   const at = (palace) => cells.find((cell) => cell.palace === palace);
   const starText = (palace) => {
     const stars = at(palace).stars;
-    if (!stars.length) return "주요 14성이 비어 있어 유연한 궁";
+    if (!stars.length) return "주요 14성이 없어 주변 별로 유연하게 읽음";
     return stars.map((star) => `${star.name}${star.hua ? `(${star.hua})` : ""}`).join(", ");
   };
 

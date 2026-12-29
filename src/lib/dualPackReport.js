@@ -83,10 +83,16 @@ export function buildDualPackReports(formA, formB, options = {}) {
     throw new Error("두 사람 명식이 동일합니다.");
   }
 
+  const extraFlags = {
+    ...(options.improvedWealthCounsel === true || options.localImprovedIntegration === true || options.improvedCounsel === true
+      ? { improvedWealthCounsel: true, improvedCounsel: true, localImprovedIntegration: true }
+      : {}),
+    ...(options.legacyVerbosePages === true ? { legacyVerbosePages: true } : {}),
+  };
   const dualPersonCover = "2인 프리미엄 종합운세 · 개인별 보고서";
   const dualCompatCover = "2인 프리미엄 종합운세 · 두 사람의 심층 궁합";
-  const htmlOptsA = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover };
-  const htmlOptsB = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover };
+  const htmlOptsA = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover, ...extraFlags };
+  const htmlOptsB = { mode: "full", productId: "dual", analysisYear, coverLabel: dualPersonCover, ...extraFlags };
   const htmlOptsCompat = {
     mode: "single",
     productId: "dual",
@@ -94,6 +100,7 @@ export function buildDualPackReports(formA, formB, options = {}) {
     selected: ["compatibility"],
     analysisYear,
     coverLabel: dualCompatCover,
+    ...extraFlags,
   };
   const htmlA = generateProductReportHtml(readingA, htmlOptsA);
   const htmlB = generateProductReportHtml(readingB, htmlOptsB);

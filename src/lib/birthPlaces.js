@@ -1,4 +1,4 @@
-/** 서양 점성술(상승궁·하우스) 근사 계산용 출생지 목록 */
+/** 서양 점성학(상승궁·하우스) 근사 계산용 출생지 목록 */
 
 export const DEFAULT_BIRTH_PLACE_ID = "seoul";
 

@@ -45,7 +45,7 @@ export function svgWuxingBalance(count = {}) {
       <rect width="${w}" height="${h}" fill="#fffdf8"/>
       ${bars}
     </svg>
-    <p class="visual-caption">오행 균형도 · 명식에서 집계된 개수(임의 수치가 아닙니다)</p>
+    <p class="visual-caption">오행 균형도 · 여덟 글자(천간 넷·지지 넷)만 집계. 지장간은 넣지 않음</p>
   </div>`;
 }
 
@@ -162,7 +162,7 @@ export function svgMonthFlowBars(months = [], yearLabel = "") {
       <line x1="${pad.l}" y1="${h - pad.b}" x2="${w - pad.r}" y2="${h - pad.b}" stroke="#d0c0a4"/>
       ${bars}
     </svg>
-    <p class="visual-caption">${esc(yearLabel || "")} 월별 길흉 지수 · 계산된 월운 점수</p>
+    <p class="visual-caption">${esc(yearLabel || "")} 월별 참고 지수 · 전통 역학 참고값이며 사건 발생 확률·수익률이 아닙니다</p>
   </div>`;
 }
 
@@ -201,7 +201,7 @@ export function svgShiShenBars(pillars = []) {
       <rect width="${w}" height="${h}" fill="#fffdf8"/>
       ${bars}
     </svg>
-    <p class="visual-caption">십성(십신) 분포 · 네 기둥에서 집계(임의 수치 아님)</p>
+    <p class="visual-caption">십성 분포 · 네 기둥 천간만 집계(지지·지장간 십성은 넣지 않음)</p>
   </div>`;
 }
 

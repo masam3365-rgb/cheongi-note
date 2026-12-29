@@ -199,11 +199,27 @@ export function gwa(word) {
   return `${word}${hasBatchim(word) ? "과" : "와"}`;
 }
 
+/** 로/으로 — 받침 없거나 ㄹ이면 로, 그 외 으로 */
+export function euro(word) {
+  const ch = lastHangul(word);
+  if (!ch) return `${word}로`;
+  const jong = (ch.charCodeAt(0) - 0xac00) % 28;
+  return `${word}${jong === 0 || jong === 8 ? "로" : "으로"}`;
+}
+
+export function lastHangul(word) {
+  const chars = [...String(word || "")];
+  for (let i = chars.length - 1; i >= 0; i -= 1) {
+    const code = chars[i].charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) return chars[i];
+  }
+  return "";
+}
+
 export function hasBatchim(word) {
-  const ch = [...String(word)].pop();
+  const ch = lastHangul(word);
   if (!ch) return false;
-  const code = ch.charCodeAt(0);
-  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+  return (ch.charCodeAt(0) - 0xac00) % 28 !== 0;
 }
 
 export function mod(n, m) {
@@ -230,8 +246,12 @@ export function koDiShi(value) {
   return DISHI_KO[value] || value || "";
 }
 
-/** 일간 기준 장생 기점(양순·음역) */
-const CHANG_SHENG_START = {
+/**
+ * 일간 기준 장생 기점(양순·음역).
+ * 통용 화토동생(火土同生): 丙·戊 장생 寅, 丁·己 장생 酉.
+ * 토장생인신(土長生在申) 학파는 쓰지 않음 — 戊+子는 이 표에서 胎(태).
+ */
+export const CHANG_SHENG_START = {
   甲: "亥",
   乙: "午",
   丙: "寅",
@@ -242,6 +262,14 @@ const CHANG_SHENG_START = {
   辛: "子",
   壬: "申",
   癸: "卯",
+};
+
+export const DISHI_SCHOOL = {
+  name: "화토동생(火土同生) 통용표",
+  sources: ["자평 통용 12운성 조견", "lunar-javascript EightChar.get*DiShi 동일 기점"],
+  wuZi: "태",
+  wuZiCn: "胎",
+  altSchool: "토장생인신 — 戊 장생 申이면 戊+子는 제왕. 본 계산은 이 학파를 쓰지 않음.",
 };
 
 const DISHI_ORDER_CN = ["长生", "沐浴", "冠带", "临官", "帝旺", "衰", "病", "死", "墓", "绝", "胎", "养"];

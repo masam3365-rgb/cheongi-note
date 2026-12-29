@@ -140,7 +140,7 @@ export default function ReadingForm({
       ) : null}
       <PersonFields title="본인" nameOptional value={self} onChange={setSelf} />
       <details className="mt-5 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-        <summary className="cursor-pointer select-none text-sm text-gold">서양 점성술 옵션 · 출생지(선택)</summary>
+        <summary className="cursor-pointer select-none text-sm text-gold">서양 점성학 옵션 · 출생지(선택)</summary>
         <p className="mt-3 text-xs leading-6 text-mist break-keep">
           상승궁·하우스 근사에만 쓰입니다. 비우면 <span className="text-cream">서울</span> 기준으로 참고 계산하며, 기본
           출생 정보 입력은 그대로입니다.

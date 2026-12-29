@@ -44,12 +44,15 @@ const LIFE_RESOURCE = {
   편인: "원국에 ‘특수 분야·직관’ 기운이 보입니다. 남이 안 보는 자료를 정리해 두면 실력이 드러납니다.",
 };
 
-export function buildCareerLifePlain(chart, guide, nature) {
+export function buildCareerLifePlain(chart, guide, nature, profile) {
   const lines = [];
   const stem = chart?.dayMasterKo;
   const yong = chart?.strength?.favorable?.[0];
   const monthGod = chart?.monthGod;
-  const gods = (chart?.pillars || []).map((p) => p.shiShen).filter(Boolean);
+  const gods = (chart?.pillars || [])
+    .filter((p) => !(chart?.hourUnknown && p.label === "시주"))
+    .map((p) => p.shiShen)
+    .filter(Boolean);
   const officerHit = ["정관", "편관"].filter((g) => gods.includes(g));
   const resourceHit = ["정인", "편인"].filter((g) => gods.includes(g));
 
@@ -109,7 +112,9 @@ export function buildCareerLifePlain(chart, guide, nature) {
   if (focus) {
     const level = focus.level ? `(${focus.level})` : "";
     lines.push(
-      `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 승진·이직을 단정하지 말고, 기록·수면·역할 분담부터 챙기시면 됩니다.`,
+      profile?.role === "retiree"
+        ? `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 생활비와 컨디션을 먼저 맞추고, 수입을 단정하지 않습니다.`
+        : `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 승진·이직을 단정하지 말고, 기록·수면·역할 분담부터 챙기시면 됩니다.`,
     );
   } else {
     lines.push(

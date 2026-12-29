@@ -47,7 +47,7 @@ const EXTRA_STROKES = {
   埈: 10, 儁: 15, 倧: 10, 倞: 10, 旼: 8, 旿: 8, 晥: 11, 濬: 17,
 };
 
-function hangulStroke(ch) {
+export function hangulStroke(ch) {
   const code = ch.charCodeAt(0) - 0xac00;
   if (code < 0 || code > 11171) return null;
   const cho = Math.floor(code / 588);

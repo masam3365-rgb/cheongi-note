@@ -3,6 +3,7 @@ import {
   STEM_ELEMENT,
   branchRelation,
   clamp,
+  gwa,
   koGz,
   levelFromScore,
   mainStem,
@@ -200,7 +201,7 @@ function prose(category, chart, meta, label) {
 function opening(category, chart, engines, compat, profile) {
   const fav = chart.strength.favorable.join("·");
   if (category === "wealth") {
-    return `살림에 힘이 되는 기운은 ${favorBundlePhrase(fav, "wealth")}입니다. 집에서는 밝은·정리된 쪽을 정돈할 때 돈이 덜 새기 쉽습니다. 한 번에 키우기보다, 그 기운이 들어오는 해·달에 청구·정산·계약을 먼저 달력에 잡으세요. 종합 세운과 재물 전용 지수는 다를 수 있으니, 금전 결정은 재물 지수를 우선하세요.`;
+    return `살림에 힘이 되는 기운은 ${favorBundlePhrase(fav, "wealth")}입니다. 집에서는 밝은·정리된 자리를 정돈할 때 돈이 덜 새기 쉽습니다. 한 번에 키우기보다, 그 기운이 들어오는 해·달에 청구·정산·계약을 먼저 달력에 잡으세요. 종합 세운과 재물 전용 지수는 주제가 다른 참고 지표일 뿐이며, 실제 송금·투자·계약의 근거가 아닙니다.`;
   }
   if (category === "career") {
     return `사회생활의 기본 결은 ${chart.monthGod}입니다. 취업과 승진은 자리와 자격이 열리는 해를 보고, 이직은 이동이 실제로 붙는 해를 따로 보세요. 나가서 사람을 만나는 동선은 집의 열린 쪽을 밝게 두면 도움이 됩니다.`;
@@ -226,7 +227,7 @@ function opening(category, chart, engines, compat, profile) {
   }
   if (category === "family") {
     const rule = chart.gender === "male" ? "남성에게는 원칙과 역할이 자녀·가족 운과 가깝게 읽힙니다." : "여성에게는 먹이고 돌보는 시간이 자녀·가족 운과 가깝게 읽힙니다.";
-    return `${rule} 가족 분위기는 내 자리 ${chart.pillars[2].gzKo}와 부딪히거나 맞을 때를 같이 보면 됩니다. 자녀 성향은 확정이 아니라 전통 해석의 경향으로만 참고하세요.`;
+    return `${rule} 가족 분위기는 내 자리 ${gwa(chart.pillars[2].gzKo)} 부딪히거나 맞을 때를 같이 보면 됩니다. 자녀 성향은 확정이 아니라 전통 해석의 경향으로만 참고하세요.`;
   }
   return `집에서는 살림·장부는 밝은 쪽, 출입·책상은 열린 쪽, 휴식은 조용한 쪽에 두면 동선이 편해지기 쉽습니다. 잠자리 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`;
 }

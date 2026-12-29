@@ -77,6 +77,13 @@ export function buildPlanLifePlain(topic, reading) {
   if (topic === "business") {
     const wealth = byId(reading?.forecast, "wealth");
     const strong = chart?.strength?.strong;
+    const role = reading?.profile?.role;
+    const q = String(reading?.concern || "");
+    const ownerLike = role === "owner" || /사업|가게|확장|창업/.test(q);
+    if (!ownerLike) {
+      lines.push("지금은 가게를 키우기보다 이번 주 수입·지출 날짜를 한 줄로 맞추는 편이 실속 있습니다.");
+      lines.push("지금 실천할 일 한 가지: 이번 주 수입·지출 날짜만 한 줄로 확인하세요.");
+    } else {
     lines.push(
       strong
         ? "사업·확장을 볼 때: 자료를 기준으로 보면 혼자 밀고 가는 힘이 있는 편입니다. 다만 장부·세무처럼 숫자로 잠그는 부분은 한 사람에게 더 보여 주세요. 성공·실패를 단정하지는 않습니다."
@@ -90,6 +97,7 @@ export function buildPlanLifePlain(topic, reading) {
     lines.push(
       "지금 실천할 일 한 가지: 확장·채용·광고 중 하나만 고르거나, 이번 주 장부 확인일을 달력에 한 칸 비워 두세요.",
     );
+    }
   } else if (topic === "moving") {
     const move = byId(reading?.forecast, "move");
     const qimen = (reading?.engines || []).find((x) => x.id === "qimen");

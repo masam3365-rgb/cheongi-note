@@ -36,6 +36,13 @@ assert.equal(isAdminDraftReady(emptyAdminDraft()), false);
 assert.equal(isAdminDraftReady(draft), true);
 assert.equal(resolveAdminForm(null, null), null);
 
+const SOLD_FULL = {
+  analysisYear: 2027,
+  localImprovedIntegration: true,
+  improvedWealthCounsel: true,
+  improvedCounsel: true,
+};
+
 const payload = normalizeAdminPayload(draft, "full", []);
 assert.equal(payload.product, "full");
 assert.equal(payload.format, "html");
@@ -54,9 +61,12 @@ const partial = normalizeAdminPayload({ ...draft, surnameHanja: "佳", givenHanj
 assert.equal(partial.surnameHanja, "");
 assert.equal(partial.givenHanja, "");
 
-// 2) 유료 풀 패키지 = generateProductReportHtml 경로 (페이지·목차·진로 상세)
-const paid = buildPaidReport(payload);
-assert.ok(paid.pages >= 95 && paid.pages <= 130, `paid pages ${paid.pages}`);
+// 2) 유료 풀 패키지 = 판매 29,000원과 같은 플래그 HTML
+// 구 장황 HTML 95~130은 압축 레이아웃에 적용하지 않음. PDF 인쇄 쪽≥80은 D-9 러너.
+const paid = buildPaidReport({ ...payload, ...SOLD_FULL });
+assert.ok(paid.pages > 40, `paid HTML pages ${paid.pages}`);
+assert.ok(/서양 점성학/.test(paid.html), "서양 점성학");
+assert.ok(!/서양 점성술/.test(paid.html), "no 점성술");
 assert.ok(paid.html.includes("풀") || paid.productLabel.includes("풀"), "full label");
 assert.ok(paid.html.includes("진로 지침서") || paid.html.includes("직업·진로"), "career part");
 assert.ok(paid.html.includes("10년") || paid.html.includes("十年"), "ten year part");

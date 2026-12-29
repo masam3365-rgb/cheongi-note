@@ -11,6 +11,7 @@
 
 import { sanitizeConcern, matchConcernTopics } from "./concernAdvice.js";
 import { displayDaYunLabel, isPreDaYunCycle } from "./lifeStages.js";
+import { tenGod } from "./ganzhi.js";
 import { favorBundlePhrase } from "./plainTerms.js";
 import {
   basisLines,
@@ -20,11 +21,19 @@ import {
   halfLines,
   lifeStage,
   monthPack,
+  namedMonthsClause,
   outlookPack,
   paceChoiceLines,
   situationLines,
 } from "./concernTopicCopy.js";
 import { buildHealthElementReading } from "./healthElementReading.js";
+import { buildWealthCounselDeep, isWealthConcern } from "./wealthCounselDeep.js";
+import {
+  allowsSideJobCopy,
+  isRetireeMode,
+  overlayCareerYearText,
+  resolveLifeSituation,
+} from "./lifeSituation.js";
 
 const TOPIC_AXIS = {
   wealth: "wealth",
@@ -82,10 +91,12 @@ function scoreOfYear(row, axis) {
   return row.score;
 }
 
-function textOfYear(row, axis) {
+function textOfYear(row, axis, reading) {
   if (!row) return "";
   if (axis === "wealth") return row.wealth?.text || "";
-  if (axis === "career") return row.career?.text || "";
+  if (axis === "career") {
+    return overlayCareerYearText(row.career?.text || "", resolveLifeSituation(reading));
+  }
   if (axis === "love") return row.love?.text || "";
   if (row.headline) return row.headline;
   const flow = row.lifeFlow;
@@ -279,7 +290,7 @@ function buildWindowSummary(windowYears, axis, startYear, horizon) {
 }
 
 function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
-  if (!isCreativeTopic(topic)) {
+  if (!isCreativeTopic(topic) && topic.topicId !== "wealth") {
     const cycle = cycleForYear(reading.chart?.daYun?.cycles, analysisYear);
     const ctx = buildVoiceContext(
       reading,
@@ -298,31 +309,129 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
   const axisLabel = topicAxisLabel(topic.topicId, isCreativeTopic(topic));
 
   if (topic.topicId === "wealth") {
+    const sit = resolveLifeSituation(reading, analysisYear);
     const score = scoreOfYear(yRow, "wealth");
-    const lines = [
-      `핵심 답: ${analysisYear}년 금전·부채는 ‘한 번에 풀린다’보다 수입·고정 지출·상환액을 같은 장부에 올려 남는 돈을 먼저 보는 해가 맞습니다. 사주 점수만으로 빚 상환 성공을 보장하지 않습니다.`,
-    ];
+    const chart = reading.chart || {};
+    const gods = (chart.pillars || [])
+      .filter((p) => p?.shiShen)
+      .map((p) => `${p.label || ""} ${p.gzKo || p.gz || ""}(${p.shiShen})`)
+      .filter(Boolean);
+    const godSet = new Set((chart.pillars || []).map((p) => p.shiShen).filter(Boolean));
+    const cycle = cycleForYear(chart.daYun?.cycles, analysisYear);
+    const dayBit = chart.dayMasterKo && chart.dayElement
+      ? `일간은 ${chart.dayMasterKo}${chart.dayElement}`
+      : "일간은 명식표 기준";
+    const lines = [];
+    const monthPil = (chart.pillars || []).find((p) => p.label === "월주");
+    const hourPil = (chart.pillars || []).find((p) => p.label === "시주");
+    const daeGan = cycle?.gz ? String(cycle.gz)[0] : "";
+    const daeTg = daeGan && chart.dayStem ? tenGod(chart.dayStem, daeGan) : cycle?.tg || cycle?.shiShen || "";
+    if (isRetireeMode(sit) || allowsSideJobCopy(sit)) {
+      lines.push(
+        `생활비 답: ${dayBit}라서 쌓고 지키는 결이 먼저입니다. ${analysisYear}년에는 이미 들어오는 이체와 고정 지출 날짜를 한 장에 맞추세요. 입력에 없는 연금·자산 규모는 추정하지 않고, 적어 주신 생활비와 부업 질문만 기준으로 읽습니다.`,
+      );
+      lines.push(
+        hourPil?.shiShen === "정재" || godSet.has("정재")
+          ? `안정 수입 답: 시주 ${hourPil?.gzKo || ""} 정재처럼 횟수와 날짜가 보이는 수입을 뼈대로 두세요. 운세 점수는 참고 지표이며 실제 수익률·송금·계약의 근거가 아닙니다.`
+          : `안정 수입 답: 횟수와 날짜가 보이는 수입을 우선하세요. 운세 점수는 참고 지표이며 실제 수익률·송금·계약의 근거가 아닙니다.`,
+      );
+      lines.push(
+        monthPil?.shiShen === "식신" || godSet.has("식신")
+          ? `가벼운 부업 답: 월주 ${monthPil?.gzKo || ""} 식신은 이미 아는 일을 나누는 기운입니다. 예시는 짧은 설명·정리처럼 초기 비용과 시간이 적은 형태입니다. 적어 주신 경력만 참고합니다. 시간과 금액을 적어 작게 시험하세요. 은퇴·나이만으로 새 일을 막지 않습니다.`
+          : `가벼운 부업 답: 이미 아는 일을 시간과 금액을 적어 작게 시험하세요. 초기 비용이 큰 가게·투자보다 적은 시간부터 보세요. 은퇴·나이만으로 새 일을 막지 않습니다.`,
+      );
+      if (cycle && daeTg) {
+        lines.push(
+          overlayCareerYearText(
+            `대운과 이어서: ${analysisYear}년은 ${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년, ${daeTg}) 안에 있습니다. ${
+              daeTg === "정인" || daeTg === "편인"
+                ? "도움·문서·경험 정리 쪽에 가깝습니다. 새 일을 막을 이유는 없고, 조건(시간·금액·몸)을 먼저 적고 작게 시험하면 됩니다."
+                : daeTg === "비견" || daeTg === "겁재"
+                  ? "내 몫과 지급 날짜를 지키는 쪽이 먼저입니다."
+                  : daeTg === "정재" || daeTg === "편재"
+                    ? "보이는 수입과 한 건씩의 거래를 나누어 보세요."
+                    : "부업 규모는 이 10년 역할에 맞춰 작게 두세요."
+            }`,
+            sit,
+          ),
+        );
+      }
+    } else {
+      lines.push(
+        `핵심 답: ${analysisYear}년 금전은 ‘한 번에 풀린다’보다 들어온 돈과 나갈 돈을 날짜별로 보고 남는 액수를 먼저 확인하는 해가 맞습니다. 사주 점수만으로 수익·상환 성공을 보장하지 않습니다.`,
+      );
+    }
+    if (gods.length) {
+      lines.push(`명식 근거: ${dayBit}입니다. 기둥의 역할은 ${gods.join(" · ")}입니다.`);
+    }
+    if (godSet.has("식신")) {
+      lines.push(
+        "식신(食神)은 만들어 나누는 기운입니다. 초기 비용이 거의 없는 쪽—이미 아는 일을 짧게 가르치거나, 손·말로 결과물을 남기는 일—이 근무 부담이 적습니다.",
+      );
+    }
+    if (godSet.has("정재")) {
+      lines.push(
+        "정재(正財)는 날짜가 보이는 수입입니다. 횟수와 시간이 정해진 가벼운 용역이, 가게를 새로 여는 일보다 지속하기 쉽습니다.",
+      );
+    }
+    if (godSet.has("편재")) {
+      lines.push(
+        "편재(偏財)는 한 건씩 움직이는 돈입니다. 큰 투자 없이 한 번의 중개·거래만 시험하고, 같은 주에 두 건을 겹치지 마세요.",
+      );
+    }
+    if (godSet.has("상관") && !godSet.has("식신")) {
+      lines.push(
+        "상관(傷官)은 아이디어가 빠른 기운입니다. 제안은 메모만 하고, 지출은 같은 주에 올리지 않는 쪽이 안전합니다.",
+      );
+    }
+    if (!godSet.has("식신") && !godSet.has("정재") && !godSet.has("편재") && !godSet.has("상관")) {
+      lines.push(
+        "재성·식상이 기둥에 두드러지지 않으면, 새 판을 열기보다 이미 있는 이체와 작은 일거리 한 건만 시험하는 편이 맞습니다.",
+      );
+    }
+    if (cycle && !(isRetireeMode(sit) || allowsSideJobCopy(sit))) {
+      const daeGods = cycle.tg || cycle.shiShen || "";
+      lines.push(
+        overlayCareerYearText(
+          `대운 근거: ${analysisYear}년은 ${displayDaYunLabel(cycle)}(${cycle.startYear}~${cycle.endYear}년${daeGods ? `, ${daeGods}` : ""}) 안에 있습니다. 이 10년 흐름에 맞춰 부업 규모를 정하세요.`,
+          sit,
+        ),
+      );
+    }
     if (score != null) {
       lines.push(
-        `계산 근거: ${analysisYear}년 재물 전용 ${score}점(${levelOfYear(yRow, "wealth") || yRow?.level || "—"}) · 종합 세운 ${yRow?.score ?? "—"}점(${yRow?.level || "—"})과 구분해 읽습니다. 재물 전용이 종합보다 낮으면 돈 일정만 따로 속도를 낮추면 됩니다.`,
+        `세운 근거: ${analysisYear}년 재물 전용 ${score}점(${levelOfYear(yRow, "wealth") || yRow?.level || "—"}) · 종합 세운 ${yRow?.score ?? "—"}점(${yRow?.level || "—"})과 구분해 읽습니다. 재물 전용이 종합보다 낮으면 돈 일정만 따로 속도를 낮추면 됩니다.`,
+      );
+    }
+    const rankedAll = yearPack?.months ? sortMonthsByTopic(yearPack.months, "wealth") : [];
+    const mid = rankedAll.filter(
+      (m) => !best.some((b) => Number(b.month) === Number(m.month)) && !hard.some((h) => Number(h.month) === Number(m.month)),
+    );
+    if (mid.length) {
+      lines.push(
+        `준비 시기: ${mid
+          .slice(0, 3)
+          .map((m) => `${m.month}월`)
+          .join("·")}에는 시간표·서류만 정리하고, 큰돈은 움직이지 마세요.`,
       );
     }
     if (best.length) {
       lines.push(
-        `시기별 대응 · ${axisLabel} 기준 비교적 숨이 트이기 쉬운 달: ${best
+        `소규모 시험 시기 · ${axisLabel} 기준 비교적 수월한 달: ${best
           .map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"}점)`)
-          .join("·")}. 청구·정산·회수 일정을 이 달에 맞춰 보세요.`,
+          .join("·")}. 이 달에 작은 일거리 한 건만 시험하세요.`,
       );
     }
     if (hard.length) {
       lines.push(
-        `시기별 대응 · ${axisLabel} 기준 속도를 낮출 달: ${hard
+        `주의 시기 · ${axisLabel} 기준 속도를 낮출 달: ${hard
           .map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"}점)`)
-          .join("·")}. 신규 대출·보증보다 기존 상환·고정비 점검이 우선입니다.`,
+          .join("·")}. 신규 대출·보증보다 이미 나가는 돈을 먼저 보세요.`,
       );
     }
-    const wealthTip = textOfYear(yRow, "wealth");
-    if (wealthTip) lines.push(`${analysisYear}년 돈의 온도: ${wealthTip}`);
+    const wealthTip = overlayCareerYearText(textOfYear(yRow, "wealth") || "", sit);
+    if (wealthTip) lines.push(`${analysisYear}년 돈의 흐름: ${wealthTip}`);
+    lines.push("적어 주신 수입·경력만 참고합니다. 운세 점수를 실제 수익이나 투자 판단의 근거로 쓰지 마세요.");
     return lines;
   }
 
@@ -382,25 +491,41 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
     let core = cautious
       ? `핵심 답: ${analysisYear}년 직장 참고 지수가 높지 않아, 급하게 옮기기보다 맡은 일과 성과를 정리한 뒤 이동을 살펴보는 편이 맞습니다. 합격·승진을 보장하지 않습니다.`
       : `핵심 답: ${analysisYear}년에는 역할이 보이기 쉬운 달에 보고나 이동 준비를 하나씩 맞추면 됩니다. 한 번의 이동이 모든 문제를 풀지는 않습니다.`;
-    let openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 보고나 준비 중 하나만 잡으세요.` : "";
-    let slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 새 지원보다 맡은 일을 마무리하세요.` : "";
+    let openAct = best.length
+      ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 보고나 준비 중 하나만 잡으세요.`
+      : "";
+    let slowAct = hard.length
+      ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 새 지원보다 맡은 일을 마무리하세요.`
+      : "";
     if (stage === "retiree" || stage === "left") {
       core = `핵심 답: ${analysisYear}년은 회사 안의 일과 평가를 전제로 읽지 않습니다. 하루 생활과 다음 준비의 속도를 나누는 해로 보시면 됩니다. 재취업이나 수입이 늘어난다고 단정하지 않습니다.`;
-      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 하루 일과 하나와 다음 준비 하나만 적으세요.` : "";
-      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 새 일정 대신 쉬는 칸과 이미 시작한 정리만 하세요.` : "";
+      openAct = best.length
+        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 하루 일과 하나와 다음 준비 하나만 적으세요.`
+        : "";
+      slowAct = hard.length
+        ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 새 일정 대신 숨 고를 시간과 이미 시작한 정리만 하세요.`
+        : "";
     } else if (stage === "seeker") {
       core = `핵심 답: ${analysisYear}년은 서류와 면접 준비의 속도를 보는 해입니다. 합격이나 채용을 단정하지 않습니다.`;
-      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 지원 한 곳의 서류를 다듬거나 면접 날짜를 하나만 잡으세요.` : "";
-      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 지원을 늘리기보다 서류 한 건을 다시 보세요.` : "";
+      openAct = best.length
+        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 지원 한 곳의 서류를 다듬거나 면접 날짜를 하나만 잡으세요.`
+        : "";
+      slowAct = hard.length
+        ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 지원을 늘리기보다 서류 한 건을 다시 보세요.`
+        : "";
     } else if (stage === "owner") {
       core = `핵심 답: ${analysisYear}년은 가게의 역할과 손님, 고정비를 보는 해입니다. 사업이 잘된다고 단정하지 않습니다.`;
-      openAct = best.length ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. 이 달에는 손님 반응이나 고정비 중 하나만 점검하세요.` : "";
-      slowAct = hard.length ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. 이 달에는 확장이나 채용보다 지금 나가는 돈을 보세요.` : "";
+      openAct = best.length
+        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 손님 반응이나 고정비 중 하나만 점검하세요.`
+        : "";
+      slowAct = hard.length
+        ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 확장이나 채용보다 지금 나가는 돈을 보세요.`
+        : "";
     }
     return [
       core,
       scoreLine,
-      textOfYear(yRow, "career") ? `${analysisYear}년 일의 흐름: ${textOfYear(yRow, "career")}` : "",
+      textOfYear(yRow, "career", reading) ? `${analysisYear}년 일의 흐름: ${textOfYear(yRow, "career", reading)}` : "",
       openAct,
       slowAct,
     ].filter(Boolean);
@@ -437,7 +562,8 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
 
 function buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, concernText = "") {
   const lines = [...buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, concernText)];
-  return lines.filter(Boolean).slice(0, 8);
+  const cap = topic.topicId === "wealth" ? 14 : 8;
+  return lines.filter(Boolean).slice(0, cap);
 }
 
 function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concernText = "") {
@@ -449,10 +575,14 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
     situation: [],
   };
 
-  // 질문에 대한 직답을 가장 먼저
+  const wealthLead = topics.some((t) => t.topicId === "wealth");
+  // 질문에 대한 직답을 가장 먼저. 재물 질문이면 노후 주제 중복 직답을 붙이지 않음.
   for (const topic of topics) {
+    if (wealthLead && topic.topicId === "retirement") continue;
     const core = buildCoreForTopic(reading, analysisYear, topic, yearPack, windowYears, concernText);
-    if (topics.length > 1) lines.conclusion.push(`【${topic.title}】`);
+    if (topics.filter((t) => !(wealthLead && t.topicId === "retirement")).length > 1) {
+      lines.conclusion.push(`【${topic.title}】`);
+    }
     core.forEach((c) => lines.conclusion.push(c));
   }
 
@@ -492,8 +622,8 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
   if (ys.hee !== "—") {
     sit.push(
       creative
-        ? `집필에 들이면 숨이 트이기 쉬운 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`
-        : `들이면 숨이 트이기 쉬운 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`,
+        ? `집필에 들이면 도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`
+        : `들이면 도움이 되는 기운은 ${favorBundlePhrase(ys.hee)}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(ys.gi)} 쪽입니다.`,
     );
   }
   sit.push(
@@ -658,7 +788,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
 
   const creativePrimary = isCreativeTopic(topics[0]);
   const opportunities = oppRows.map((x) => {
-    const tip = creativePrimary ? "" : textOfYear(x.y, axis);
+    const tip = creativePrimary ? "" : textOfYear(x.y, axis, reading);
     const lv = levelOfYear(x.y, axis) || x.y.level;
     const rel = isCautiousLevel(lv)
       ? `${horizon}년 구간 안에서의 상대적 상위(등급명은 신중해도 ‘덜 무거운 해’)`
@@ -732,11 +862,11 @@ function buildPage3(reading, analysisYear, topics, horizon) {
   const ys = yongsinBundle(reading.chart);
   if (ys.hee !== "—" && !isCreativeTopic(primary)) {
     actions.push(
-      `숨이 트이기 쉬운 기운(${favorBundlePhrase(ys.hee)})을 들이는 작은 규칙 하나를 이번 주 메모에 적어 보세요.`,
+      `도움이 되는 기운(${favorBundlePhrase(ys.hee)})을 들이는 작은 규칙 하나를 이번 주 메모에 적어 보세요.`,
     );
   } else if (ys.hee !== "—" && isCreativeTopic(primary)) {
     actions.push(
-      `숨이 트이기 쉬운 기운(${favorBundlePhrase(ys.hee)})을 책상·조명·짧은 산책처럼 창작 루틴에 하나만 들이세요.`,
+      `도움이 되는 기운(${favorBundlePhrase(ys.hee)})을 책상·조명·짧은 산책처럼 창작 루틴에 하나만 들이세요.`,
     );
   }
 
@@ -751,7 +881,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
   const yeonhwa = isCreativeTopic(primary)
     ? [
         `${name} 님, 남겨 주신 시나리오·작품 질문은 이미 ‘쓰고 싶은 마음’이 나침반이 되어 있다는 뜻입니다. 조급함보다, 한 장면을 끝까지 밀고 가려는 성실함이 먼저입니다.`,
-        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하는 판결이 아니라, 언제 쓰고 언제 고치고 언제 제출하면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하지 않습니다. 언제 쓰고 언제 고치고 언제 제출하면 좋은지 알려 주는 참고입니다.`,
         openYear
           ? `비교적 열린 해(${openYear}년)에는 작품 한 편의 완성도를 목표로 삼고, 그 전 해부터 개고와 피드백을 쌓으세요. 연화선생은 제작사 채택을 보장하지 않으니, 오늘 쓸 장면 하나만 고르시면 됩니다.`
           : "연화선생은 제작사 채택·공모 합격을 단정하거나 보장하지 않습니다. 오늘 쓸 수 있는 장면 하나만 고르시면, 그 한 장이 모여 작품이 됩니다.",
@@ -760,7 +890,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
       ]
     : [
         `${name} 님, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
-        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 ‘운명이 정해졌다’는 판결이 아니라, 언제 준비하고 언제 쉬면 좋은지 알려 주는 날씨 예보에 가깝습니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 운명을 정하지 않습니다. 언제 준비하고 언제 쉬면 좋은지 알려 주는 참고입니다.`,
         openYear
           ? `비교적 열린 해(${openYear}년)에는 목표를 하나로 좁히고 그 전 해부터 서류·장부·관계를 쌓으세요. 연화선생은 성공·상환을 보장하지 않으니, 오늘 할 작은 일 하나만 고르시면 됩니다.`
           : "연화선생은 성공·부채 상환·건강 회복을 단정하거나 보장하지 않습니다. 오늘 할 수 있는 작은 일 하나만 고르시면, 그 한 걸음이 모여 물줄기가 됩니다.",
@@ -808,9 +938,12 @@ export function buildConcernDeepContent(reading, analysisYear) {
       })
     : null;
 
+  const wealthDeep = isWealthConcern(reading) ? buildWealthCounselDeep(reading, year) : null;
+
   return {
     concern,
     topics,
+    wealthDeep,
     analysisYear: year,
     horizon,
     page1,
@@ -834,6 +967,7 @@ export function buildConcernDeepContent(reading, analysisYear) {
     outlook: {
       rangeLabel: page3.rangeLabel,
       summary: page3.summary,
+      yearFlow: page3.yearFlow || [],
       opportunities: page3.opportunities,
       cautions: page3.cautions,
     },

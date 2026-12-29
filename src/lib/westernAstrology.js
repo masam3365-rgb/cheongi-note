@@ -1,7 +1,11 @@
-/** 출생 시각·출생지 기반 열대 황도 근사 점성술 — 쉬운 일상어 풀이 */
+/** 출생 시각·출생지 기반 열대 황도 근사 점성학 — 쉬운 일상어 풀이 */
 
 import { resolveBirthPlace } from "./birthPlaces.js";
 import { dayMasterPhrase, strengthPhrase } from "./plainTerms.js";
+
+export function signByName(name) {
+  return SIGNS.find((s) => s.name === name) || null;
+}
 
 const SIGNS = [
   {
@@ -272,7 +276,7 @@ export function buildWesternAstrology(chart, options = {}) {
   });
 
   const accuracyNotes = [
-    "서양 점성술 상승궁·하우스는 정밀 천문 에페메리스가 아닌 근사 계산입니다. 참고용으로만 읽어 주세요.",
+    "서양 점성학 상승궁·하우스는 정밀 천문 에페메리스가 아닌 근사 계산입니다. 참고용으로만 읽어 주세요.",
   ];
   if (hourUnknown) {
     accuracyNotes.push(
@@ -328,7 +332,7 @@ export function westernTopicReading(astro, topicId, profile) {
   const rising = astro.rising;
 
   const base = [
-    `서양 점성술로 이 주제를 볼 때는 ${focus.lensEasy}를 중심으로 읽습니다.`,
+    `서양 점성학으로 이 주제를 볼 때는 ${focus.lensEasy}를 중심으로 읽습니다.`,
     `${planet.name}(${planet.easy})이 ${signEasy(planet.sign)}의 영향을 받으며, 특히 ${houseLabel(planet.house)}에서 자주 드러납니다. 이 주제와 맞닿은 영역은 ${house.label}이고, 그 문 앞 분위기가 ${signEasy(house.sign)}에 가깝다면 태도도 ${house.signEasy} 쪽으로 흐르기 쉽습니다.`,
   ];
 
@@ -371,7 +375,7 @@ export function westernTopicReading(astro, topicId, profile) {
       `입지가 좋아도 달의 조건(잠·저녁 분위기)이 안 맞으면 집이 쉬는 곳이 되지 못하고, 서류·등기는 토성처럼 정확한 영역입니다.`,
     ],
     health: [
-      `건강은 6하우스(일상·습관)·화성(과로)·달(예민함)로 읽습니다. ‘큰 병’보다 잔잔한 리듬이 무너지는 신호가 점성술적 건강운의 핵심입니다.`,
+      `건강은 6하우스(일상·습관)·화성(과로)·달(예민함)로 읽습니다. ‘큰 병’보다 잔잔한 리듬이 무너지는 신호가 점성학적 건강운의 핵심입니다.`,
       `달 ${moon.name}자리(${moon.easy})가 예민할수록 수면·물이 중요하고, 화성이 센 날에는 말다툼·무리한 운동·염증성 자극에 취약합니다.`,
     ],
     travel: [
@@ -391,11 +395,19 @@ export function westernTopicReading(astro, topicId, profile) {
   };
 }
 
+function eunNeun(word) {
+  const ch = [...String(word || "")].pop() || "";
+  const code = ch.charCodeAt(0);
+  const batchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+  return batchim ? "은" : "는";
+}
+
 export function crossAdvice(chart, astro, topicId) {
   const same = astro.sun.element === chart.dayElement;
   const risingDiff = astro.rising.name !== astro.sun.name;
+  const strength = strengthPhrase(chart.strength.label);
   const common = [
-    `${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)} · ${strengthPhrase(chart.strength.label)}는 결정의 체질이고, 태양 ${astro.sun.name}자리(${astro.sun.easy})는 세상에 보여주고 싶은 목표입니다.`,
+    `${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)} · ${strength}${eunNeun(strength)} 결정의 체질이고, 태양 ${astro.sun.name}자리(${astro.sun.easy})는 세상에 보여주고 싶은 목표입니다.`,
     same
       ? "중심 기운과 태양의 성향이 비슷해 말과 선택이 한 방향으로 잘 맞습니다. 혼자 모든 짐을 지기보다 진행을 한 사람과 공유할 때 균형이 납니다."
       : `중심 기운은 ${chart.dayElement}인데 태양은 ${astro.sun.name}자리라, 겉 매력과 속 결정 방식이 다르게 느껴질 수 있습니다. 소개할 때 그 차이를 한 줄만 말하면 오해가 줄어듭니다.`,
@@ -409,7 +421,7 @@ export function crossAdvice(chart, astro, topicId) {
       "결혼은 사주의 배우자·인연 흐름으로 ‘언제’를, 금성·7하우스로 ‘어떤 사람과 어떻게’를 나란히 보면 선택이 덜 흔들립니다.",
     ],
     compatibility: [
-      "궁합은 사주 합·충과 점성술의 달·금성 리듬을 같이 봅니다. 성격 점수보다 생활 속도가 맞는지가 더 오래갑니다.",
+      "궁합은 사주 합·충과 점성학의 달·금성 리듬을 같이 봅니다. 성격 점수보다 생활 속도가 맞는지가 더 오래갑니다.",
     ],
     children: [
       "자녀운은 사주의 키움·표현 기운과 5하우스·달을 겹쳐 봅니다. 훈육 기술보다 양육자의 감정 바닥이 먼저입니다.",

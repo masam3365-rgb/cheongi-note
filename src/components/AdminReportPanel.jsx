@@ -631,7 +631,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 </select>
               </label>
               <label className="text-xs text-mist sm:col-span-2">
-                출생지역 (서양 점성술·상승궁)
+                출생지역 (서양 점성학·상승궁)
                 <select
                   className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
                   value={draft.birthPlaceId || ""}

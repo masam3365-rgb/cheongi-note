@@ -674,7 +674,11 @@ function appendFillers(html, fillers) {
 export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = TARGET_FILL } = {}) {
   if (!html || !bank) return html;
   if (/action-guide-card/.test(html) && !/month-pack|section-head|<table/.test(html)) return html;
-  const isConcernDeep = /맞춤[123]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(html);
+  if (/intro-card|closing-card/.test(html)) return html;
+  const isConcernDeep =
+    /맞춤[1-4]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|고객 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한|리포트 시작 안내|읽기 순서 안내|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약/.test(
+      html,
+    );
   bank.markUsedFromHtml(html);
   let out = html;
   let w = estimateBodyWeight(out);
@@ -696,7 +700,7 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
     }
   }
   // 여전히 얇으면 오행 산수 삽화(여백 비율별 크기) — 본문 밀림·페이지 추가 방지
-  if (!/data-art=/.test(out) && estimateBodyWeight(out) < minWeight) {
+  if (!isConcernDeep && !/data-art=/.test(out) && estimateBodyWeight(out) < minWeight) {
     const art = bank.takeArt?.(hint, estimateBodyWeight(out));
     if (art) {
       const next = appendFillers(out, [art]);
@@ -704,7 +708,7 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
     }
   }
   // 극희소만 소형 SVG 장식(삽화가 없을 때)
-  if (!/data-art=/.test(out) && !/data-ornament=/.test(out) && estimateBodyWeight(out) < 360) {
+  if (!isConcernDeep && !/data-art=/.test(out) && !/data-ornament=/.test(out) && estimateBodyWeight(out) < 360) {
     const orn = bank.takeOrnament();
     if (orn) {
       const next = appendFillers(out, [orn]);
@@ -882,6 +886,13 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const isToc = /目次|toc-page/.test(body) || /toc-page/.test(row.html);
     const isMonthPack = /month-pack/.test(body);
     if (isToc) continue;
+    if (
+      /intro-card|closing-card|리포트 시작|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약|고객 질문/.test(
+        `${body}\n${row.html}`,
+      )
+    ) {
+      continue;
+    }
     // 월운 팩: 월별 종합 지수만 — 대운 타임라인·십성 반복 삽입 금지
     if (isMonthPack) {
       let filled = body;
@@ -1054,7 +1065,10 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (/cover-page|toc-page|目次/.test(cur)) continue;
     const body = extractDense(cur);
     if (body == null) continue;
-    const isConcernDeep = /맞춤[123]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한/.test(body);
+    const isConcernDeep =
+      /맞춤[1-4]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|고객 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한|리포트 시작 안내|읽기 순서 안내|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약/.test(
+        `${cur}\n${body}`,
+      );
     if (/action-guide-card/.test(body)) continue;
     const w = estimateBodyWeight(body);
     const chapterish = /\bchapter\b|keep-apart|month-flow|用語/.test(cur) || /month-flow|제\d+부/.test(body);
@@ -1092,7 +1106,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
       /data-visual="(wuxing|shishen|dayun|tenyear)"/.test(next) ||
       /오행 분포|오행 균형|십성 분포|십신 분포|대운 타임|평생 대운/.test(next);
     const artBudget = chartish ? PRINT_FIT + 20 : SPARSE_SOFT;
-    if (!/data-art=/.test(next) && estimateBodyWeight(next) < artBudget) {
+    if (!isConcernDeep && !/data-art=/.test(next) && estimateBodyWeight(next) < artBudget) {
       const artHint =
         /오행|wuxing/.test(next)
           ? "origin"
@@ -1112,6 +1126,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     }
     // 극희소만 소형 SVG 장식 1회(삽화 미삽입 시)
     if (
+      !isConcernDeep &&
       !/data-art=/.test(next) &&
       !/data-ornament=/.test(next) &&
       !/data-visual=/.test(next) &&
@@ -1205,6 +1220,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const body = extractDense(cur);
     const prevBody = extractDense(prev);
     if (body == null || prevBody == null) continue;
+    if (/data-year-outlook/.test(body) || /data-year-outlook/.test(prevBody)) continue;
     const concernish = /고객님이 가장 궁금해하신 질문|질문의 핵심 답변|역학적 해석 근거|주의할 시기|현실적인 준비 방법|질문과 맞닿은 현재 흐름|맞춤[123]/;
     if (!concernish.test(body) || !concernish.test(prevBody)) continue;
     if (estimateBodyWeight(prevBody) + estimateBodyWeight(body) > PRINT_FIT) continue;
@@ -1273,6 +1289,16 @@ export function balanceWrappedPages(pageHtmlList, bank) {
 
 function takeTrailingEmptyHeading(body) {
   const text = String(body || "").trim();
+  const wrappedHead = text.match(
+    /<div class="keep-block">\s*<div class="section-head">[\s\S]*?<\/div>\s*<\/div>\s*$/i,
+  );
+  if (wrappedHead && /맺음말|생활 조언|맞춤/.test(wrappedHead[0])) {
+    const before = text
+      .slice(0, text.length - wrappedHead[0].length)
+      .replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "")
+      .trim();
+    if (before) return { tail: wrappedHead[0].trim(), before };
+  }
   const keep = text.match(/<div class="card-keep"><h3>[^<]*<\/h3><\/div>\s*$/i);
   if (keep) {
     let start = text.length - keep[0].length;

@@ -303,6 +303,13 @@ function takeTrailingEmptyHeading(body) {
 /** 잔여 공백 장에 전통 오행도 삽입(본문 유지, 남는 공간 세로 중앙) */
 function withSparseWuxingArt(chunk) {
   if (!chunk || /data-art=/.test(chunk) || /cover-page|toc-page|目次/.test(chunk)) return chunk;
+  if (
+    /intro-card|closing-card|last-page|리포트 시작|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약|고객 질문|맞춤[1-4]|질문에 대한 직접/.test(
+      chunk,
+    )
+  ) {
+    return chunk;
+  }
   const art = reportArtBlock("wuxing", { roomy: true });
   if (!art) return chunk;
   if (!/<div class="dense"[^>]*>/.test(chunk)) return chunk;
@@ -422,7 +429,9 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         !out.length ||
         /cover-page/.test(chunk) ||
         (/\bchapter\b/.test(chunk) && !shortContinuation && !concernCont) ||
-        /toc-page|目次/.test(chunk)
+        /toc-page|目次/.test(chunk) ||
+        /\blast-page\b/.test(chunk) ||
+        (/keep-apart/.test(chunk) && !concernCont)
       ) {
         out.push(chunk);
         continue;
@@ -435,6 +444,14 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       const prevText = String(extractDenseInner(prev) || "")
         .replace(/<[^>]+>/g, "")
         .replace(/\s+/g, "");
+      const prevMicro = prevText.length > 0 && prevText.length < 280 && !/cover-page/.test(prev);
+      if (prevMicro && text.length > 40) {
+        const glued = await mergedFits(prev, chunk);
+        if (glued) {
+          out[out.length - 1] = glued;
+          continue;
+        }
+      }
       const micro = text.length < 280;
       const orphanHead =
         text.length < 320 &&
@@ -607,7 +624,15 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
     const chunk = absorbed[i];
     const body = extractDenseInner(chunk) || "";
     const text = body.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
-    if (text.length > 0 && text.length < 280 && !/data-art=/.test(chunk) && !/cover-page|toc-page|目次/.test(chunk) && !/<table|data-visual=/.test(body)) {
+    if (
+      text.length > 0 &&
+      text.length < 280 &&
+      !/data-art=/.test(chunk) &&
+      !/cover-page|toc-page|目次|intro-card|closing-card|last-page|리포트 시작|이 보고서를 읽는 방법|명리학적 근거 요약|고객 질문|맞춤[1-4]/.test(
+        chunk,
+      ) &&
+      !/<table|data-visual=/.test(body)
+    ) {
       const filled = withSparseWuxingArt(chunk);
       await page.setContent(wrapPageDoc(style, running, withLastPage(stripInlineZoom(filled))), {
         waitUntil: "domcontentloaded",

@@ -52,8 +52,8 @@ const ELEMENT_BY_TOPIC = {
   },
   wealth: {
     목: "새 수입원·판로를 키우는 힘",
-    화: "사람과 기회로 돈이 도는 힘",
-    토: "모은 돈을 지켜 주는 그릇",
+    화: "사람과 기회로 돈이 움직이는 힘(소개·미팅이 견적·입금일과 연결되는 결)",
+    토: "모은 돈을 지키는 힘(고정 수입·저축·장부를 먼저 잠그는 결)",
     금: "결단과 정산으로 결과를 맺는 힘",
     수: "흐름·타이밍으로 돈을 읽는 힘",
   },
@@ -148,7 +148,7 @@ const TEN_GOD_TOPIC_SHORT = {
     겁재: "경쟁·충동 지출에 주의할 승부욕",
     식신: "결과물로 수입을 만드는 힘",
     상관: "아이디어는 빠른데 지출도 빠른 힘",
-    편재: "소개·거래로 돈이 도는 힘",
+    편재: "소개·거래로 돈이 움직이는 힘(들어오면 세금·예비를 먼저 떼는 결)",
     정재: "청구·정산으로 모으는 재물 감각",
     편관: "급한 일도 책임지고 끝내는 힘",
     정관: "세금·서류로 돈을 지키는 힘",
@@ -184,8 +184,8 @@ export const DAY_MASTER_NATURE = {
 };
 
 export const STRENGTH_EASY = {
-  신강: "스스로 중심을 잡고 버티며 밀어붙이는 에너지가 강한 체질",
-  신약: "주변 흐름과 환경에 섬세하게 반응하며 조율하는 체질",
+  신강: "겉글자 개수 기준 밀 힘 쪽 표시",
+  신약: "겉글자 개수 기준 채움 쪽 표시",
 };
 
 /** 구조 용어 — 쉬운 말(전문용어) */
@@ -194,10 +194,10 @@ export const STRUCT_GLOSS = {
   용신: "지금 가장 필요한 기운",
   희신: "도움이 되는 기운",
   기신: "과하면 부담이 되는 기운",
-  "12운성": "기운의 호흡·온도",
-  자미두수: "별자리로 성격을 보조해 읽는 렌즈",
-  기문둔갑: "방위·동선으로 때를 보는 렌즈",
-  주역: "선택의 태도를 한 줄로 짚는 렌즈",
+  "12운성": "글자의 세기·단계",
+  자미두수: "별자리로 성격을 보조해 읽는 방식",
+  기문둔갑: "방위·동선으로 때를 보는 방식",
+  주역: "선택의 태도를 한 줄로 짚는 방식",
   신강: STRENGTH_EASY.신강,
   신약: STRENGTH_EASY.신약,
 };
@@ -212,7 +212,7 @@ const GENERAL = {
 
 const MONEY = {
   목: "목(수입·판로를 여는 힘)",
-  화: "화(기회·인연으로 돈이 도는 힘)",
+  화: "화(기회·인연으로 돈이 움직이는 힘)",
   토: "토(저축·장부로 지키는 힘)",
   금: "금(계약·정산으로 마감하는 힘)",
   수: "수(현금 흐름·타이밍을 읽는 힘)",
@@ -223,9 +223,9 @@ export const TEN_GOD_GLOSS = {
   비견: {
     hanja: "比肩",
     meaning: "어깨를 나란히 한다",
-    short: "나와 같은 쌍둥이·동료 기운",
+    short: "나와 같은 동료·주체성의 기운",
     detail:
-      "나와 똑같은 쌍둥이·동료 같은 기운으로, 주체성·독립심·자존심·수평적 태도를 상징합니다.",
+      "나와 같은 동료처럼 어깨를 나란히 하는 기운으로, 주체성·독립심·자존심·수평적 태도를 상징합니다. 서양 점성학의 쌍둥이자리와는 다른 말입니다.",
     strength: "추진력과 뚝심",
     caution: "혼자 다 떠안아 지치거나 역할 분담이 모호하면 자존심 싸움이 나기 쉽습니다",
   },
@@ -475,11 +475,13 @@ export function easyTerm(easy, term) {
 
 /** 리포트 1회 생성 단위 — 오행 첫 등장 설명용 */
 let firstWuxingSeen = new Set();
+let glossedTerms = new Set();
 let dayMasterSaid = false;
 let strengthSaid = false;
 
 export function resetPlainTermsState() {
   firstWuxingSeen = new Set();
+  glossedTerms = new Set();
   dayMasterSaid = false;
   strengthSaid = false;
 }
@@ -523,16 +525,34 @@ export function dayMasterPhrase(ko, el) {
 }
 
 /** 오행 글자 → 주제별 쉬운 말(오행). 리포트에서 처음 나올 때만 짧은 비유를 덧붙입니다. */
+const ELEMENT_HAN = { 목: "木", 화: "火", 토: "土", 금: "金", 수: "水" };
+
 export function elementPhrase(el, topic = "default") {
   if (!el || el === "—") return "—";
-  const g = elementGloss(topic, el) || ELEMENT_BY_TOPIC.default[el];
-  if (!g) return el;
-  const hint = WUXING_FIRST_HINT[el];
-  if (hint && !firstWuxingSeen.has(el)) {
-    firstWuxingSeen.add(el);
-    return `${g}(${el}·${hint})`;
+  if (/[·,/\s]/.test(String(el)) && String(el).split(/[·,/\s]+/).filter(Boolean).length > 1) {
+    return String(el)
+      .split(/[·,/\s]+/)
+      .filter((part) => part && part !== "—")
+      .map((part) => elementPhrase(part, topic))
+      .join("·");
   }
-  return easyTerm(g, el);
+  const han = ELEMENT_HAN[el];
+  if (!han) return el;
+  if (!firstWuxingSeen.has(el)) {
+    firstWuxingSeen.add(el);
+    const hint = WUXING_FIRST_HINT[el] || "";
+    return hint ? `${el}(${han} · ${hint})` : `${el}(${han})`;
+  }
+  return `${el}(${han})`;
+}
+
+/** 명식표·용신 칸 — 생활용어 치환 없이 오행 글자만 */
+export function elementMarks(els) {
+  return String(els || "")
+    .split(/[·,/\s]+/)
+    .filter((el) => el && el !== "—")
+    .map((el) => (ELEMENT_HAN[el] ? `${el}(${ELEMENT_HAN[el]})` : el))
+    .join("·") || "—";
 }
 
 export function favorBundlePhrase(els, topic = "default") {
@@ -609,30 +629,67 @@ function insideParens(source, offset) {
   return (before.match(/\(/g) || []).length > (before.match(/\)/g) || []).length;
 }
 
-/** 지장간 천간(丙→병)과 12운성(病→병) 등 동형이의 — 지장간 문맥에서는 운성 치환 금지 */
-const AMBIGUOUS_DISHI = new Set(["병", "사", "묘"]);
+/** 1글자 12운성 — 지지·별자리·국수와 글자가 겹침 */
+const SINGLE_DISHI = new Set(["쇠", "병", "사", "묘", "절", "태", "양"]);
 
 function nearHideStemContext(source, offset) {
   const before = source.slice(Math.max(0, offset - 28), offset);
   const after = source.slice(offset, offset + 10);
-  // 지장간 목록·천간 한자(丙 등) 표기는 12운성 치환 금지
   if (/지장간|숨은\s*천간|천간/.test(before)) return true;
   if (/^\s*\([甲乙丙丁戊己庚辛壬癸]\)/.test(after)) return true;
   if (/[甲乙丙丁戊己庚辛壬癸]/.test(after.slice(0, 6))) return true;
   return false;
 }
 
+function nearBranchContext(source, offset) {
+  const win = source.slice(Math.max(0, offset - 22), offset + 18);
+  return /지지|월지|일지|년지|시지|간지|해묘미|인묘진|삼합|방합|卯|묘월|묘지/.test(win);
+}
+
+function nearWesternSignContext(source, offset) {
+  const win = source.slice(Math.max(0, offset - 18), offset + 16);
+  return /자리|별자리|점성|태양|상승|황도|달\s/.test(win);
+}
+
+function nearDishiContext(source, offset) {
+  const win = source.slice(Math.max(0, offset - 28), offset + 18);
+  return /12운성|운성|장생|목욕|관대|건록|제왕/.test(win);
+}
+
+function skipElementGloss(source, offset) {
+  const rest = source.slice(offset + 1);
+  const before = source.slice(Math.max(0, offset - 16), offset);
+  if (/^\d국/.test(rest)) return true;
+  if (/오행국|국수/.test(before)) return true;
+  if (source[offset] === "화" && /^(성|과|록|권|기)(?![가-힣])/.test(rest)) return true;
+  return false;
+}
+
 function replaceTermEasyFirst(out, term, gloss) {
   if (!term || !gloss) return out;
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // 이미 쉬운말(용어) 형태·괄호 안이면 건너뜀. 1글자 운성은 어절 중간(태도/병원) 제외
   const re =
     term.length >= 2
       ? new RegExp(`(?<![\\uac00-\\ud7a3(])${escaped}(?!\\()`, "g")
       : new RegExp(`(?<![\\uac00-\\ud7a3(])${escaped}(?![\\uac00-\\ud7a3(])`, "g");
   return out.replace(re, (match, offset, source) => {
     if (insideParens(source, offset)) return match;
-    if (AMBIGUOUS_DISHI.has(term) && nearHideStemContext(source, offset)) return match;
+    if (nearHideStemContext(source, offset)) return match;
+    if (term === "신강" || term === "신약") {
+      if (/^\s*후보/.test(source.slice(offset + term.length))) return match;
+      const win = source.slice(Math.max(0, offset - 28), offset + term.length + 16);
+      if (/여덟 글자|글자 개수|단정하지|분류됩니다/.test(win)) return match;
+      if (/신강[·\/,]?\s*신약|신약[·\/,]?\s*신강/.test(source.slice(Math.max(0, offset - 4), offset + 8))) {
+        return match;
+      }
+    }
+    if (SINGLE_DISHI.has(term)) {
+      if (nearBranchContext(source, offset)) return match;
+      if (term === "양" && nearWesternSignContext(source, offset)) return match;
+      if (!nearDishiContext(source, offset)) return match;
+    }
+    if (glossedTerms.has(term)) return match;
+    glossedTerms.add(term);
     return easyTerm(gloss, term);
   });
 }
@@ -650,6 +707,9 @@ export function polishReportKorean(text) {
     .replace(/이어서\s*\d+/g, "이어서")
     .replace(/계산된 값만/g, "계산된 참고 지표만")
     .replace(/신년운세을/g, "신년운세를")
+    .replace(/후보으로/g, "후보로")
+    .replace(/(?<![가-힣])토을(?=[가-힣\s.,·])/g, "토를")
+    .replace(/(?<![가-힣])화을(?=[가-힣\s.,·])/g, "화를")
     .replace(/([가-힣]*운세)을(?=[가-힣\s.,·])/g, "$1를")
     .replace(/개수\s*0로/g, "개수 0으로")
     .replace(/개수\s*([036])로(?=\s*동일)/g, "개수 $1으로")
@@ -667,7 +727,7 @@ export function polishReportKorean(text) {
     .replace(/생애 단계 ([^\s]+)와 겹칩니다/g, "생애 단계 $1과 겹칩니다")
     .replace(/평생 총운\s*[·・]\s*평생 총운/g, "평생 총운과 인생의 흐름")
     .replace(
-      /([갑을병정무기경신임계][자축인묘진사오미신유술해])는(?=[가-힣\s.,·])/g,
+      /([갑을병정무기경신임계][자축인묘진사오미신유술해])(은|는)(?=[가-힣\s.,·])/g,
       (_, gz) => {
         const last = gz[gz.length - 1];
         const code = last.charCodeAt(0);
@@ -675,14 +735,170 @@ export function polishReportKorean(text) {
         return `${gz}${hasBatchim ? "은" : "는"}`;
       },
     )
+    .replace(/천괴을/g, "천괴를")
+    .replace(/인와 /g, "인과 ")
+    .replace(/인와(?=[가-힣])/g, "인과")
+    .replace(/진가(?=[가-힣\s.,·])/g, "진이")
+    .replace(/축가(?=[가-힣\s.,·])/g, "축이")
+    .replace(/양는(?=[가-힣\s.,·]|$)/g, "양은")
+    .replace(/해은(?=[가-힣\s.,·]|$)/g, "해는")
+    .replace(/자리은/g, "자리는")
+    .replace(/궁는(?=[가-힣\s.,·]|$)/g, "궁은")
+    .replace(/재백궁는/g, "재백궁은")
+    .replace(/관록궁는/g, "관록궁은")
+    .replace(/부처궁는/g, "부처궁은")
+    .replace(/명궁는/g, "명궁은")
+    .replace(/황소은/g, "황소는")
+    .replace(/쌍둥이은/g, "쌍둥이는")
+    .replace(/물병는(?=[가-힣\s.,·]|$)/g, "물병은")
+    .replace(/사자은/g, "사자는")
+    .replace(/게은(?=[가-힣\s.,·]|$)/g, "게는")
+    .replace(/염소은/g, "염소는")
+    .replace(/물고기은/g, "물고기는")
+    .replace(/진는/g, "진은")
+    .replace(/술는/g, "술은")
+    .replace(/축는/g, "축은")
+    .replace(/체질 온도/g, "기운의 세기")
+    .replace(/결정의 체질이고/g, "판단을 고르는 바탕이고")
+    .replace(/걱정이 체증이 되어/g, "걱정이 쌓여")
+    .replace(/일거리가 붙을/g, "일거리가 생길")
+    .replace(/일거리가 붙는/g, "일거리가 생기는")
+    .replace(/용돈이 붙기/g, "용돈이 생기기")
+    .replace(/같은 문장으로 읽지 마세요\.?/g, "앞 구간과 주제가 같으니, 이번 10년의 역할부터 나누어 보세요.")
+    .replace(/의 본체입니다/g, "의 핵심입니다")
+    .replace(/이 본체입니다/g, "이 핵심입니다")
+    .replace(/부터 잠그세요/g, "부터 먼저 확인하세요")
+    .replace(/같은 주에 잠그세요/g, "같은 주에 손대지 마세요")
+    .replace(/문서로 잠그세요/g, "문서로 남기세요")
+    .replace(/나가는 돈을 잠그/g, "나가는 돈을 먼저 줄이")
+    .replace(/근거를 붙이세요/g, "근거를 한 줄 적으세요")
+    .replace(/루틴에 붙이세요/g, "루틴에 적어 두세요")
+    .replace(/한 줄 붙이세요/g, "한 줄 적어 두세요")
+    .replace(/한 줄 덧붙이세요/g, "한 줄 적어 두세요")
+    .replace(/하나에만 붙이세요/g, "하나만 지켜 보세요")
+    .replace(/기록 하나를 붙이세요/g, "기록 하나를 남기세요")
+    .replace(/대운·세운의 큰 온도/g, "대운·세운의 큰 흐름")
+    .replace(/해별 온도는/g, "해별 흐름은")
+    .replace(/연간 온도/g, "연간 흐름")
+    .replace(/관계의 온도/g, "관계의 분위기")
+    .replace(/인연의 온도/g, "인연의 분위기")
+    .replace(/마음의 온도/g, "마음의 리듬")
+    .replace(/생활의 온도/g, "생활의 리듬")
+    .replace(/말투가 온도를/g, "말투가 분위기를")
+    .replace(/온도를 지킵니다/g, "분위기를 지킵니다")
+    .replace(/온도를 살피는/g, "분위기를 살피는")
+    .replace(/카드의 온도/g, "카드의 흐름")
+    .replace(/이 구간 온도\(/g, "이 구간 참고 지수(")
+    .replace(/힘을 주는지의 온도로/g, "힘을 주는지의 세기로")
+    .replace(/건강 약속/g, "병원·검진 일정")
+    .replace(/새 투자는 열지 마세요/g, "새 투자 결정은 미루세요")
+    .replace(/새 투자를 열/g, "새 투자를 결정")
+    .replace(/손과 말로 결과물을 남기는/g, "설명하거나 정리하는")
+    .replace(/가벼운 해/g, "부담이 덜한 해")
+    .replace(/당장의 현금보다 간판/g, "당장의 현금보다 서류와 경험")
+    .replace(/간판과 실력/g, "경험과 실력")
+    .replace(/간판과 권리/g, "서류와 권리")
+    .replace(/간판을 쌓으세요/g, "서류를 정리하세요")
+    .replace(/입력하신 자리/g, "적어 주신 상황")
+    .replace(/서양 교차/g, "서양 점성학 참고")
+    .replace(/별자리 렌즈/g, "자미두수")
+    .replace(/방위 렌즈/g, "방위 읽기")
+    .replace(/선택의 렌즈/g, "선택의 태도")
+    .replace(/역학 렌즈/g, "역학 읽기")
+    .replace(/교차 렌즈/g, "함께 보기")
+    .replace(/보는 렌즈로 보면/g, "보면")
+    .replace(/동선 렌즈로 보면/g, "동선으로 보면")
+    .replace(/주제의 렌즈/g, "주제의 관점")
     .replace(/이\s+보고서(?:는|를|가)/g, (m) => m.replace("이 보고서", "이 리포트"))
     .replace(/ mechan적인|기계적인 나열/g, "기계적인 나열")
     .replace(/되어\s+집니다/g, "됩니다")
     .replace(/되어집니다/g, "됩니다")
     .replace(/할수\s*있/g, "할 수 있")
     .replace(/할수있/g, "할 수 있")
+    .replace(/을는/g, "을은")
+    .replace(/월\)는/g, "월)은")
+    .replace(/신축월는/g, "신축월은")
+    .replace(/편인와/g, "편인과")
+    .replace(/식신와/g, "식신과")
+    .replace(/태양와/g, "태양과")
+    .replace(/달와(?=[가-힣\s.,·])/g, "달과")
+    .replace(/수성와/g, "수성과")
+    .replace(/금성와/g, "금성과")
+    .replace(/화성와/g, "화성과")
+    .replace(/목성와/g, "목성과")
+    .replace(/토성와/g, "토성과")
+    .replace(/천왕성와/g, "천왕성과")
+    .replace(/해왕성와/g, "해왕성과")
+    .replace(/명왕성와/g, "명왕성과")
+    .replace(/(\d{4}년 준비:\s*)\1+/g, "$1")
+    .replace(/상품 판매·광고로 읽지 않습니다\.?/g, "판매를 늘리라는 뜻이 아닙니다.")
+    .replace(/확장 문장은 사업 질문이 있을 때만 둡니다\.?/g, "지금 질문 범위에는 사업 확장을 넣지 않습니다.")
+    .replace(/은퇴 여부는 입력·질문만 봅니다\.?/g, "은퇴는 적어 주신 상황으로만 읽습니다.")
+    .replace(/은퇴 여부는 입력·질문만 보고 단정하지 않습니다\.?/g, "은퇴는 적어 주신 상황으로만 읽고, 나이만으로 단정하지 않습니다.")
+    .replace(/직함은 나이로 단정하지 않습니다\.?/g, "직함·역할은 적어 주신 상황으로만 봅니다.")
+    .replace(/프로그램 내부 작성 규칙이 노출된 문장\.?/g, "")
+    .replace(/겁재이라/g, "겁재라")
+    .replace(/됩니다\.입니다/g, "됩니다")
+    .replace(/입니다\.입니다/g, "입니다")
+    .replace(/(\d)를(?=[가-힣])/g, "$1을")
+    .replace(/남는입니다/g, "남는 흐름입니다")
+    .replace(/받는입니다/g, "받는 흐름입니다")
+    .replace(/적는입니다/g, "적는 흐름입니다")
+    .replace(/지키는입니다/g, "지키는 흐름입니다")
+    .replace(/하는입니다/g, "하는 흐름입니다")
+    .replace(/빠른입니다/g, "빠른 흐름입니다")
+    .replace(/잠그는입니다/g, "잠그는 흐름입니다")
+    .replace(/되는입니다/g, "되는 흐름입니다")
+    .replace(/나는입니다/g, "나는 흐름입니다")
     .replace(/않됩니다/g, "않습니다")
     .replace(/되겠습니다/g, "됩니다")
+    .replace(/\)\)+/g, ")")
+    .replace(/화\(火\)은/g, "화(火)는")
+    .replace(/토\(土\)은/g, "토(土)는")
+    .replace(/금\(金\)는/g, "금(金)은")
+    .replace(/목\(木\)는/g, "목(木)은")
+    .replace(/수\(水\)은/g, "수(水)는")
+    .replace(/화\(火\)과/g, "화(火)와")
+    .replace(/토\(土\)과/g, "토(土)와")
+    .replace(/금\(金\)와/g, "금(金)과")
+    .replace(/목\(木\)와/g, "목(木)과")
+    .replace(/수\(水\)과/g, "수(水)와")
+    .replace(/화\(火\)을/g, "화(火)를")
+    .replace(/토\(土\)을/g, "토(土)를")
+    .replace(/금\(金\)를/g, "금(金)을")
+    .replace(/목\(木\)를/g, "목(木)을")
+    .replace(/수\(水\)을/g, "수(水)를")
+    .replace(/천액성를/g, "천액성을")
+    .replace(/삼분각는/g, "삼분각은")
+    .replace(/육분각는/g, "육분각은")
+    .replace(/대립각는/g, "대립각은")
+    .replace(/합는(?=[가-힣\s.,·])/g, "합은")
+    .replace(/풀이은/g, "풀이는")
+    .replace(/환기과/g, "환기와")
+    .replace(/인성로/g, "인성으로")
+    .replace(/편인로/g, "편인으로")
+    .replace(/정인로/g, "정인으로")
+    .replace(/식신로/g, "식신으로")
+    .replace(/상관로/g, "상관으로")
+    .replace(/비견로/g, "비견으로")
+    .replace(/정관로/g, "정관으로")
+    .replace(/편관로/g, "편관으로")
+    .replace(/형세 미구현/g, "형세(산·물)는 현장을 보지 않음")
+    .replace(/이기 미구현/g, "이기(좌향)는 현장을 보지 않음")
+    .replace(/과거 사건을 지어내지 않습니다\.?/g, "")
+    .replace(/과거 사건을 사실처럼 만들지 않습니다\.?/g, "")
+    .replace(/지나온 사건을 지어내지 않으며,?\s*/g, "")
+    .replace(/가장 싼 개운/g, "부담이 가장 적은 조절")
+    .replace(/나가는 구멍/g, "새는 지출")
+    .replace(/구멍을 잠그/g, "새는 지출을 줄이")
+    .replace(/잠그는 장부/g, "먼저 정리한 장부")
+    .replace(/몸 리듬/g, "컨디션")
+    .replace(/페이스를 낮출/g, "속도를 낮출")
+    .replace(/페이스로 읽/g, "흐름으로 읽")
+    .replace(/한 해 페이스/g, "한 해의 속도")
+    .replace(/일의 페이스/g, "일의 속도")
+    .replace(/생활 페이스/g, "생활 속도")
+    .replace(/일 페이스/g, "일의 속도")
     .replace(/\s{2,}/g, " ");
 }
 
@@ -726,23 +942,27 @@ export function annotateMyungri(text, { topic = "default", wealth = false } = {}
   // 일간 갑목/무토 등 — 본성 쉬운 말 먼저
   out = out.replace(/(?<![\uac00-\ud7a3(])([갑을병정무기경신임계][목화토금수])(?!\()/g, (full, _g, offset, source) => {
     if (typeof offset !== "number" || insideParens(source, offset)) return full;
+    if (glossedTerms.has(full)) return full;
     const nature = DAY_MASTER_NATURE[full];
-    if (nature) return easyTerm(nature, full);
-    const g = elementGloss(topicKey, full[1]);
-    return g ? easyTerm(g, full) : full;
+    const g = nature || elementGloss(topicKey, full[1]);
+    if (!g) return full;
+    glossedTerms.add(full);
+    return easyTerm(g, full);
   });
 
   // "금 기운" → 쉬운 말(금) 기운 — 첫 등장은 짧은 비유 포함
   out = out.replace(/(?<![\uac00-\ud7a3(])([목화토금수])(?!\()(?=\s*기운)/g, (match, el, offset, source) => {
     if (insideParens(source, offset)) return match;
+    if (skipElementGloss(source, offset)) return match;
     return elementPhrase(el, topicKey);
   });
 
-  // "목 2 —" 단독 오행 표기
+  // "목 2 —" 단독 오행 표기. 토5국·화6국 등 자미 국수는 건드리지 않음
   out = out.replace(
     /(^|[·・、,/|\s]|—\s*)([목화토금수])(?!\()(?=\s*(?:\d|—|·|・|、|,|$))/gm,
     (full, pre, el, offset, source) => {
       if (typeof offset !== "number" || insideParens(source, offset + pre.length)) return full;
+      if (skipElementGloss(source, offset + pre.length)) return full;
       return `${pre}${elementPhrase(el, topicKey)}`;
     },
   );
@@ -786,7 +1006,7 @@ export function topicEvidenceGuide(topicId) {
     children:
       "자녀 장에서는 아이를 키우는 힘과 가르침·돌봄의 힘을 쉬운 말로 읽습니다.",
     health:
-      "건강 장에서는 오행의 치우침을 수면·식사·휴식 리듬의 참고로 읽고, 페이스 조절을 먼저 봅니다.",
+      "건강 장에서는 오행의 치우침을 수면·식사·휴식 리듬의 참고로 읽고, 생활 속도 조절을 먼저 봅니다.",
     moving:
       "이사 장에서는 이동·문서의 신호와 집터·계약의 힘을 쉬운 말로 읽습니다.",
     travel:
@@ -795,8 +1015,10 @@ export function topicEvidenceGuide(topicId) {
       "세운 장에서는 그해의 기운이 ‘올해 밀지, 기다릴지’를 가늠하는 참고가 됩니다.",
     timing:
       "월운 장에서는 이달의 호흡·결단·조율 타이밍을 짧게 번역합니다.",
+    retirement:
+      "이 장은 생활비·병원 일정·가족 리듬만 봅니다. 점수 높은 해를 대박으로 읽지 않습니다.",
     default:
-      "본문은 쉬운 일상어를 앞에 두고, 필요할 때만 전문 용어를 괄호로 밝힙니다.",
+      "이 장은 질문과 맞닿은 생활 리듬만 봅니다.",
   };
   return guides[topicId] || guides.default;
 }
