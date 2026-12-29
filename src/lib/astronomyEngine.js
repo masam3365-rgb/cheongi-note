@@ -1,15 +1,20 @@
 /**
  * astronomy-engine 로드 호환 (Vercel Node 래퍼).
- * package.json exports.import → esm/astronomy.js 인데, Vercel은 그 파일을 CJS로 읽어
- * `export const`에서 기동 전 실패한다. createRequire는 main CJS(astronomy.js)만 쓴다.
+ * 패키지명 import는 exports.import → esm/astronomy.js 를 고르고,
+ * Vercel은 그 ESM 파일을 CJS로 읽어 `export`에서 기동 전 실패한다.
+ * CJS main(astronomy.js)을 상대 경로로 고정해 NFT가 파일을 포함하고 CJS로 로드한다.
  * 계산 공식은 westernRefine.js. 라이브러리 버전은 바꾸지 않는다.
  */
-import { createRequire } from "node:module";
+import astronomyCjs from "../../node_modules/astronomy-engine/astronomy.js";
 
-const ae = createRequire(import.meta.url)("astronomy-engine");
-if (!ae?.Body || typeof ae.MakeTime !== "function") {
+function bindAstronomyEngine(mod) {
+  if (mod && mod.Body && typeof mod.MakeTime === "function") return mod;
+  const fallback = mod && mod.default;
+  if (fallback && fallback.Body && typeof fallback.MakeTime === "function") return fallback;
   throw new Error("astronomy-engine CJS Body/MakeTime 바인딩을 찾지 못했습니다.");
 }
+
+const ae = bindAstronomyEngine(astronomyCjs);
 
 export const Body = ae.Body;
 export const Ecliptic = ae.Ecliptic;

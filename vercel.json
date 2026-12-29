@@ -6,55 +6,68 @@
   "functions": {
     "api/admin/report.js": {
       "memory": 1024,
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/login.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/session.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/logout.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/reviews.js": {
       "memory": 256,
-      "maxDuration": 15
+      "maxDuration": 15,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/orders.js": {
       "memory": 256,
-      "maxDuration": 15
+      "maxDuration": 15,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/admin/settings.js": {
       "memory": 256,
-      "maxDuration": 15
+      "maxDuration": 15,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/reviews.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/orders/lookup.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/orders/apply.js": {
       "memory": 256,
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/orders/review.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/orders/follow-up.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     },
     "api/orders/payment-options.js": {
       "memory": 256,
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "node_modules/astronomy-engine/astronomy.js"
     }
   }
 }
