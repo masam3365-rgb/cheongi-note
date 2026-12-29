@@ -501,7 +501,12 @@ export default function AdminReportPanel({ form = null, reading = null }) {
       note: `직접 제작 · ${path.label} · ${stateNote}`,
     };
     if (product === "dual") payload.partner = draftToPersonPayload(partnerDraft);
-    if (complimentary) payload.fulfillmentApproved = true;
+    if (complimentary) {
+      payload.amount = 0;
+      payload.countsTowardSales = false;
+      payload.fulfillmentApproved = true;
+      payload.status = "received";
+    }
     setBusy(true);
     try {
       let data;

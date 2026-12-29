@@ -26,10 +26,10 @@ const REL_W = { 식신: 8, 상관: 6, 정재: 5, 편재: 7, 정관: 4, 편관: -
   건록: "내 힘으로 일을 밀고 가기 좋은 때 — 맡은 일을 끝까지 마감하면 금액이 따라오는 단계",
   제왕: "힘이 가장 센 때 — 추진은 잘되나 과하면 지출과 고집이 커지는 단계",
   쇠: "속도를 줄여야 하는 때 — 새 판보다 정리·정산이 이득인 단계",
-  병: "몸과 일정이 무거워지기 쉬운 때 — 수면·고정비를 먼저 지키는 단계",
+  병: "몸과 일정이 무거워지기 쉬운 때 — 수면과 일정을 먼저 지키는 단계",
   사: "억지로 밀면 지치는 때 — 큰 결정을 하루 미루는 단계",
-  묘: "모아 두고 정리하기 좋은 때 — 장부·자료를 묶는 단계",
-  절: "끊고 비우는 때 — 쓰지 않을 자동결제·계약을 정리하는 단계",
+  묘: "모아 두고 정리하기 좋은 때 — 자료와 약속을 묶는 단계",
+  절: "끊고 비우는 때 — 쓰지 않을 반복 약속·계약을 정리하는 단계",
   태: "씨앗을 심는 때 — 시험 한 건만 여는 단계",
   양: "조용히 키우는 때 — 티 내지 않고 남는 칸을 만드는 단계",
 };
@@ -61,7 +61,7 @@ const CAREER_LINE = {
 };
 
 const REL_LINE = {
-  정재: "약속과 생활비가 관계의 중심입니다. 일정과 돈을 같이 적으세요.",
+  정재: "약속과 만남 날짜가 관계의 중심입니다. 다음 일정만 같이 적으세요.",
   편재: "소개와 모임에서 사람이 붙습니다. 다음 약속을 그 자리에서 정하세요.",
   식신: "먹고 나누는 자리가 관계가 됩니다. 식사 한 끼를 먼저 잡으세요.",
   상관: "솔직한 말이 지적처럼 들릴 수 있습니다. 짧은 대화로 끊으세요.",
@@ -292,6 +292,18 @@ function axisLine(base, meta, chart, axis) {
     else if (meta.relDay === "합") bits.push(`${rel}이라 정산·협의가 붙기 쉽습니다.`);
     if (meta.stemRel === "합") bits.push("천간 합이 있어 사람·돈이 한꺼번에 움직일 수 있으니 장부를 먼저 맞추세요.");
     if (meta.empty) bits.push("공망 기운이 있어 입금·청구 문구를 한 번 더 확인하세요.");
+    const gods = (chart?.pillars || []).map((p) => p.shiShen).filter(Boolean);
+    const jae = [...new Set(gods.filter((g) => g === "정재" || g === "편재"))];
+    const sik = [...new Set(gods.filter((g) => g === "식신" || g === "상관"))];
+    if (Number(meta._month || meta.month) % 4 === 1) {
+      if (jae.length && sik.length) {
+        bits.push(`원국에 ${jae.join("·")}와 ${sik.join("·")}이 함께 있어, 만든 일이 돈으로 남는 결을 이 달에 맞춰 보세요.`);
+      } else if (jae.length) {
+        bits.push(`원국 재성(${jae.join("·")})이 있으니 들어올 날짜를 이 달 달력에 먼저 옮기세요.`);
+      } else if (sik.length) {
+        bits.push(`원국 식상(${sik.join("·")})이 있으니 보여줄 결과 하나를 이 달에 마감하세요.`);
+      }
+    }
   } else if (axis === "career") {
     if (meta.relDay === "충") bits.push(`${rel}이라 보고·마감·역할 범위를 글로 짧게 남기세요.`);
     else if (meta.relDay === "합") bits.push(`${rel}이라 협업·소개가 붙기 쉽습니다.`);
@@ -304,23 +316,23 @@ function axisLine(base, meta, chart, axis) {
   } else if (axis === "relation") {
     if (meta.relDay === "충") bits.push(`${rel}이라 중요한 이야기는 감정이 식은 뒤 짧게 하세요.`);
     else if (meta.relDay === "합") bits.push(`${rel}이라 식사·짧은 만남이 관계를 풀기 쉽습니다.`);
-    if (meta.relDay === "원진") bits.push("원진 기운이 있어 말보다 일정·돈 이야기를 먼저 맞추세요.");
+    if (meta.relDay === "원진") bits.push("원진 기운이 있어 말보다 일정부터 짧게 맞추세요.");
   }
   return bits.filter(Boolean).join(" ");
 }
 
 const MONTH_FOCUS = [
   "미수금·세금 일정만 달력에 옮기세요",
-  "쓰지 않는 구독·자동결제 하나를 점검하세요",
-  "받을 돈의 날짜만 장부에 옮기세요",
-  "고정 지출 명세를 한 장으로 대조하세요",
+  "쓰지 않는 반복 항목 하나를 점검하세요",
+  "받을 돈의 날짜만 메모에 옮기세요",
+  "이번 달 나갈 항목을 한 장으로 대조하세요",
   "면담·서류는 오전에 두고 저녁은 비우세요",
-  "휴가·가족 일정이 생활비를 흔들지 않게 날짜를 나눠 적으세요",
+  "휴가·가족 일정이 겹치지 않게 날짜를 나눠 적으세요",
   "더위·일정 과밀이 오기 전에 숨 고를 날을 먼저 넣으세요",
-  "추석·가족 일정이 있으면 생활비와 날짜를 나눠 적으세요",
+  "추석·가족 일정이 있으면 날짜를 나눠 적으세요",
   "하반기 정산·보험·세금 기한을 달력에 옮기세요",
   "연말 기부·큰 송금은 하루를 넘기세요",
-  "난방·고정비를 확인하고 새 투자 결정은 미루세요",
+  "난방·월 항목을 확인하고 새 큰 결정은 미루세요",
   "한 해를 닫는 장부와 다음 해 이체일만 남기세요",
 ];
 
@@ -364,7 +376,7 @@ function practiceLine(month, meta, bestHint, chart) {
     return `${month}월(${meta.tg || "월운"} ${meta.score}점)에는 ${rel}${focus}. ${scoreBit}.${hint}`;
   }
   if (meta.wealth <= 50) {
-    return `${month}월에는 ${rel}장부·자동결제만 확인하고, 큰 송금·보증은 다음 달로 미루세요. ${focus}.`;
+    return `${month}월에는 ${rel}들어온 돈과 나갈 항목만 확인하고, 큰 송금·보증은 다음 달로 미루세요. ${focus}.`;
   }
   return `${month}월(${meta.tg || "월운"})에는 ${rel}${focus}.${daeLabel ? ` ${gwa(`대운 ${daeLabel}`)} 겹치면 속도를 한 단계 낮추세요.` : ""}${hint}`;
 }
@@ -380,6 +392,7 @@ function buildMonthCard(chart, year, month, qimen) {
   const pillar = monthPillar(year, month, chart.dayStem);
   const meta = analyzePair(chart, pillar.gan, pillar.zhi, pillar.hideRaw);
   meta._year = year;
+  meta._month = month;
   const label = monthMeta(year, month, pillar.gan, pillar.zhi);
   const watches = watchDays(year, month, chart, meta);
   const specialHints = [];

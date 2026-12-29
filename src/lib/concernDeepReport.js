@@ -599,7 +599,6 @@ function buildPage1(reading, analysisYear, topics, yearPack, windowYears, concer
     lines.situation = situationLines(topics, ctx);
     lines.halves = halfLines(topics, ctx);
     lines.pace = paceChoiceLines(topics, ctx);
-    lines.conclusion.push("이 답은 결과를 확정하는 말이 아니라, 계산된 흐름을 생활 일정에 옮기는 참고입니다.");
     return lines;
   }
 

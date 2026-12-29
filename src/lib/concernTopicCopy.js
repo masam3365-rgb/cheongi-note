@@ -38,18 +38,18 @@ const BAN = {
   stay: /대출|상환|청구|장부|보증|매출|입금|미수/,
   retirement: /면접|이직|승진|취업|퇴사|채용|광고|재고|모의고사|대출|상환|청구|장부|계약|서류|보증|매출/,
   children: /대출|상환|청구|장부|면접|승진|이직|취업|퇴사|매출|보증|서류/,
-  family: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류/,
-  marriage: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류/,
-  love: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류/,
-  compatibility: /대출|상환|청구|장부|면접|승진|이직|매출|서류/,
+  family: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류|자동결제|고정비/,
+  marriage: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류|자동결제|고정비|고정 지출|구독/,
+  love: /대출|상환|청구|장부|면접|승진|이직|취업|매출|보증|서류|자동결제|고정비|고정 지출|구독/,
+  compatibility: /대출|상환|청구|장부|면접|승진|이직|매출|서류|자동결제|고정비/,
   moving: /대출|상환|청구|장부|면접|승진|이직|질병|수명|수술/,
   study: /대출|상환|청구|장부|보증|매출|입금|퇴사|연봉/,
   travel: /대출|상환|청구|장부|면접|승진|매출/,
   wealth: /질병|수명|수술|발병/,
   business: /질병|수명|수술|발병|수면 리듬|건강운/,
-  career: /대출|상환|청구|장부|질병|수명|수술/,
+  career: /대출|상환|청구|장부|질병|수명|수술|생활비|부업|자동결제|고정비/,
   jobChange: /취업|합격|승진|채용|구직|대출|상환|청구|장부|질병|수명|수술/,
-  hiring: /이직|승진|합격|대출|상환|청구|장부|질병|수명|수술/,
+  hiring: /이직|승진|합격|대출|상환|청구|장부|질병|수명|수술|인수인계|퇴직|기존 직장|보직|연봉/,
   promotion: /이직|취업|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
   leave: /이직|취업|승진|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
   workplace: /이직|취업|승진|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
@@ -120,7 +120,7 @@ const GOD = {
     겁재: "비교가 커지기 쉬운 달입니다. 남의 이동 소식보다 내 조건만 보세요.",
   },
   hiring: {
-    식신: "보여줄 경력을 한 장으로 정리하기 좋은 달입니다.",
+    식신: "보여줄 경험·실습·학업을 한 장으로 정리하기 좋은 달입니다.",
     상관: "말이 앞서기 쉽습니다. 지원서의 문장만 짧게 다듬으세요.",
     정재: "조건을 숫자로 비교하기 좋은 달입니다. 원하는 근무 조건 하나만 적으세요.",
     편재: "소개가 들어올 수 있습니다. 한 곳만 만나 이야기를 들어 보세요.",
@@ -815,18 +815,28 @@ function voiceOf(topic) {
   return topic.topicId || "general";
 }
 
-function detectCareerIntents(concern) {
+export function detectCareerIntents(concern) {
   const text = String(concern || "");
   const found = [];
   if (/이직/.test(text)) found.push({ id: "jobChange", title: "이직운" });
-  if (/취업|구직|입사|채용/.test(text)) found.push({ id: "hiring", title: "취업운" });
+  if (/취업|구직|입사|채용|지원서|이력서|면접|직장을 찾|첫 직장/.test(text) && !/이직/.test(text)) {
+    found.push({ id: "hiring", title: "취업운" });
+  }
   if (/승진/.test(text)) found.push({ id: "promotion", title: "승진운" });
   if (/퇴직운|퇴직을|퇴직이|퇴사운|사직|그만두고|그만둘/.test(text)) found.push({ id: "leave", title: "퇴직운" });
   const specific = found.length > 0;
-  if (/직장운/.test(text) || (!specific && /직장|업무|회사/.test(text))) {
+  if (/직장운/.test(text) || (!specific && /직장|업무|회사/.test(text) && !/취업|구직|지원서|면접|직장을 찾/.test(text))) {
     found.push({ id: "workplace", title: "직장운" });
   }
   return found;
+}
+
+/** 표지·장 제목용. 상품 ID는 바꾸지 않고 질문만 반영한다. */
+export function careerQuestionTitle(concern, ctx = {}) {
+  const intents = detectCareerIntents(concern);
+  if (intents.length === 1) return intents[0].title;
+  if (intents.length > 1) return intents.map((row) => row.title).join("·");
+  return fallbackCareerIntent({ ...ctx, concern }).title;
 }
 
 function fallbackCareerIntent(ctx) {
@@ -881,10 +891,11 @@ function audienceVoice(topic, ctx) {
   if (stage === "retiree" && (voice === "business" || voice === "career" || voice === "stay" || CAREER_INTENTS.includes(voice))) {
     return "retirement";
   }
+  if (stage === "seeker" && (voice === "workplace" || voice === "career" || voice === "stay")) return "hiring";
   if (CAREER_INTENTS.includes(voice)) return voice;
   if (!ctx || (voice !== "career" && voice !== "stay")) return voice;
   if (stage === "left") return "left";
-  if (stage === "seeker") return "seeker";
+  if (stage === "seeker") return "hiring";
   if (stage === "owner" && voice === "career") return "business";
   return voice;
 }
@@ -947,6 +958,17 @@ function parseNote(note) {
   };
 }
 
+const DISHI_WORK = {
+  병: "몸과 일정이 무거워지기 쉬운 때 — 마감을 하나 줄이는 단계",
+  묘: "모아 두고 정리하기 좋은 때 — 업무 자료를 묶는 단계",
+  절: "끊고 비우는 때 — 쓰지 않을 업무 약속을 정리하는 단계",
+};
+const DISHI_BOND = {
+  병: "몸과 일정이 무거워지기 쉬운 때 — 만남을 하나 줄이는 단계",
+  묘: "모아 두고 정리하기 좋은 때 — 약속을 묶는 단계",
+  절: "끊고 비우는 때 — 쓰지 않을 만남을 정리하는 단계",
+};
+
 function breathFor(voice, m) {
   const easy = m?.diShiEasy || "";
   if (voice === "health") {
@@ -956,8 +978,16 @@ function breathFor(voice, m) {
   if (["children", "family", "marriage", "love", "compatibility", "retirement"].includes(voice)) {
     if (m?.diShi === "건록") return "함께 움직이며 하루를 지키기 좋은 때";
     if (m?.diShi === "관대") return "사람을 만나 자리를 맞추기 좋은 때";
+    if (DISHI_BOND[m?.diShi]) return DISHI_BOND[m.diShi];
   }
   if (voice === "moving" && m?.diShi === "건록") return "집을 보러 움직이기 좋은 때";
+  if (
+    ["career", "stay", "jobChange", "hiring", "promotion", "leave", "workplace", "seeker", "left"].includes(
+      voice,
+    ) && DISHI_WORK[m?.diShi]
+  ) {
+    return DISHI_WORK[m.diShi];
+  }
   return easy;
 }
 
@@ -1005,6 +1035,28 @@ function hintClause(voice, hints) {
   return "";
 }
 
+const MONTH_SAFE = {
+  career: "맡은 일의 마감 하나만 지키세요.",
+  stay: "맡은 일의 경계만 다시 확인하세요.",
+  jobChange: "옮길 조건 한 줄만 적어 보세요.",
+  hiring: "지원할 곳 하나의 서류만 다듬으세요.",
+  promotion: "해 온 일 한 줄을 남겨 두세요.",
+  leave: "넘길 일 목록만 먼저 적으세요.",
+  workplace: "맡은 범위와 마감만 적으세요.",
+  seeker: "공고 조건과 경력을 한 줄로 맞춰 보세요.",
+  left: "다음 준비 목록을 하나만 줄이세요.",
+  marriage: "다음 만남이나 연락 하나만 유지하세요.",
+  love: "안부 하나만 먼저 전하세요.",
+  family: "짧은 연락 하나만 먼저 하세요.",
+  children: "아이와의 약속 하나만 지키세요.",
+  compatibility: "상대와 맞출 일정 하나만 적으세요.",
+  wealth: "들어온 돈과 나갈 돈 날짜만 맞춰 보세요.",
+  business: "손님과 납기 하나만 점검하세요.",
+  retirement: "하루 순서와 쉴 시간만 먼저 두세요.",
+  health: "취침 시각 하나만 지키세요.",
+  general: "할 일 하나와 미룰 일 하나를 나누세요.",
+};
+
 function monthSentence(topic, m, kind, ctx) {
   const voice = audienceVoice(topic, ctx);
   const { god, rel } = parseNote(m?.traditionNote);
@@ -1016,9 +1068,12 @@ function monthSentence(topic, m, kind, ctx) {
       ? REL_VOICE[rel]?.[voice] || REL[rel] || ""
       : "";
   const hint = hintClause(voice, m?.specialHints);
-  const practice = kind === "mid" ? "" : practiceOf(voice, kind, m?.month, ctx);
-  const text = clean(voice, [breath, godLine, relLine, hint, practice].filter(Boolean).join(" "), practice);
-  return text || practice;
+  const practice = practiceOf(voice, kind === "mid" ? "mid" : kind, m?.month, ctx);
+  const kept = [breath, godLine, relLine, hint, practice]
+    .map((part) => clean(voice, part, ""))
+    .filter(Boolean);
+  const fallback = MONTH_SAFE[voice] || MONTH_SAFE.general;
+  return kept.join(" ") || fallback;
 }
 
 function rankedMonths(months, topic) {
@@ -1169,17 +1224,60 @@ function timingLine(topic, best, hard, voice = voiceOf(topic), ctx = null) {
   return `흐름이 가벼운 달(${open})과 속도를 낮출 달(${slow})을 나눠, 같은 주에 모든 결정을 몰지 마세요.`;
 }
 
+export function filledMonthLine(text, fallback) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (!s || s.length < 8 || /^[—\-–·.\s]+$/.test(s)) return String(fallback || "").trim();
+  return s;
+}
+
 export function conclusionLines(topic, ctx) {
   const months = ctx.months || [];
   const { best, hard } = pickEnds(months, topic);
   const voice = audienceVoice(topic, ctx);
-  const lead = clean(voice, leadFor(topic, ctx.concern, ctx.year, best, hard, voice, ctx), "");
-  const timing = clean(voice, timingLine(topic, best, hard, voice, ctx), "");
-  const lines = [lead, timing].filter(Boolean);
-  if (voice === "health") {
-    lines.push("증상이 있거나 컨디션이 이어지면 운세가 아니라 의료진과 상담하세요. 사주로 병명·수명·수술·치료 결과를 정하지 않습니다.");
-  }
-  return lines;
+  const open = monthNames(best);
+  const slow = monthNames(hard);
+  const master = dayMasterLabel(ctx.chart);
+  const nature = DAY_MASTER_NATURE[`${ctx.chart?.dayMasterKo || ""}${ctx.chart?.dayElement || ""}`];
+  const monthGod = ctx.chart?.monthGod ? ` 태어난 달의 역할은 ${ctx.chart.monthGod}입니다.` : "";
+  const basis = master
+    ? `역학 근거: 일간은 ${master}입니다.${nature ? ` ${nature}` : ""}${monthGod}${ctx.cycleLabel ? ` ${ctx.year}년은 ${ctx.cycleLabel} 안입니다.` : ""} 기회·주의 달은 계산된 월운 순위와 그달 십성·12운성으로만 골랐습니다.`
+    : `역학 근거: ${ctx.year}년 월운·세운의 십성과 12운성으로만 읽습니다.`;
+  const openEasy = best[0]?.diShiEasy ? ` 이 달은 ‘${best[0].diShiEasy}’ 흐름입니다.` : "";
+  const slowEasy = hard[0]?.diShiEasy ? ` 이 달은 ‘${hard[0].diShiEasy}’ 흐름입니다.` : "";
+  const yearFlow =
+    clean(voice, leadFor(topic, ctx.concern, ctx.year, best, hard, voice, ctx), "") ||
+    `연간 흐름: ${ctx.year}년 「${topic.title}」은 가벼운 달과 숨 고를 달을 나눠 보시면 됩니다.`;
+  const oppPractice = practiceOf(voice, "open", best[0]?.month, ctx);
+  const slowPractice = practiceOf(voice, "slow", hard[0]?.month, ctx);
+  const opp = clean(
+    voice,
+    `기회 시기: ${open} —${openEasy} ${oppPractice}`,
+    `기회 시기: ${open}에는 준비한 일 하나를 진행하세요.`,
+  );
+  const caution = clean(
+    voice,
+    `주의 시기: ${slow} —${slowEasy} ${slowPractice}`,
+    `주의 시기: ${slow}에는 큰 결정을 하루 미루세요.`,
+  );
+  const PREP = {
+    hiring: "현실 준비: 이번 주는 지원서 한 장과 면접에서 말할 경험 세 가지만 다듬으세요. 자격 서류가 있으면 빠진 칸만 확인합니다.",
+    seeker: "현실 준비: 이번 주는 공고 한 곳의 조건과 서류를 맞춰 보세요.",
+    jobChange: "현실 준비: 이번 주는 옮기고 싶은 조건 하나와, 적어 주신 현재 상황에서 정리할 일 하나만 적으세요.",
+    promotion: "현실 준비: 이번 주는 해 온 일 한 줄을 기록으로 남기세요.",
+    workplace: "현실 준비: 이번 주는 맡은 일 하나와 미룰 일 하나를 나누세요.",
+    career: "현실 준비: 이번 주는 맡은 일의 마감 하나만 지키세요.",
+    stay: "현실 준비: 이번 주는 계속 다닐 조건 하나만 적으세요.",
+    leave: "현실 준비: 이번 주는 넘길 일 목록만 적으세요.",
+    left: "현실 준비: 이번 주는 하루 순서와 다음 준비 하나만 적으세요.",
+    marriage: "현실 준비: 이번 주는 다음 만남 날짜와 대화 주제 하나만 정하세요.",
+    love: "현실 준비: 이번 주는 안부 하나와 다음 약속만 남기세요.",
+    family: "현실 준비: 이번 주는 짧은 연락 하나만 먼저 하세요.",
+    wealth: "현실 준비: 이번 주는 들어올 날짜와 나갈 날짜를 한 장에 맞추세요.",
+    business: "현실 준비: 이번 주는 손님 반응과 납기 하나만 적으세요.",
+    health: "현실 준비: 이번 주는 취침 시각 하나만 지키세요. 증상이 있으면 의료진과 상담하세요.",
+    retirement: "현실 준비: 이번 주는 하루 순서와 쉴 시간만 먼저 두세요.",
+  };
+  return [basis, yearFlow, opp, caution, PREP[voice] || PREP.career].filter(Boolean);
 }
 
 function explainAnchor(topic, m, ctx) {
@@ -1509,10 +1607,13 @@ export function monthPack(topics, ctx) {
   const lines = months.map((m) => {
     const kind = bestSet.has(Number(m.month)) ? "open" : hardSet.has(Number(m.month)) ? "slow" : "mid";
     const parts = list.map((topic, ti) => {
-      const sentence = monthSentence(topic, m, kind, { ...ctx, _skipBreath: ti > 0, _skipRel: ti > 0 });
+      const sentence =
+        monthSentence(topic, m, kind, { ...ctx, _skipBreath: ti > 0, _skipRel: ti > 0 }) ||
+        MONTH_SAFE[audienceVoice(topic, ctx)] ||
+        MONTH_SAFE.general;
       return list.length > 1 ? `${topic.title}: ${sentence}` : sentence;
     });
-    return `${m.month}월 — ${parts.join("\n")}`;
+    return `${m.month}월 — ${parts.join(" ")}`;
   });
   const axisLabel =
     list.length > 1 ? list.map((t) => t.title).join("·") : primary.title || "질문";
@@ -1593,13 +1694,36 @@ function yearQuestionLine(topic, row, chart, ctx, tone, score) {
     정관: "부업 계약은 세금·보험 날짜와 겹치지 않게 두세요.",
     편관: "갑작스러운 일거리는 시간과 대가를 글로 남긴 뒤에만 받으세요.",
   };
-  const watch = {
-    기회: "참고 점수가 조금 높아도 한 가지만 시험하세요.",
-    신중: "속도를 낮추고, 이미 정한 이체와 병원 일정만 지키세요.",
-    보통: "새 일과 큰 지출을 같은 주에 겹치지 마세요.",
+  const voiceNow = audienceVoice(topic, ctx);
+  const watchByVoice = {
+    hiring: {
+      기회: "서류 한 곳만 다듬고, 지원을 한꺼번에 늘리지 마세요.",
+      신중: "새 지원보다 이력서와 면접 준비 한 건만 다시 보세요.",
+      보통: "면접·제출 날짜가 겹치지 않게 두세요.",
+    },
+    seeker: {
+      기회: "공고 한 곳의 서류만 맞춰 보세요.",
+      신중: "지원 수를 늘리기보다 한 곳을 다듬으세요.",
+      보통: "만남 날짜가 겹치지 않게 두세요.",
+    },
+    jobChange: {
+      기회: "옮길 조건 하나만 끝까지 비교하세요.",
+      신중: "결정과 지금 마감을 같은 주에 몰지 마세요.",
+      보통: "인수인계 목록과 다음 조건을 나눠 적으세요.",
+    },
+    workplace: {
+      기회: "맡은 일의 결과 한 줄만 남기세요.",
+      신중: "새 일보다 이번 주 마감만 지키세요.",
+      보통: "역할 범위를 한 줄로 말해 두세요.",
+    },
+  };
+  const watch = watchByVoice[voiceNow] || {
+    기회: "참고 흐름이 열려도 한 가지만 진행하세요.",
+    신중: "속도를 낮추고, 이미 정한 일정만 지키세요.",
+    보통: "새 일과 큰 결정을 같은 주에 겹치지 마세요.",
   };
   const scoreBit = score != null ? `참고 ${score}점` : "";
-  const wealthBit = wealthScore != null ? `재물 ${wealthScore}점` : "";
+  const wealthBit = moneyQ && wealthScore != null ? `재물 ${wealthScore}점` : "";
   const head = `${year}년 ${gz} · 십성 ${god || "—"} · ${tone} · ${[scoreBit, wealthBit].filter(Boolean).join(" · ")}`;
   if (!moneyQ) {
     const godLife = (GOD[audienceVoice(topic, ctx)] || GOD.general)[god] || "";
@@ -1679,7 +1803,7 @@ export function outlookPack(topics, windowYears, ctx, horizon) {
     .sort((a, b) => Number(a.y.year) - Number(b.y.year))
     .map(
       (x) =>
-        `${x.y.year}년 ${x.y.gzLabel || x.y.gzKo || ""} · 참고 ${x.s}점 — 기회(점수 ${x.s}). 점수로 송금·계약·투자를 정하지 마세요.`,
+        `${x.y.year}년 ${x.y.gzLabel || x.y.gzKo || ""} · 참고 ${x.s}점 — 기회. 점수로 결과를 정하지 마세요.`,
     );
   const cautions = ranked
     .filter((x) => cautSet.has(x.y.year))

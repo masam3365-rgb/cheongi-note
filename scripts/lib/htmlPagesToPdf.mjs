@@ -425,6 +425,10 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         /keep-apart/.test(chunk) &&
         concernish.test(extractDenseInner(prev) || "") &&
         concernish.test(extractDenseInner(chunk) || "");
+      if (/month-pack/.test(prev || "") && /month-pack/.test(chunk)) {
+        out.push(chunk);
+        continue;
+      }
       if (
         !out.length ||
         /cover-page/.test(chunk) ||

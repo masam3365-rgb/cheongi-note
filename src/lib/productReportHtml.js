@@ -72,7 +72,15 @@ import {
   resetMingliCustomerCopy,
 } from "./mingliRefine.js";
 import { inspectJieQi, jieqiLuckAtMidMonth } from "./jieqiPrecise.js";
-import { buildVoiceContext, halfLines, MIDDLE_MONTH_NOTE, situationLines } from "./concernTopicCopy.js";
+import {
+  buildVoiceContext,
+  careerQuestionTitle,
+  detectCareerIntents,
+  filledMonthLine,
+  halfLines,
+  MIDDLE_MONTH_NOTE,
+  situationLines,
+} from "./concernTopicCopy.js";
 import { escapeConcernHtml } from "./concernAdvice.js";
 import {
   buildNatalChartBoardHtml,
@@ -150,7 +158,7 @@ function buildWesternIndependentBody(reading, western, opts = {}) {
             `태양 ${sunLabel || "—"}자리, 달 ${moonLabel || "—"}자리${
               ascOk ? `, 상승 ${western.rising.name}자리` : ""
             }`,
-          )} 목표와 휴식의 참고입니다. 생활비·부업은 둘을 같은 주에 키우지 마세요. 수익을 보장하지 않습니다.`,
+          )} 목표와 휴식의 참고입니다. 두 속도를 같은 주에 키우지 마세요. 결과를 보장하지 않습니다.`,
           { plain: true },
         ),
       ),
@@ -1984,6 +1992,14 @@ export function resolveCoverPlanLabel(mode, detail = "", options = {}) {
   return coverPlanLabel(mode, detail);
 }
 
+function concernTextOf(reading) {
+  return String(reading?.concern || reading?.concernAdvice?.concern || reportHtmlOptions.concern || "");
+}
+
+function displayCareerTitle(reading) {
+  return careerQuestionTitle(concernTextOf(reading), { role: reading?.profile?.role || "" });
+}
+
 function resolveReportAnalysisYear(reading, options = {}) {
   const fromOpt = Number(options.analysisYear);
   if (Number.isFinite(fromOpt) && fromOpt >= 1900) return fromOpt;
@@ -2132,7 +2148,9 @@ function reportIntroPage(reading, pageNo, options = {}) {
               ),
           p("전체 분량은 총 __TOTAL_PAGES__페이지입니다. 명식과 선택 구성에 따라 달라지며, 아래 목차와 바닥글 쪽수가 실제 구성과 같습니다."),
           p(
-            "점수 읽는 법: ‘종합 세운·종합 월운’과 ‘재물·직업·대인 전용 지수’는 같은 점수를 주제로 나눈 참고입니다. 실제 송금·투자·계약의 근거가 아닙니다.",
+            options.mode === "single" && !/재물/.test(String(options.singleTopicTitle || ""))
+              ? "점수 읽는 법: 종합 세운·월운은 한 해 흐름을 나눈 참고입니다. 합격·계약·수익의 근거가 아닙니다."
+              : "점수 읽는 법: ‘종합 세운·종합 월운’과 ‘재물·직업·대인 전용 지수’는 같은 점수를 주제로 나눈 참고입니다. 실제 송금·투자·계약의 근거가 아닙니다.",
           ),
           p(yongsinSummary(reading.chart).layerNote, { plain: true }),
           p(
@@ -2183,7 +2201,13 @@ function reportIntroPage(reading, pageNo, options = {}) {
           options.singleNewyear
             ? p("좋은 달·주의 달은 월별 점수 순위와 같습니다. 실천 한 줄은 메모에 옮기면 됩니다.")
             : options.mode === "single"
-              ? p("④ 맺음의 점검 목록을 메모에 옮기면 이 단품이 일상 점검표가 됩니다. 평생 총운 전체·대운 곡선·다른 주제 장은 풀 패키지에 있습니다. 이 단품의 연도별 재물 지수는 선택한 주제 참고입니다.")
+              ? p(
+                  `④ 맺음의 점검 목록을 메모에 옮기면 이 단품이 일상 점검표가 됩니다. 평생 총운 전체·대운 곡선·다른 주제 장은 풀 패키지에 있습니다.${
+                    /재물/.test(String(options.singleTopicTitle || ""))
+                      ? " 이 단품의 연도별 재물 지수는 선택한 주제 참고입니다."
+                      : ""
+                  }`,
+                )
               : options.mode === "triple"
                 ? p("④ 동양 10대 역학과 서양 점성학은 이 상품에 포함된 범위만 참고로 읽고, ⑤ 맺음의 점검 목록을 메모에 옮기면 한 권이 일상 점검표가 됩니다. 주제 전체 심층·평생 총운 세부는 프리미엄 평생운세에 있습니다.")
                 : p("④ 개운·비교표는 ‘이번 주 규칙 3개’만 고르는 용도로 쓰고, ⑤ 맺음의 점검 목록을 달력·메모에 옮기면 한 권이 일상 점검표가 됩니다."),
@@ -2316,7 +2340,7 @@ function buildDangSajuBodies(reading, { compact = false, topicId = null, digest 
       packItems.find((row) => row.id === topicId)?.title ||
       ({
         wealth: "재물운",
-        career: "직업·직장운",
+        career: displayCareerTitle(reading),
         business: "사업운",
         marriage: "결혼·인연운",
         family: "가족운",
@@ -2847,17 +2871,22 @@ function buildConcernDeepBodies(reading, analysisYear) {
     const end = rows[rows.length - 1]?.match(/^(\d{1,2})/)?.[1];
     return start && end ? `${data.analysisYear}년 ${start}~${end}월 주제별 흐름` : fallback;
   };
-  const monthGroupCard = (rows, intro = "", extras = []) =>
-    `<div class="keep-block">${solidCard(
+  const monthGroupCard = (rows, intro = "", extras = []) => {
+    const cards = rows.map((line) => {
+      const m = String(line).match(/^(\d{1,2})월/);
+      const mon = m ? Number(m[1]) : 0;
+      const body = filledMonthLine(
+        String(line).replace(/^\d{1,2}월[^—–-]*[—–-]\s*/, "").trim(),
+        `${mon}월에는 할 일 하나와 미룰 일 하나를 나누세요.`,
+      );
+      return card(`${mon}월`, p(body));
+    });
+    return `<div class="month-pack">${keepHead(
       monthSpanTitle(rows, `${data.analysisYear}년 주제별 흐름`),
-      [
-        intro ? p(intro) : "",
-        monthTable(rows) || p("월별 흐름 데이터가 없습니다."),
-        ...extras,
-      ]
-        .filter(Boolean)
-        .join(""),
-    )}</div>`;
+      "월운",
+      intro ? p(intro) : "",
+    )}${cards.join("")}${extras.join("")}</div>`;
+  };
   const monthChunk = compactPaidLayout() ? 6 : 3;
   const firstHalfGroups = [];
   for (let i = 0; i < firstMonthRows.length; i += monthChunk) {
@@ -2913,8 +2942,10 @@ function buildConcernDeepBodies(reading, analysisYear) {
         return `<li><strong>${esc(ym ? `${ym[1]}년` : "연도")}</strong> ${esc(rest)}</li>`;
       })
       .join("")}</ul>`;
+  const outlookTopic =
+    (data.topics || []).map((t) => t.title).filter(Boolean).join(" · ") || "적어 주신 질문";
   const outlookIntroLine = p(
-    `${data.outlook.rangeLabel} 각 해를 질문(생활비·안정 수입·가벼운 부업)과 이었습니다. 점수로 송금·계약을 정하지 마세요.${data.outlook.summary ? ` ${data.outlook.summary}` : ""}`,
+    `${data.outlook.rangeLabel} 각 해를 「${outlookTopic}」 질문과 이었습니다. 점수로 송금·계약을 정하지 마세요.${data.outlook.summary ? ` ${data.outlook.summary}` : ""}`,
   );
 
   const yeonhwaCard = solidCard(
@@ -3457,7 +3488,7 @@ function buildTopicPages(item, reading, western, partLabel) {
   };
   const topicScope = {
     wealth: "이 장은 생활비·이체·가벼운 부업만 봅니다. 직장 평가·가족 일정은 다른 장입니다.",
-    career: "이 장은 일의 속도와 역할만 봅니다. 생활비 숫자는 재물 장을 따릅니다.",
+    career: "이 장은 일의 속도와 역할만 봅니다. 수입·지출 숫자는 재물 장을 따릅니다.",
     retirement: "이 장은 노후 리듬과 병원 일정만 봅니다. 부업 금액은 재물 장을 따릅니다.",
     family: "이 장은 가족·집안 리듬만 봅니다. 생활비는 재물 장, 일의 속도는 직업 장입니다.",
   };
@@ -3986,11 +4017,113 @@ function buildMonthDetailPages(reading, opts = {}) {
   const timingGuide = topicEvidenceGuide("timing");
   const ys = yongsinSummary(reading.chart);
   // 기본 2개월 묶음. 단품 신년 상세 카드는 1개월 1장으로 분할 잔여 빈 장 방지
-  const GROUP = opts.groupSize || (opts.oneMonthPerPage ? 1 : compactPaidLayout() ? 6 : 2);
-  const PAGE_SOFT = opts.oneMonthPerPage ? 900 : compactPaidLayout() ? 1600 : opts.groupSize ? 1200 : 820;
+  const compactMonths = Boolean(opts.compactMonths) || compactPaidLayout();
+  const GROUP = opts.oneMonthPerPage ? 1 : Math.min(6, Number(opts.groupSize) > 0 ? Number(opts.groupSize) : 6);
+  const PAGE_SOFT = opts.oneMonthPerPage ? 900 : compactMonths ? 980 : 1100;
   const seenHealth = new Set();
   const seenRemedy = new Set();
-  let emptyRelTold = false;
+  const concernText = String(reading.concern || reading.concernAdvice?.concern || reportHtmlOptions.concern || "");
+  const intents = detectCareerIntents(concernText);
+  const topicId = reportHtmlOptions.topicId || "";
+  const selected = reportHtmlOptions.selected || [];
+  const hiringAsk = intents.some((row) => row.id === "hiring") || /취업|구직|입사|채용/.test(concernText);
+  const jobChangeAsk = intents.some((row) => row.id === "jobChange");
+  const promoAsk = intents.some((row) => row.id === "promotion");
+  const marriageAsk =
+    topicId === "marriage" ||
+    selected.includes("marriage") ||
+    /결혼|인연|연애/.test(concernText);
+  const wealthAsk = topicId === "wealth" || selected.includes("wealth") || /재물|돈|수입|저축/.test(concernText);
+  const careerAsk = topicId === "career" || selected.includes("career") || intents.length > 0;
+  const careerBranch = hiringAsk
+    ? "hiring"
+    : jobChangeAsk
+      ? "jobChange"
+      : promoAsk
+        ? "promotion"
+        : careerAsk
+          ? "career"
+          : "";
+  const askedCount = [wealthAsk, Boolean(careerBranch), marriageAsk].filter(Boolean).length;
+  const monthFocus =
+    askedCount >= 2
+      ? "mixed"
+      : hiringAsk
+        ? "hiring"
+        : jobChangeAsk
+          ? "jobChange"
+          : promoAsk
+            ? "promotion"
+            : wealthAsk
+              ? "wealth"
+              : marriageAsk
+                ? "relation"
+                : careerAsk
+                  ? "career"
+                  : "mixed";
+
+  const HIRING_TG = {
+    식신: "보여줄 경험·실습·학업을 한 장으로 정리하기 좋은 달입니다.",
+    상관: "지원서 문장만 짧게 다듬으세요.",
+    정재: "원하는 근무 조건 하나만 적으세요.",
+    편재: "소개가 오면 한 곳만 만나 보세요.",
+    정관: "서류 마감일 하나만 메모 맨 위에 두세요.",
+    편관: "면접 날짜가 겹치지 않게 두세요.",
+    정인: "빠진 자격·서류 하나만 확인하세요.",
+    편인: "공고를 한꺼번에 넣지 마세요.",
+    비견: "같이 준비하는 사람과 역할을 나누세요.",
+    겁재: "지원 수보다 한 곳을 다듬으세요.",
+  };
+  const CHANGE_TG = {
+    식신: "해 온 일을 짧게 정리해 두기 좋은 달입니다.",
+    상관: "옮길 이유를 짧게 적어 보세요.",
+    정재: "지금 마감과 다음 조건을 나눠 보세요.",
+    편재: "한 곳의 조건만 끝까지 확인하세요.",
+    정관: "인수인계 목록을 먼저 적으세요.",
+    편관: "옮길 날짜와 지금 마감을 같은 주에 몰지 마세요.",
+    정인: "모은 조건 중 하나만 비교하세요.",
+    편인: "소문만 듣고 결정하지 마세요.",
+    비견: "넘길 일과 가져갈 일을 적으세요.",
+    겁재: "남의 이동 소식보다 내 조건만 보세요.",
+  };
+
+  function monthCareerPlain(m, voice = monthFocus) {
+    const use = voice === "mixed" ? careerBranch || "career" : voice;
+    if (use === "hiring") {
+      return filledMonthLine(
+        HIRING_TG[m.tg],
+        `${m.month}월 취업 준비는 지원서·면접·학업·자격·실습 중 하나만 다듬으면 됩니다.`,
+      );
+    }
+    if (use === "jobChange") {
+      return filledMonthLine(CHANGE_TG[m.tg], `${m.month}월에는 옮길 조건 한 줄만 적으세요.`);
+    }
+    if (use === "promotion") {
+      return filledMonthLine(
+        String(m.career || "").replace(/채용|이직|생활비|부업/g, ""),
+        `${m.month}월에는 맡은 일의 기록 한 줄만 남기세요.`,
+      );
+    }
+    const raw = String(m.career || "")
+      .replace(
+        /지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g,
+        "보고·계약 서류가 힘을 받기 쉽습니다. 정해진 절차와 기한을 지키세요.",
+      );
+    if (/생활비|부업/.test(raw) || (/승진|채용/.test(raw) && use === "hiring")) {
+      return `${m.month}월에는 맡은 일의 마감과 역할 범위만 정리하세요.`;
+    }
+    return filledMonthLine(raw, `${m.month}월에는 맡은 일 하나만 끝까지 마무리하세요.`);
+  }
+  function monthRelationPlain(m) {
+    const raw = String(m.relation || "");
+    if (/자동결제|고정비|고정 지출|구독/.test(raw)) {
+      return `${m.month}월 인연은 짧은 만남이나 다음 약속 날짜만 맞추면 됩니다.`;
+    }
+    return filledMonthLine(raw, `${m.month}월에는 짧은 연락이나 만남 하나만 유지하면 됩니다.`);
+  }
+  function monthWealthPlain(m) {
+    return filledMonthLine(m.wealth, `${m.month}월에는 들어올 날짜와 나갈 항목만 맞춰 보세요.`);
+  }
 
   function monthCardCompact(m, showGuide) {
     // 개인별 월운 문장은 자르지 않음 — 문단만 묶어 세로 여백을 줄임
@@ -4031,7 +4164,7 @@ function buildMonthDetailPages(reading, opts = {}) {
     const overallMeetLine = overallLuck[0]
       ? `일정 참고: ${overallLuck[0]}`
       : "";
-    if (compactPaidLayout()) {
+    if (compactMonths) {
       const rel = m.relDay && m.relDay !== "무" ? m.relDay : "";
       const relBit =
         rel === "충"
@@ -4040,27 +4173,44 @@ function buildMonthDetailPages(reading, opts = {}) {
             ? "일지와 합이라 약속이 붙기 쉬운 편입니다."
             : rel === "해" || rel === "원진"
               ? "일지와 해·원진이라 말은 짧게 맞추세요."
-              : emptyRelTold
-                ? ""
-                : ((emptyRelTold = true), "충·합이 없는 달은 이미 정한 일정을 유지하면 됩니다.");
-      const tgBit = {
-        식신: "이미 아는 일을 작게 나누는 달이 됩니다.",
-        정재: "들어오는 날짜와 고정 지출을 맞추는 달이 됩니다.",
-        편재: "한 건만 조건을 확인하고 겹치지 마세요.",
-        정인: "서류·도움을 먼저 두는 달이 됩니다.",
-        편인: "혼자 정리한 자료만 나누는 달이 됩니다.",
-        비견: "내 몫을 분명히 적는 달이 됩니다.",
-        겁재: "큰 송금·보증은 같은 주에 두지 마세요.",
-        정관: "마감·서명을 같은 날에 두지 마세요.",
-        편관: "갑작스러운 부탁은 시간과 대가를 적으세요.",
-        상관: "제안은 메모하고 지출은 올리지 마세요.",
-      }[m.tg] || `${m.month}월에는 할 일 하나와 미룰 일 하나를 나누세요.`;
+              : "이미 정한 일정만 유지하면 됩니다.";
+      const scoreBits = [`종합 ${m.score ?? "—"}`];
+      if (monthFocus === "wealth" || (monthFocus === "mixed" && wealthAsk)) scoreBits.push(`재물 ${m.wealthScore ?? "—"}`);
+      if (monthFocus !== "relation" && monthFocus !== "wealth") scoreBits.push(`직업 ${m.careerScore ?? "—"}`);
+      if (monthFocus === "relation" || (monthFocus === "mixed" && marriageAsk)) scoreBits.push(`관계 ${m.relationScore ?? "—"}`);
+      const careerLabel =
+        careerBranch === "hiring"
+          ? "취업 준비"
+          : careerBranch === "jobChange"
+            ? "이직"
+            : careerBranch === "promotion"
+              ? "승진·평가"
+              : "직장";
+      const topicLines =
+        monthFocus === "mixed"
+          ? [
+              wealthAsk ? pt(`재물: ${monthWealthPlain(m)}`) : "",
+              careerBranch ? pt(`${careerLabel}: ${monthCareerPlain(m, careerBranch)}`) : "",
+              marriageAsk ? pt(`결혼·인연: ${monthRelationPlain(m)}`) : "",
+            ].filter(Boolean)
+          : [
+              pt(
+                monthFocus === "hiring"
+                  ? `취업 준비: ${monthCareerPlain(m)}`
+                  : monthFocus === "jobChange"
+                    ? `이직: ${monthCareerPlain(m)}`
+                    : monthFocus === "promotion"
+                      ? `승진·평가: ${monthCareerPlain(m)}`
+                      : monthFocus === "wealth"
+                        ? `재물: ${monthWealthPlain(m)}`
+                        : monthFocus === "relation"
+                          ? `결혼·인연: ${monthRelationPlain(m)}`
+                          : `${careerLabel}: ${monthCareerPlain(m)}`,
+              ),
+            ];
       return card(
-        `${m.month}월 · ${m.gzKo || m.gz || ""} · 십성 ${m.tg || "—"} · 12운성 ${m.diShi || "—"}`,
-        [
-          pt(`참고 지수 종합 ${m.score ?? "—"} · 재물 ${m.wealthScore ?? "—"} · 직업 ${m.careerScore ?? "—"} · 관계 ${m.relationScore ?? "—"}.`),
-          pt(`${relBit} ${tgBit}`.trim()),
-        ].join(""),
+        `${m.month}월 · ${m.gzKo || m.gz || ""} · 십성 ${m.tg || "월운"} · 12운성 ${m.diShi || "흐름"}`,
+        [pt(`참고 지수 ${scoreBits.join(" · ")}.`), pt(`${relBit}`), ...topicLines].filter(Boolean).join(""),
       );
     }
     return card(
@@ -4074,9 +4224,9 @@ function buildMonthDetailPages(reading, opts = {}) {
         pt(
           `점수: 종합 ${m.score ?? "—"} · 재물 ${m.wealthScore ?? "—"} · 직업·사업 ${m.careerScore ?? "—"} · 애정·대인 ${m.relationScore ?? "—"}`,
         ),
-        pt(`재물운: ${m.wealth || "—"}`),
-        pt(`직업·사업운: ${m.career || "—"}`),
-        pt(`애정·대인관계운: ${m.relation || "—"}`),
+        pt(`재물운: ${monthWealthPlain(m)}`),
+        pt(`직업·사업운: ${monthCareerPlain(m)}`),
+        pt(`애정·대인관계운: ${monthRelationPlain(m)}`),
         pt(`건강·생활 관리: ${healthLine}`),
         pt(`주의사항: ${watchShort}${check ? ` · 점검: ${check}` : ""}`),
         pt(`생활 참고: ${remedyLine}`),
@@ -4088,22 +4238,22 @@ function buildMonthDetailPages(reading, opts = {}) {
     );
   }
 
-  // 가중치에 맞춰 2개월씩 묶되, A4를 넘기면 1개월로 나눠 제목·본문 분리를 막음
+  // 한 장에 최대 6개월. 그래프는 따로 두고, 넘치면 다음 장으로 넘긴다.
   const bodies = [];
+  if (compactMonths && months.length) {
+    bodies.push(
+      `${p("월운 간지는 달력 1일이 아니라 절입(입춘·경칩 등) 시각 이후의 월주입니다. 절입 전에는 이전 달 간지로 읽습니다. 아래 숫자는 참고용입니다.")}${svgMonthFlowBars(months, `${year}년`)}`,
+    );
+  }
   let i = 0;
   let groupIndex = 0;
   while (i < months.length) {
     const remain = months.length - i;
     let take = Math.min(GROUP, remain);
-    // 마지막 고립 1개월 방지: 3남으면 3 시도, 4→2+2, 5→2+3
-    if (remain === 3) take = 3;
-    else if (remain === 4) take = 2;
-    else if (remain === 5) take = 2;
     const titleOf = (n) =>
       n === 1
         ? `${year}년 ${months[i].month}월 운세`
         : `${year}년 ${months[i].month}~${months[i + n - 1].month}월 운세`;
-    // 제목은 항상 첫 월 카드와 한 덩어리 — 과대 카드여도 제목만 다음 장으로 가지 않게
     const packOf = (n, cards) =>
       `<div class="month-pack">${keepHead(titleOf(n), "월운", cards[0])}${cards.slice(1).join("")}</div>`;
     let trialTake = take;
@@ -4111,17 +4261,11 @@ function buildMonthDetailPages(reading, opts = {}) {
     let trial = packOf(trialTake, cards);
     while (trialTake > 1 && bodyWeight(trial) > PAGE_SOFT) {
       trialTake -= 1;
-      // 뒤에 1개월만 고립되면 한 장 더 줄여 2+2 형태로
-      if (remain - trialTake === 1 && trialTake > 1) trialTake -= 1;
       cards = months.slice(i, i + trialTake).map((m, j) => monthCardCompact(m, groupIndex === 0 && j === 0));
       trial = packOf(trialTake, cards);
     }
-    const monthLead =
-      compactPaidLayout() && groupIndex === 0
-        ? `${p("월운 간지는 달력 1일이 아니라 절입(입춘·경칩 등) 시각 이후의 월주입니다. 절입 전에는 이전 달 간지로 읽습니다. 아래 숫자는 참고용이며, 점수로 송금·계약·검진 날을 정하지 마세요.")}${svgMonthFlowBars(months, `${year}년`)}`
-        : "";
     bodies.push(
-      `${monthLead}${trial}${compactPaidLayout() ? "" : monthLifeActionGuide(months.slice(i, i + trialTake), year)}`,
+      `${trial}${compactMonths ? "" : monthLifeActionGuide(months.slice(i, i + trialTake), year)}`,
     );
     i += trialTake;
     groupIndex += 1;
@@ -4362,7 +4506,7 @@ function closingPage(reading, pageNo, options = {}) {
     ? "한 번에 답을 내기보다, 이미 있는 하루 리듬을 지키는 쪽이 먼저입니다. 궁금하신 마음은 소중하니, 조급함으로만 읽지 않습니다."
     : "지금 삶은 부족한 운이 아니라, 이미 있는 리듬을 지키는 일입니다.";
   const hope = sunName && sunName !== "미확정"
-    ? `서양 점성학으로 보면 태양 ${sunName}자리의 속도가 앞으로의 참고입니다. 가벼운 부업이나 새 일은 몸과 약속을 맞춘 뒤 작게 시험하면 됩니다. 앞으로의 삶에도 지킬 리듬과 온기가 있습니다.`
+    ? `서양 점성학으로 보면 태양 ${sunName}자리의 속도가 앞으로의 참고입니다. 새 일정은 몸과 약속을 맞춘 뒤 작게 시험하면 됩니다. 앞으로의 삶에도 지킬 리듬과 온기가 있습니다.`
     : "앞으로의 한 달은 지킬 약속 하나를 남기는 일로 충분합니다. 앞으로의 삶에도 지킬 리듬과 온기가 있습니다.";
   const body = [
     keepHead(
@@ -4415,8 +4559,10 @@ function appendBodies(pages, bodies, startNo, { chapterFirst = false, chapterEac
 export function generateSingleProductHtml(reading, topicId, options = {}) {
   const pack = fortunePack(reading);
   const western = reportWestern(reading, options);
-  const item = pack.items.find((row) => row.id === topicId) || pack.items[0];
-  const planLabel = resolveCoverPlanLabel("single", item.title, options);
+  const catalogItem = pack.items.find((row) => row.id === topicId) || pack.items[0];
+  const topicLabel = catalogItem?.id === "career" ? displayCareerTitle(reading) : catalogItem.title;
+  const item = catalogItem?.id === "career" ? { ...catalogItem, title: topicLabel } : catalogItem;
+  const planLabel = resolveCoverPlanLabel("single", topicLabel, options);
   const analysisYear = resolveReportAnalysisYear(reading, options);
   const isNewyear = item?.id === "newyear" || topicId === "newyear";
   const hasConcern = hasConcernDeepSection(reading);
@@ -4426,7 +4572,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     ...options,
     mode: options.mode || "single",
     singleNewyear: isNewyear,
-    singleTopicTitle: item.title,
+    singleTopicTitle: topicLabel,
   };
   pages.push(traditionalCover(reading, planLabel, singleOpts));
   n = 1;
@@ -4455,7 +4601,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
         ...(hasConcern
           ? [{ part: "맞춤", title: CONCERN_ANSWER_TITLE, blurb: "질문의 핵심 답변·근거·주의 시기·준비" }]
           : []),
-        { part: "심층", title: item.title || "선택 주제", blurb: "원인·성향·현황·흐름·주의·실천" },
+        { part: "심층", title: topicLabel || "선택 주제", blurb: "원인·성향·현황·흐름·주의·실천" },
         ...(item?.id === "career"
           ? [{ part: "심층", title: "진로 지침서", blurb: "현대 직종·차선·전공 팁" }]
           : []),
@@ -4464,6 +4610,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
           title: isCompatDual ? "두 사람 당사주·관계" : "당사주 참고",
           blurb: "12성 배치·선택 주제 풀이",
         },
+        { part: "월운", title: `${analysisYear}년 1~12월 월별 운세`, blurb: "달별 흐름·실천" },
         { part: "맺음", title: "맺음말", blurb: "점검 목록·생활 메모" },
       ];
   pages.push(
@@ -4480,7 +4627,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     chapterFirst: true,
   });
   if (topic.pages[0]) {
-    topic.pages[0] = markFirstToc(topic.pages[0], "심층", item.title || "심층 신년운세");
+    topic.pages[0] = markFirstToc(topic.pages[0], "심층", topicLabel || "심층 신년운세");
   }
   if (item?.id === "career") {
     const guideIdx = topic.pages.findIndex((pg) => /진로 지침서/.test(pg));
@@ -4511,6 +4658,7 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   }
 
   // 심층 신년: 기준연도 1~12월 표·그래프·월별 상세(풀패키지와 동일 엔진 데이터)
+  // 단품 직장·결혼 등도 같은 월운 데이터를 1~12월 빠짐없이 실음(계산값은 불변)
   if (isNewyear) {
     {
       const monthTablePages = monthTablePage(reading, ++n);
@@ -4528,14 +4676,25 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
     }
     pages.push(...months.pages);
     n = months.nextNo;
-
+  } else {
+    const months = appendBodies(
+      pages,
+      buildMonthDetailPages(reading, { groupSize: 6, compactMonths: true }),
+      n,
+      { chapterEach: true, keepApart: false },
+    );
+    if (months.pages[0]) {
+      months.pages[0] = markFirstToc(months.pages[0], "월운", `${analysisYear}년 1~12월 월별 운세`);
+    }
+    pages.push(...months.pages);
+    n = months.nextNo;
   }
 
   pages.push(markFirstToc(closingPage(reading, ++n, singleOpts), "맺음", "맺음말"));
   const bank = createVisualBank(reading);
   const balanced = applyPaidReportArtPass(balanceWrappedPages(pages, bank), reading);
   return wrap(
-    `${reading.displayName} · ${item.title} · ${analysisYear}년 천기노트`,
+    `${reading.displayName} · ${topicLabel} · ${analysisYear}년 천기노트`,
     finalizePageList(balanced, options.totalPagesOverride).join("\n"),
   );
 }
@@ -4551,7 +4710,7 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   let n = 0;
   const CORE = [
     { id: "wealth", title: "재물운" },
-    { id: "career", title: "직업운" },
+    { id: "career", title: displayCareerTitle(reading) },
     { id: "business", title: "사업운" },
     { id: "health", title: "건강운" },
     { id: "family", title: "가족운 및 인간관계" },
@@ -4630,8 +4789,9 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   n = appendConcernAnswerPages(pages, reading, analysisYear, n);
 
   topicSeq.forEach((meta, index) => {
-    const item = pack.items.find((row) => row.id === meta.id);
-    if (!item) return;
+    const found = pack.items.find((row) => row.id === meta.id);
+    if (!found) return;
+    const item = found.id === "career" ? { ...found, title: meta.title } : found;
     const part = `제${index + 2}부`;
     let topicBodies = buildTopicPages(item, reading, western, part);
     if (["family", "retirement", "business"].includes(meta.id) && topicBodies.length > 1) {
@@ -5009,7 +5169,7 @@ export function generateFullProductHtml(reading, options = {}) {
     { id: "newyear", title: "신년·연운" },
     { id: "wealth", title: "재물운" },
     { id: "business", title: "사업운" },
-    { id: "career", title: "직업·진로운" },
+    { id: "career", title: displayCareerTitle(reading) },
     { id: "retirement", title: "노후·장기운" },
     { id: "marriage", title: "결혼·애정운" },
     { id: "children", title: "자녀운" },
@@ -5025,8 +5185,9 @@ export function generateFullProductHtml(reading, options = {}) {
     if (compactFullLayout() && (meta.id === "newyear" || meta.id === "wealth")) {
       return;
     }
-    const item = pack.items.find((row) => row.id === meta.id);
-    if (!item) return;
+    const found = pack.items.find((row) => row.id === meta.id);
+    if (!found) return;
+    const item = found.id === "career" ? { ...found, title: meta.title } : found;
     const part = `제${nextPart}부`;
     nextPart += 1;
     const topic = appendBodies(pages, buildTopicPages(item, reading, western, part), n, {
