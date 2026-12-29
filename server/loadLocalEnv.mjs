@@ -17,15 +17,19 @@ function stripQuotes(value) {
   return v;
 }
 
-/** @returns {{ updated: string[], present: Record<string, boolean> }} */
+/** @returns {{ updated: string[], present: Record<string, boolean>, skipped?: string }} */
 export function refreshAdminEnvFromDotenv(root = process.cwd()) {
-  const envPath = path.join(root, ".env");
   const present = {
-    ADMIN_PASSWORD: false,
-    ADMIN_PASSWORD_HASH: false,
-    ADMIN_SESSION_SECRET: false,
+    ADMIN_PASSWORD: String(process.env.ADMIN_PASSWORD || "").trim().length > 0,
+    ADMIN_PASSWORD_HASH: String(process.env.ADMIN_PASSWORD_HASH || "").trim().length > 0,
+    ADMIN_SESSION_SECRET: String(process.env.ADMIN_SESSION_SECRET || "").trim().length > 0,
   };
   const updated = [];
+  // 서버리스는 대시보드 시크릿만 사용. 로컬 .env 가 번들에 있어도 덮어쓰지 않는다.
+  if (process.env.VERCEL) {
+    return { updated, present, skipped: "vercel_platform_env" };
+  }
+  const envPath = path.join(root, ".env");
   if (!existsSync(envPath)) return { updated, present };
 
   const text = readFileSync(envPath, "utf8").replace(/^\uFEFF/, "");

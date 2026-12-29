@@ -18,10 +18,24 @@ try {
     await import("../server/ordersStore.mjs");
   resetOrdersMemoryCache();
 
+  const virtualEmail = "ops-virtual@example.com";
+  const virtualPerson = {
+    surname: "김",
+    given: "신청",
+    year: 1990,
+    month: 1,
+    day: 15,
+    gender: "female",
+    calendar: "solar",
+  };
   const a = await createCustomerApplication({
     customerName: "신청고객",
     identity: "01099998888",
     productId: "full",
+    email: virtualEmail,
+    emailConfirm: virtualEmail,
+    consentStoreProfile: true,
+    person: virtualPerson,
   });
   assert.ok(a.order.orderNumber);
   assert.equal(a.order.statusLabel, "신청 접수");
@@ -33,6 +47,10 @@ try {
       customerName: "신청고객",
       identity: "010-9999-8888",
       productId: "full",
+      email: virtualEmail,
+      emailConfirm: virtualEmail,
+      consentStoreProfile: true,
+      person: virtualPerson,
     });
   } catch (cause) {
     dupOk = cause.status === 409 && Boolean(cause.existingOrderNumber);
