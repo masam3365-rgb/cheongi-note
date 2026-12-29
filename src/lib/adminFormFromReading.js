@@ -142,7 +142,7 @@ export function isAdminDraftReady(draft) {
   return true;
 }
 
-function draftToPersonPayload(draft) {
+export function draftToPersonPayload(draft) {
   const unknownTime = Boolean(draft.unknownTime || draft.hour === "" || draft.hour == null);
   const { surnameHanja, givenHanja } = resolvedAdminHanja(draft);
   return {

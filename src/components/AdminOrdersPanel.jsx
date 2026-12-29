@@ -363,7 +363,7 @@ function BirthFields({ title, value, onChange }) {
 /**
  * 관리자 주문 목록·상태·사주풀이 불러오기. 로그인 세션 필요.
  */
-export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
+export default function AdminOrdersPanel({ authed, onGenerateFromOrder, variant = "orders", onOpenDirect }) {
   const [orders, setOrders] = useState([]);
   const [statuses, setStatuses] = useState([]);
   const [orderTypes, setOrderTypes] = useState(ORDER_TYPE_FALLBACK);
@@ -380,6 +380,8 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
   const [filterDate, setFilterDate] = useState("");
   const [filterPaid, setFilterPaid] = useState("");
   const [filterMethod, setFilterMethod] = useState("");
+  const [filterSource, setFilterSource] = useState("");
+  const [showTechDetails, setShowTechDetails] = useState(false);
   const [bankForm, setBankForm] = useState({
     bankTransferEnabled: false,
     bankName: "",
@@ -754,10 +756,10 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
       startEdit(item);
       return;
     }
+    onOpenDirect?.();
     onGenerateFromOrder?.(item);
-    setMessage(`주문 ${item.orderNumber} 정보를 보고서 폼에 불러왔습니다. 아래에서 생성·인쇄하세요.`);
+    setMessage(`주문 ${item.orderNumber} 정보를 바로 제작 화면에 불러왔습니다.`);
     setDetailId(item.id);
-    document.getElementById("admin-report-compose")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const detail = orders.find((o) => o.id === detailId) || null;
@@ -770,6 +772,10 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     if (filterPaid === "paid" && !item.paymentConfirmed && item.paymentKind !== "none") return false;
     if (filterPaid === "unpaid" && (item.paymentConfirmed || item.paymentKind === "none")) return false;
     if (filterMethod && (item.paymentMethod || "") !== filterMethod) return false;
+    const isDirect = item.source === "admin_direct" || item.source === "admin";
+    if (filterSource === "direct" && !isDirect) return false;
+    if (filterSource === "homepage" && isDirect) return false;
+    if (variant === "pdfs" && !item.pdfPrepared && !isDirect) return false;
     return true;
   });
 
@@ -802,8 +808,16 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
     <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs tracking-[0.22em] text-gold/90">주문·진행 상태</p>
-          <h3 className="mt-1 font-serif text-xl text-cream">직접 신청 고객 등록 · 신청 목록</h3>
+          <p className="text-xs tracking-[0.22em] text-gold/90">
+            {variant === "settings" ? "결제·계좌" : variant === "pdfs" ? "PDF 기록" : "주문 관리"}
+          </p>
+          <h3 className="mt-1 font-serif text-xl text-cream">
+            {variant === "settings"
+              ? "결제 및 환경설정"
+              : variant === "pdfs"
+                ? "PDF 제작 내역"
+                : "고객 주문 관리"}
+          </h3>
         </div>
         <button
           type="button"
@@ -813,7 +827,20 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           새로고침
         </button>
       </div>
-      {persistHint ? <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p> : null}
+      {variant === "settings" ? (
+        <button
+          type="button"
+          onClick={() => setShowTechDetails((v) => !v)}
+          className="mt-2 text-xs text-mist/70 underline"
+        >
+          {showTechDetails ? "저장 방식 설명 숨기기" : "저장 방식 자세히"}
+        </button>
+      ) : null}
+      {variant === "settings" && showTechDetails && persistHint ? (
+        <p className="mt-2 text-xs leading-5 text-mist/80">{persistHint}</p>
+      ) : null}
+      {variant === "settings" ? (
+      <>
       <form onSubmit={saveBankSettings} className="mt-4 rounded-2xl border border-gold/20 bg-night/30 p-4">
         <p className="text-xs tracking-[0.2em] text-gold/80">계좌이체 안내</p>
         <h4 className="mt-1 font-serif text-lg text-cream">입금 계좌 등록</h4>
@@ -887,7 +914,10 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           {salesSummary.excludedAdminTest ? ` · 관리자 테스트 ${salesSummary.excludedAdminTest}건 제외` : ""}
         </p>
       ) : null}
+      </>
+      ) : null}
 
+      {variant === "orders" ? (
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm text-mist">
           신청자 이름
@@ -1064,8 +1094,12 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           ) : null}
         </div>
       </form>
+      ) : null}
 
-      {message ? <p className="mt-3 text-sm text-gold/90">{message}</p> : null}
+      {variant !== "settings" && message ? <p className="mt-3 text-sm text-gold/90">{message}</p> : null}
+
+      {variant !== "settings" ? (
+      <>
 
       <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         <label className="text-xs text-mist">
@@ -1135,6 +1169,18 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           </select>
         </label>
         <label className="text-xs text-mist">
+          기록 구분
+          <select
+            value={filterSource}
+            onChange={(e) => setFilterSource(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-white/15 bg-night/50 px-3 py-2 text-cream"
+          >
+            <option value="">전체</option>
+            <option value="homepage">홈페이지·고객 신청</option>
+            <option value="direct">직접 제작</option>
+          </select>
+        </label>
+        <label className="text-xs text-mist">
           결제 방식
           <select
             value={filterMethod}
@@ -1189,7 +1235,13 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
                   </p>
                   <p className="mt-1 text-xs text-mist/70">
                     신청 {String(item.appliedAt || "").slice(0, 16).replace("T", " ")}
-                    {item.source === "customer" ? " · 사이트신청" : item.source ? ` · ${item.source}` : ""}
+                    {item.source === "admin_direct"
+                      ? " · 직접 제작"
+                      : item.source === "customer"
+                        ? " · 사이트신청"
+                        : item.source
+                          ? ` · ${item.source}`
+                          : ""}
                     {` · ${item.orderTypeLabel || "홈페이지 결제"}`}
                     {item.countsTowardSales ? "" : " · 매출 제외"}
                   </p>
@@ -1589,6 +1641,8 @@ export default function AdminOrdersPanel({ authed, onGenerateFromOrder }) {
           })
         )}
       </ul>
+      </>
+      ) : null}
     </div>
   );
 }

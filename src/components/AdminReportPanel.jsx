@@ -3,6 +3,7 @@ import AdminHanjaNameFields from "./AdminHanjaNameFields.jsx";
 import AdminOrdersPanel from "./AdminOrdersPanel.jsx";
 import AdminReviewsPanel from "./AdminReviewsPanel.jsx";
 import {
+  draftToPersonPayload,
   emptyAdminDraft,
   isAdminDraftReady,
   normalizeAdminPayload,
@@ -18,6 +19,43 @@ import {
 } from "../lib/analysisYear.js";
 import { BIRTH_PLACES } from "../lib/birthPlaces.js";
 import { CUSTOM_CATALOG } from "../lib/customFortune.js";
+
+const ADMIN_TABS = [
+  { id: "direct", label: "고객 운세 바로 제작", hash: "#admin" },
+  { id: "orders", label: "고객 주문 관리", hash: "#admin-orders" },
+  { id: "pdfs", label: "PDF 제작 내역", hash: "#admin-pdfs" },
+  { id: "settings", label: "결제 및 환경설정", hash: "#admin-settings" },
+];
+
+const ORDER_PATHS = [
+  { id: "threads", label: "스레드", orderType: "threads" },
+  { id: "daangn", label: "당근", orderType: "daangn" },
+  { id: "kmong", label: "크몽", orderType: "kmong" },
+  { id: "homepage", label: "홈페이지", orderType: "homepage" },
+  { id: "other", label: "기타", orderType: "other" },
+];
+
+const PAYMENT_STATES = [
+  { id: "external", label: "외부 결제 확인" },
+  { id: "bank", label: "입금 확인" },
+  { id: "complimentary", label: "무료 제공" },
+  { id: "unpaid", label: "미결제" },
+];
+
+const PRODUCT_CHOICES = [
+  { id: "single", label: "8,000원 · 1가지 개별" },
+  { id: "triple", label: "19,000원 · 3가지 맞춤" },
+  { id: "full", label: "29,000원 · 풀 패키지" },
+  { id: "dual", label: "55,000원 · 2인 종합·궁합" },
+];
+
+function tabFromHash() {
+  const hash = String(window.location.hash || "");
+  if (hash.startsWith("#admin-orders")) return "orders";
+  if (hash.startsWith("#admin-pdfs")) return "pdfs";
+  if (hash.startsWith("#admin-settings")) return "settings";
+  return "direct";
+}
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -90,6 +128,12 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const [partnerDraft, setPartnerDraft] = useState(emptyAdminDraft);
   const [orderSeedToken, setOrderSeedToken] = useState(0);
   const [linkedOrderId, setLinkedOrderId] = useState("");
+  const [workspaceTab, setWorkspaceTab] = useState(tabFromHash);
+  const [orderPath, setOrderPath] = useState("threads");
+  const [paymentState, setPaymentState] = useState("external");
+  const [contactEmail, setContactEmail] = useState("");
+  const [consentOk, setConsentOk] = useState(false);
+  const [pairBond, setPairBond] = useState("dating");
 
   const yearQuick = useMemo(() => analysisYearQuickPicks(), []);
   const analysisYearOptions = useMemo(() => listAnalysisYears(), []);
@@ -98,7 +142,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   const draftReady = isAdminDraftReady(draft);
   const partnerReady = isAdminDraftReady(partnerDraft);
   const dualReady = product !== "dual" || partnerReady;
-  const canGenerate = Boolean(authed && draftReady && dualReady && !busy);
+  const canGenerate = Boolean(authed && draftReady && dualReady && consentOk && !busy);
   const maxTopics =
     product === "single" ? 1 : product === "triple" ? 3 : product === "dual" ? 0 : CUSTOM_CATALOG.length;
 
@@ -143,8 +187,9 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     setLinkedOrderId(order.id || "");
     setOrderSeedToken((n) => n + 1);
     setMessage(
-      `주문 ${order.orderNumber}(${order.productLabel || nextProduct}) 정보를 불러왔습니다. 「유료 보고서 생성」을 누르세요.`,
+      `주문 ${order.orderNumber}(${order.productLabel || nextProduct}) 정보를 불러왔습니다. 「맞춤 운세 PDF 바로 생성」을 누르세요.`,
     );
+    chooseTab("direct");
   }
 
   const selectionHint = useMemo(() => {
@@ -168,6 +213,18 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   useEffect(() => {
     refreshSession();
   }, [refreshSession]);
+
+  useEffect(() => {
+    const onHash = () => setWorkspaceTab(tabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function chooseTab(id) {
+    const tab = ADMIN_TABS.find((item) => item.id === id) || ADMIN_TABS[0];
+    setWorkspaceTab(tab.id);
+    if (window.location.hash !== tab.hash) window.location.hash = tab.hash;
+  }
 
   function patchDraft(patch) {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -247,7 +304,7 @@ export default function AdminReportPanel({ form = null, reading = null }) {
       setPassword("");
       setOpenLogin(false);
       setAuthed(true);
-      setMessage("관리자 로그인되었습니다. 아래 명식을 입력한 뒤 전체 보고서를 생성할 수 있습니다. (무료 요약 불필요)");
+        setMessage("관리자 로그인되었습니다. 「고객 운세 바로 제작」에서 PDF를 만들 수 있습니다.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "로그인 요청 실패");
     } finally {
@@ -296,6 +353,10 @@ export default function AdminReportPanel({ form = null, reading = null }) {
   async function generateReport({ asPdf } = {}) {
     if (!authed) {
       setMessage("관리자 로그인이 필요합니다.");
+      return;
+    }
+    if (!consentOk) {
+      setMessage("개인정보 처리 및 보고서 제작 동의를 확인해 주세요.");
       return;
     }
     if (!draftReady) {
@@ -401,6 +462,75 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     );
   }
 
+  async function saveDirectRecord() {
+    if (!authed) {
+      setMessage("관리자 로그인이 필요합니다.");
+      return;
+    }
+    if (!consentOk) {
+      setMessage("개인정보 처리 및 보고서 제작 동의를 확인해 주세요.");
+      return;
+    }
+    if (!draftReady || !dualReady) {
+      setMessage("고객 출생정보를 먼저 입력해 주세요.");
+      return;
+    }
+    const path = ORDER_PATHS.find((item) => item.id === orderPath) || ORDER_PATHS[0];
+    const complimentary = paymentState === "complimentary";
+    const orderType = complimentary ? "free_trial" : path.orderType;
+    const paymentMethod =
+      complimentary ? "none" : paymentState === "bank" ? "bank_transfer" : path.orderType === "homepage" ? "latpeed" : "channel";
+    const stateNote = PAYMENT_STATES.find((item) => item.id === paymentState)?.label || "";
+    const person = draftToPersonPayload({
+      ...draft,
+      status: product === "dual" ? (pairBond === "married" ? "married" : "dating") : draft.status,
+    });
+    const payload = {
+      customerName: `${draft.surname}${draft.given}`,
+      identity: `direct${draft.surname}${draft.given}${draft.year}${draft.month}${draft.day}`.replace(/\s/g, ""),
+      productId: product,
+      selected,
+      orderType,
+      paymentMethod,
+      status: "received",
+      source: "admin_direct",
+      channel: path.id,
+      contactEmail: String(contactEmail || "").trim(),
+      concern: draft.concern,
+      person,
+      note: `직접 제작 · ${path.label} · ${stateNote}`,
+    };
+    if (product === "dual") payload.partner = draftToPersonPayload(partnerDraft);
+    if (complimentary) payload.fulfillmentApproved = true;
+    setBusy(true);
+    try {
+      let data;
+      if (linkedOrderId) {
+        data = await api("/api/admin/orders", {
+          method: "PUT",
+          body: JSON.stringify({ id: linkedOrderId, ...payload }),
+        });
+      } else {
+        data = await api("/api/admin/orders", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+      if (!data.ok) {
+        setMessage(data.error || "제작 기록을 저장하지 못했습니다.");
+        return;
+      }
+      if (data.order?.id) setLinkedOrderId(data.order.id);
+      setMessage(
+        `제작 완료로 기록했습니다 (${data.order?.orderNumber || "직접 제작"} · ${stateNote}). 이메일은 보내지 않았습니다. 미결제는 결제 완료로 바꾸지 않았습니다.`,
+      );
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "제작 기록 저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function applySeedFromFreeReading() {
     if (!seed) {
       setMessage("아직 무료 요약 결과가 없습니다. 아래 명식을 직접 입력해도 됩니다.");
@@ -414,17 +544,15 @@ export default function AdminReportPanel({ form = null, reading = null }) {
     <section
       id="admin-panel"
       className="scroll-mt-24 rounded-3xl border border-rose/35 bg-rose/5 p-4 sm:p-6"
-      aria-label="관리자 전체 보고서"
+      aria-label="관리자"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs tracking-[0.22em] text-rose/90">관리자 전용</p>
-          <h3 className="mt-1 font-serif text-xl text-cream sm:text-2xl">전체 보고서 보기</h3>
+          <p className="text-xs tracking-[0.22em] text-rose/90">관리자</p>
+          <h3 className="mt-1 font-serif text-xl text-cream sm:text-2xl">판매 업무</h3>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-mist">
-            서버에서 관리자 세션을 확인한 뒤에만 단품·3종·풀·2인{" "}
-            <strong className="text-cream">유료 전체 보고서</strong>를 생성합니다. 무료 요약만으로는 서버에 고객
-            명식을 남기지 않습니다. 고객이 신청 시 ‘보고서용 정보 저장’에 동의한 경우에만 성명·출생정보·질문이 주문에
-            함께 저장되며, 신청 목록에서 불러와 보고서를 만들 수 있습니다.
+            스레드·당근·크몽 등 외부 주문은 <strong className="text-cream">고객 운세 바로 제작</strong>에서 입력하고 PDF를
+            만듭니다. 홈페이지 신청·입금 확인은 주문 관리에서 다룹니다. 동양 10대 역학과 서양 점성학 계산은 그대로입니다.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -474,12 +602,54 @@ export default function AdminReportPanel({ form = null, reading = null }) {
 
       {authed ? (
         <div className="mt-4 space-y-4">
-          <AdminOrdersPanel authed={authed} onGenerateFromOrder={loadOrderForReport} />
-          <AdminReviewsPanel authed={authed} />
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="tablist" aria-label="관리자 메뉴">
+            {ADMIN_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === tab.id}
+                onClick={() => chooseTab(tab.id)}
+                className={`touch-target rounded-2xl px-3 py-3 text-left text-sm font-medium ${
+                  workspaceTab === tab.id
+                    ? tab.id === "direct"
+                      ? "bg-gold text-night shadow-lg"
+                      : "bg-rose/80 text-cream"
+                    : "border border-white/15 bg-night/40 text-mist"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
+          {workspaceTab === "orders" ? (
+            <AdminOrdersPanel
+              authed={authed}
+              variant="orders"
+              onGenerateFromOrder={loadOrderForReport}
+              onOpenDirect={() => chooseTab("direct")}
+            />
+          ) : null}
+          {workspaceTab === "pdfs" ? (
+            <AdminOrdersPanel
+              authed={authed}
+              variant="pdfs"
+              onGenerateFromOrder={loadOrderForReport}
+              onOpenDirect={() => chooseTab("direct")}
+            />
+          ) : null}
+          {workspaceTab === "settings" ? (
+            <>
+              <AdminOrdersPanel authed={authed} variant="settings" onGenerateFromOrder={loadOrderForReport} />
+              <AdminReviewsPanel authed={authed} />
+            </>
+          ) : null}
+
+          {workspaceTab === "direct" ? (
           <div id="admin-report-compose" className="scroll-mt-28 rounded-2xl border border-white/10 bg-night/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs tracking-[0.18em] text-gold">보고서용 명식 (무료 요약 불필요)</p>
+              <p className="text-xs tracking-[0.18em] text-gold">고객 운세 바로 제작</p>
               {seed ? (
                 <button
                   type="button"
@@ -491,6 +661,52 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               ) : null}
             </div>
             <div className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-mist">
+                  주문 경로
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={orderPath}
+                    onChange={(e) => setOrderPath(e.target.value)}
+                  >
+                    {ORDER_PATHS.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-mist">
+                  결제 상태
+                  <select
+                    className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                    value={paymentState}
+                    onChange={(e) => setPaymentState(e.target.value)}
+                  >
+                    {PAYMENT_STATES.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="상품 선택">
+                {PRODUCT_CHOICES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={product === item.id}
+                    onClick={() => chooseProduct(item.id)}
+                    className={`touch-target rounded-full px-4 py-2 text-sm ${
+                      product === item.id ? "bg-gold text-night" : "border border-white/15 text-mist"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-mist/80">{selectionHint}</p>
               <AdminHanjaNameFields value={draft} onChange={(next) => setDraft(next)} />
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-xs text-mist">
@@ -646,18 +862,35 @@ export default function AdminReportPanel({ form = null, reading = null }) {
                 </select>
               </label>
               </div>
-            </div>
-          </div>
 
-          <label className="block rounded-2xl border border-white/10 bg-night/40 p-4 text-xs text-mist">
-            가장 궁금한 한 가지 (선택 · 최대 500자 · 보고서 생성용. 주문 동의 시에만 신청에 저장됨)
+              <label className="block text-xs text-mist">
+            고객 이메일 (선택 · PDF는 자동으로 보내지 않습니다)
+            <input
+              type="email"
+              className="mt-1 w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              placeholder="선택 입력"
+            />
+          </label>
+              <label className="block rounded-2xl border border-white/10 bg-night/40 p-4 text-xs text-mist">
+            고객 맞춤 질문 (선택 · 최대 500자)
             <textarea
               className="mt-2 min-h-[5.5rem] w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
               maxLength={500}
               value={draft.concern || ""}
               onChange={(e) => patchDraft({ concern: e.target.value.slice(0, 500) })}
-              placeholder="고객이 가장 궁금한 한 가지 (선택)"
+              placeholder="고객이 가장 궁금한 한 가지"
             />
+          </label>
+          <label className="flex items-start gap-2 text-sm text-cream">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={consentOk}
+              onChange={(e) => setConsentOk(e.target.checked)}
+            />
+            개인정보 처리 및 보고서 제작에 필요한 동의를 확인했습니다.
           </label>
 
           <div className="rounded-2xl border border-white/10 bg-night/40 p-4">
@@ -707,28 +940,19 @@ export default function AdminReportPanel({ form = null, reading = null }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="보고서 구성">
-            {[
-              ["full", "풀 패키지"],
-              ["triple", "3가지 맞춤"],
-              ["single", "개별 운세"],
-              ["dual", "2인 종합·궁합"],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={product === id}
-                onClick={() => chooseProduct(id)}
-                className={`touch-target rounded-full px-4 py-2 text-sm ${
-                  product === id ? "bg-gold text-night" : "border border-white/15 text-mist"
-                }`}
+          {product === "dual" ? (
+            <label className="text-xs text-mist">
+              두 사람의 관계
+              <select
+                className="mt-1 w-full max-w-xs rounded-xl border border-white/15 bg-night px-3 py-2 text-sm text-cream"
+                value={pairBond}
+                onChange={(e) => setPairBond(e.target.value)}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <p className="text-sm text-mist">{selectionHint}</p>
+                <option value="dating">연인</option>
+                <option value="married">부부</option>
+              </select>
+            </label>
+          ) : null}
 
           {product === "dual" ? (
             <div className="rounded-2xl border border-gold/25 bg-gold/5 p-4 space-y-3">
@@ -904,15 +1128,39 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               onClick={() => generateReport({ asPdf: false })}
               className="touch-target rounded-full bg-gold px-4 py-2 text-sm font-medium text-night disabled:opacity-40"
             >
-              보고서 생성·열람
+              맞춤 운세 PDF 바로 생성
             </button>
             <button
               type="button"
-              disabled={busy || !authed || (!draftReady && !reportHtml)}
-              onClick={() => generateReport({ asPdf: true })}
+              disabled={!reportHtml}
+              onClick={() => document.getElementById("admin-full-report")?.scrollIntoView({ behavior: "smooth", block: "start" })}
               className="touch-target rounded-full border border-gold/50 px-4 py-2 text-sm text-gold disabled:opacity-40"
             >
-              인쇄·PDF 저장
+              PDF 미리보기
+            </button>
+            <button
+              type="button"
+              disabled={!reportHtml}
+              onClick={saveHtmlFile}
+              className="touch-target rounded-full border border-white/20 px-4 py-2 text-sm text-mist disabled:opacity-40"
+            >
+              PDF 저장
+            </button>
+            <button
+              type="button"
+              disabled={!reportHtml}
+              onClick={printReport}
+              className="touch-target rounded-full border border-gold/50 px-4 py-2 text-sm text-gold disabled:opacity-40"
+            >
+              PDF 인쇄
+            </button>
+            <button
+              type="button"
+              disabled={busy || !authed || !draftReady || !consentOk}
+              onClick={saveDirectRecord}
+              className="touch-target rounded-full border border-rose/40 px-4 py-2 text-sm text-rose disabled:opacity-40"
+            >
+              제작 완료
             </button>
           </div>
           {draftReady ? (
@@ -920,16 +1168,20 @@ export default function AdminReportPanel({ form = null, reading = null }) {
               명식 준비됨 · {draft.surname}
               {draft.given} · {draft.calendar === "lunar" ? "음력" : "양력"} {draft.year}-{draft.month}-{draft.day}
               {draft.unknownTime ? " · 시 미상" : ` · ${draft.hour}:${String(draft.minute || 0).padStart(2, "0")}`}
+              {consentOk ? "" : " · 동의 확인 후 생성됩니다"}
             </p>
           ) : (
-            <p className="text-sm text-mist">성·이름·생년월일·성별을 입력하면 생성 버튼이 활성화됩니다.</p>
+            <p className="text-sm text-mist">성명·생년월일·성별과 동의를 입력하면 생성 버튼이 활성화됩니다.</p>
           )}
+            </div>
+          </div>
+          ) : null}
         </div>
       ) : null}
 
       {message ? <p className="mt-3 text-sm text-gold">{message}</p> : null}
 
-      {reportHtml ? (
+      {authed && reportHtml ? (
         <div id="admin-full-report" className="mt-5 scroll-mt-24 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-cream">
