@@ -13,7 +13,7 @@ import {
   SiderealTime,
   SunPosition,
   e_tilt,
-} from "astronomy-engine";
+} from "./astronomyEngine.js";
 import { resolveBirthPlace } from "./birthPlaces.js";
 import { DISAMBIGUATION, koreaCivilToUtc } from "./koreaCivilTime.js";
 import { buildWesternAstrology } from "./westernAstrology.js";
