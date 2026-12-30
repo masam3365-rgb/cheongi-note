@@ -378,6 +378,10 @@ export function mergeSparseBodies(bodies, softLimit = MERGE_SOFT) {
       continue;
     }
     const prev = out[out.length - 1];
+    if (/month-pack/.test(prev) || /month-pack/.test(body)) {
+      out.push(body);
+      continue;
+    }
     const pw = estimateBodyWeight(prev);
     const bw = estimateBodyWeight(body);
     const combined = pw + bw;

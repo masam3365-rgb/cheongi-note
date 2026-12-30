@@ -654,6 +654,12 @@ function cautionLines(item, reading) {
   }
   const riskLimit = item.id === "newyear" || item.id === "retirement" ? 1 : 2;
   (reading.guide?.risks || []).slice(0, riskLimit).forEach((risk) => {
+    if (
+      item.id === "career" &&
+      /금전|송금|보증|투자/.test(`${risk.title || ""}${risk.warning || ""}`)
+    ) {
+      return;
+    }
     if (risk?.warning) lines.push(`${risk.title || "주의"}: ${risk.warning}`);
     const remedy = String(risk?.remedy || "");
     if (remedy && !/(동북|서남|서북|동남|생문|사문|개문).{0,16}(쪽|방향|벽|두지|두고)/.test(remedy)) {

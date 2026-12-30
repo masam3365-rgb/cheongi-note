@@ -321,15 +321,17 @@ function renderRemedyCompareTable(rows) {
 
 function buildCareerGuidePages(reading, partLabel) {
   const chart = reading.chart;
-  const play = buildCareerPlaybook(chart, { situation: resolveLifeSituation(reading, reportHtmlOptions.analysisYear) });
+  const sitNow = resolveLifeSituation(reading, reportHtmlOptions.analysisYear);
+  const play = buildCareerPlaybook(chart, { situation: sitNow });
   const pt = withTopic("career");
+  const oc = (text) => overlayCareerYearText(text, sitNow);
   const pages = [];
   const senior = seniorLife(reading);
   if (compactPaidLayout()) {
     return mergeSparseBodies(
       [
         sectionBlocks(`${partLabel} · ${senior ? "일거리·부업 참고" : "진로 지침서"}`, "진로", [
-          `<div class="evidence"><h3>핵심</h3>${pt(play.primaryIntro)}</div>`,
+          `<div class="evidence"><h3>핵심</h3>${pt(oc(play.primaryIntro))}</div>`,
           card(
             senior ? "경험을 나눌 수 있는 방향" : "1순위 분야",
             senior
@@ -345,7 +347,7 @@ function buildCareerGuidePages(reading, partLabel) {
                   "이미 들어오는 이체와 생활비를 먼저 맞추고, 새 일은 무리하지 않는 시간부터 보세요. 가족·여가와 겹치는 날은 새 일을 열지 마세요.",
                 ),
               )
-            : card("차선·전공", `${pt(play.secondaryIntro)}${renderFieldBlocks(play.secondaryFields)}${pt(play.majorTipText)}`),
+            : card("차선·전공", `${pt(oc(play.secondaryIntro))}${renderFieldBlocks(play.secondaryFields)}${pt(oc(play.majorTipText))}`),
         ]),
       ],
       1200,
@@ -356,7 +358,7 @@ function buildCareerGuidePages(reading, partLabel) {
   pages.push(
     sectionBlocks(`${partLabel} · 진로 지침서`, "진로", [
       `<div class="evidence"><h3>명리학적 근거 요약</h3>
-      ${pt(play.primaryIntro)}
+      ${pt(oc(play.primaryIntro))}
       ${pt(topicEvidenceGuide("career"))}
     </div>`,
       card("1순위 · 최상위 적성 분야와 현대 추천 직종", renderFieldBlocks(play.primaryFields)),
@@ -370,14 +372,14 @@ function buildCareerGuidePages(reading, partLabel) {
   );
   pages.push(
     sectionBlocks(`${partLabel} · 진로 차선·전공`, "진로", [
-      `<div class="evidence"><h3>차선책 안내</h3>${pt(play.secondaryIntro)}</div>`,
+      `<div class="evidence"><h3>차선책 안내</h3>${pt(oc(play.secondaryIntro))}</div>`,
       card("2순위 · 안정 성취 직종 (중위급)", renderFieldBlocks(play.secondaryFields)),
       senior
         ? card(
             "은퇴 후 참고",
             pt("학과 추천 대신 생활비·부업·재취업 속도만 적습니다."),
           )
-        : card("대학 전공 선택 팁", pt(play.majorTipText)),
+        : card("대학 전공 선택 팁", pt(oc(play.majorTipText))),
       card(
         "이번 주 실천",
         pt(
@@ -2003,7 +2005,13 @@ function concernTextOf(reading) {
 function hiringCopyContext(reading = reportSubject) {
   const q = concernTextOf(reading || {});
   const role = String(reading?.profile?.role || "");
-  return role === "seeker" || /취업|구직|입사|채용|첫 직장/.test(q);
+  const topic = String(reportHtmlOptions.topicId || "");
+  if (topic === "wealth" || topic === "business") return false;
+  return (
+    role === "seeker" ||
+    topic === "career" ||
+    /취업|구직|입사|채용|첫 직장|직장운|이직운|성공운/.test(q)
+  );
 }
 
 function displayCareerTitle(reading) {
@@ -2899,7 +2907,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
       intro ? p(intro) : "",
     )}${cards.join("")}${extras.join("")}</div>`;
   };
-  const monthChunk = compactPaidLayout() ? 6 : 3;
+  const monthChunk = (data.topics || []).length >= 3 ? 2 : 3;
   const firstHalfGroups = [];
   for (let i = 0; i < firstMonthRows.length; i += monthChunk) {
     firstHalfGroups.push(firstMonthRows.slice(i, i + monthChunk));
@@ -3002,7 +3010,7 @@ function buildConcernDeepBodies(reading, analysisYear) {
     ...monthCardsSecond,
     yearOppCard,
   ];
-  const page2Bodies = mergeSparseBodies(monthBodies, 980);
+  const page2Bodies = monthBodies;
   const page3YearsA = `<div data-keep-apart="1">${sectionBlocks(
     `맞춤 심층 · ${data.outlook.rangeLabel}`,
     "맞춤3",

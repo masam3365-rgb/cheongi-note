@@ -803,7 +803,19 @@ const TAIL = {
   nameology: "이름의 길흉을 단정하는 말은 아닙니다.",
 };
 
-const CAREER_INTENTS = ["jobChange", "hiring", "promotion", "leave", "workplace"];
+const CAREER_INTENTS = ["jobChange", "hiring", "promotion", "leave", "workplace", "career"];
+
+function easeCareerShiLabel(text, voice) {
+  if (!CAREER_INTENTS.includes(voice) && voice !== "seeker") return String(text || "");
+  return String(text || "")
+    .replace(/평판과 충동 지출을 함께 볼 단계/g, "평판과 말이 앞서기 쉬운 단계")
+    .replace(/서류가 돈을 돕는 단계/g, "서류가 자리를 돕는 단계")
+    .replace(/금액이 따라오는 단계/g, "결과가 따라오는 단계")
+    .replace(/지출과 고집이 커지는 단계/g, "일정과 고집이 커지는 단계")
+    .replace(/정리·정산이 이득인 단계/g, "정리·마감이 이득인 단계")
+    .replace(/반복 약속·계약을 정리하는 단계/g, "쓰지 않을 약속을 정리하는 단계")
+    .replace(/충동 지출/g, "급한 결정");
+}
 
 function voiceOf(topic) {
   if (!topic) return "general";
@@ -827,6 +839,9 @@ export function detectCareerIntents(concern) {
   const specific = found.length > 0;
   if (/직장운/.test(text) || (!specific && /직장|업무|회사/.test(text) && !/취업|구직|지원서|면접|직장을 찾/.test(text))) {
     found.push({ id: "workplace", title: "직장운" });
+  }
+  if (/성공운/.test(text) && !found.some((row) => ["hiring", "jobChange", "leave", "workplace"].includes(row.id))) {
+    found.push({ id: "career", title: "성공운" });
   }
   return found;
 }
@@ -984,9 +999,10 @@ function breathFor(voice, m) {
   if (
     ["career", "stay", "jobChange", "hiring", "promotion", "leave", "workplace", "seeker", "left"].includes(
       voice,
-    ) && DISHI_WORK[m?.diShi]
+    )
   ) {
-    return DISHI_WORK[m.diShi];
+    if (DISHI_WORK[m?.diShi]) return DISHI_WORK[m.diShi];
+    return easeCareerShiLabel(easy, voice);
   }
   return easy;
 }
@@ -1242,8 +1258,8 @@ export function conclusionLines(topic, ctx) {
   const basis = master
     ? `역학 근거: 일간은 ${master}입니다.${nature ? ` ${nature}` : ""}${monthGod}${ctx.cycleLabel ? ` ${ctx.year}년은 ${ctx.cycleLabel} 안입니다.` : ""} 기회·주의 달은 계산된 월운 순위와 그달 십성·12운성으로만 골랐습니다.`
     : `역학 근거: ${ctx.year}년 월운·세운의 십성과 12운성으로만 읽습니다.`;
-  const openLabel = String(best[0]?.diShiEasy || best[0]?.diShi || "");
-  const slowLabel = String(hard[0]?.diShiEasy || hard[0]?.diShi || "");
+  const openLabel = easeCareerShiLabel(best[0]?.diShiEasy || best[0]?.diShi || "", voice);
+  const slowLabel = easeCareerShiLabel(hard[0]?.diShiEasy || hard[0]?.diShi || "", voice);
   const openShi = String(best[0]?.diShi || "");
   const slowShi = String(hard[0]?.diShi || "");
   const restFlow = /쇠|병|사|묘|절|태|양/;
@@ -1707,8 +1723,10 @@ function yearQuestionLine(topic, row, chart, ctx, tone, score) {
     편관: "갑작스러운 일거리는 시간과 대가를 글로 남긴 뒤에만 받으세요.",
   };
   const voiceNow = audienceVoice(topic, ctx);
-  if (voiceNow === "hiring" || voiceNow === "seeker") {
-    basis.겁재 = "지원이 한 주에 몰리기 쉬운 해로 읽습니다.";
+  if (voiceNow === "hiring" || voiceNow === "seeker" || CAREER_INTENTS.includes(voiceNow)) {
+    basis.겁재 = voiceNow === "hiring" || voiceNow === "seeker"
+      ? "지원이 한 주에 몰리기 쉬운 해로 읽습니다."
+      : "한 주에 일이 몰리기 쉬운 해로 읽습니다.";
   }
   const watchByVoice = {
     hiring: {
