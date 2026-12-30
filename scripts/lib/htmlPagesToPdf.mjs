@@ -158,9 +158,10 @@ async function planBalancedDenseSplits(page) {
 
     const heights = units.map((el) => el.getBoundingClientRect().height + 12);
     const total = heights.reduce((a, b) => a + b, 0);
-    if (total <= available * 0.9) return null;
-
     const htmls = units.map((el) => el.outerHTML);
+    const monthish = htmls.some((h) => /month-pack|월\s*·/.test(h) || (/class="card"/.test(h) && /\d+월/.test(h)));
+    // 높이 측정이 짧아도 월 카드는 넘치면 반드시 나눈다. 한 장에 넣으면 6·12월이 잘린다.
+    if (!monthish && total <= available * 0.9) return null;
 
     /** 탐욕 패킹: 인덱스 구간으로 관리해 높이 재계산 가능 */
     const isHead = (html) => {
@@ -193,6 +194,13 @@ async function planBalancedDenseSplits(page) {
     }
     packs.push({ start, end: htmls.length, h });
 
+    if (monthish && packs.length < 2 && htmls.length >= 2) {
+      const mid = Math.ceil(htmls.length / 2);
+      packs.length = 0;
+      packs.push({ start: 0, end: mid, h: heights.slice(0, mid).reduce((a, b) => a + b, 0) });
+      packs.push({ start: mid, end: htmls.length, h: heights.slice(mid).reduce((a, b) => a + b, 0) });
+    }
+
     // 마지막 묶음이 얇으면 직전에서 자식을 넘겨 균형
     if (packs.length >= 2) {
       for (let guard = 0; guard < 16; guard += 1) {
@@ -209,10 +217,10 @@ async function planBalancedDenseSplits(page) {
         last.start = moveIdx;
         last.h += moveH;
       }
-      // 그래도 마지막이 40% 미만이면 직전에 흡수(여백 압축으로 1장 수납)
+      // 월 카드는 높이 측정이 짧아 재흡수하면 마지막 달이 잘린다. 흡수하지 않는다.
       const last = packs[packs.length - 1];
       const prev = packs[packs.length - 2];
-      if (last && prev && last.h < fit * 0.4 && prev.h + last.h <= fit) {
+      if (!monthish && last && prev && last.h < fit * 0.4 && prev.h + last.h <= fit * 0.82) {
         prev.end = last.end;
         prev.h += last.h;
         packs.pop();
@@ -361,7 +369,11 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       await page.emulateMediaType("print");
       const ratio = await unclippedRatio(page);
       const candidate = applyZoom(chunk, 1);
-      if (ratio <= 1 || depth >= 3) {
+      if (ratio <= 1) {
+        fitted.push(candidate);
+        return;
+      }
+      if (depth >= 5) {
         fitted.push(candidate);
         return;
       }
@@ -789,7 +801,7 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
             if (pieceIdx.length > 1) {
               pieceIdx = await usablePageIndices(probe, pieceBuf);
             }
-            if (pieceIdx.length > 1) pieceIdx = [pieceIdx[0]];
+            if (pieceIdx.length > 1 && !/month-pack|\d+\s*월/.test(piece)) pieceIdx = [pieceIdx[0]];
             const copied = await merged.copyPages(piecePart, pieceIdx);
             copied.forEach((p) => merged.addPage(p));
           }
@@ -803,7 +815,7 @@ export async function htmlPagesToMergedPdf(browser, fullHtml, opts = {}) {
         indices = [indices[0]];
       } else if (indices.length > 1) {
         indices = await usablePageIndices(probe, buf);
-        if (indices.length > 1) indices = [indices[0]];
+        if (indices.length > 1 && !/month-pack|\d+\s*월/.test(chunk)) indices = [indices[0]];
       }
       const copied = await merged.copyPages(part, indices);
       copied.forEach((p) => merged.addPage(p));

@@ -1681,6 +1681,10 @@ td, th {
     break-after: avoid !important;
     page-break-after: avoid !important;
   }
+  .month-pack .card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
   /* keep-block 전체 avoid는 과대 시 Chromium이 무시·공백을 만듦 — 제목만 본문과 묶음 */
   .keep-block {
     break-inside: auto !important;
@@ -1996,6 +2000,12 @@ function concernTextOf(reading) {
   return String(reading?.concern || reading?.concernAdvice?.concern || reportHtmlOptions.concern || "");
 }
 
+function hiringCopyContext(reading = reportSubject) {
+  const q = concernTextOf(reading || {});
+  const role = String(reading?.profile?.role || "");
+  return role === "seeker" || /취업|구직|입사|채용|첫 직장/.test(q);
+}
+
 function displayCareerTitle(reading) {
   return careerQuestionTitle(concernTextOf(reading), { role: reading?.profile?.role || "" });
 }
@@ -2148,9 +2158,11 @@ function reportIntroPage(reading, pageNo, options = {}) {
               ),
           p("전체 분량은 총 __TOTAL_PAGES__페이지입니다. 명식과 선택 구성에 따라 달라지며, 아래 목차와 바닥글 쪽수가 실제 구성과 같습니다."),
           p(
-            options.mode === "single" && !/재물/.test(String(options.singleTopicTitle || ""))
-              ? "점수 읽는 법: 종합 세운·월운은 한 해 흐름을 나눈 참고입니다. 합격·계약·수익의 근거가 아닙니다."
-              : "점수 읽는 법: ‘종합 세운·종합 월운’과 ‘재물·직업·대인 전용 지수’는 같은 점수를 주제로 나눈 참고입니다. 실제 송금·투자·계약의 근거가 아닙니다.",
+            hiringCopyContext(reading)
+              ? "점수 읽는 법: 종합 세운·월운은 한 해 흐름을 나눈 참고입니다. 합격·채용의 근거가 아닙니다."
+              : options.mode === "single" && !/재물/.test(String(options.singleTopicTitle || ""))
+                ? "점수 읽는 법: 종합 세운·월운은 한 해 흐름을 나눈 참고입니다. 합격·계약·수익의 근거가 아닙니다."
+                : "점수 읽는 법: ‘종합 세운·종합 월운’과 ‘재물·직업·대인 전용 지수’는 같은 점수를 주제로 나눈 참고입니다. 실제 송금·투자·계약의 근거가 아닙니다.",
           ),
           p(yongsinSummary(reading.chart).layerNote, { plain: true }),
           p(
@@ -2945,7 +2957,9 @@ function buildConcernDeepBodies(reading, analysisYear) {
   const outlookTopic =
     (data.topics || []).map((t) => t.title).filter(Boolean).join(" · ") || "적어 주신 질문";
   const outlookIntroLine = p(
-    `${data.outlook.rangeLabel} 각 해를 「${outlookTopic}」 질문과 이었습니다. 점수로 송금·계약을 정하지 마세요.${data.outlook.summary ? ` ${data.outlook.summary}` : ""}`,
+    hiringCopyContext()
+      ? `${data.outlook.rangeLabel} 각 해를 「${outlookTopic}」 질문과 이었습니다. 점수로 합격·채용을 정하지 마세요.${data.outlook.summary ? ` ${data.outlook.summary}` : ""}`
+      : `${data.outlook.rangeLabel} 각 해를 「${outlookTopic}」 질문과 이었습니다. 점수로 송금·계약을 정하지 마세요.${data.outlook.summary ? ` ${data.outlook.summary}` : ""}`,
   );
 
   const yeonhwaCard = solidCard(
@@ -3996,7 +4010,11 @@ function buildYearDetailPages(reading, western) {
     "향후 10년 세운",
     "세운",
     table +
-      p("세운 글자와 재물 점수는 달력 해의 연주 기준입니다. 1월 합충은 입춘 전 글자로 따로 읽습니다. 점수는 사건 확률이나 수익률이 아니며, 송금·계약·투자를 점수로 정하지 마세요.") +
+      p(
+        hiringCopyContext(reading)
+          ? "세운 글자는 달력 해의 연주 기준입니다. 1월 합충은 입춘 전 글자로 따로 읽습니다. 점수는 합격이나 채용을 정하는 근거가 아닙니다."
+          : "세운 글자와 재물 점수는 달력 해의 연주 기준입니다. 1월 합충은 입춘 전 글자로 따로 읽습니다. 점수는 사건 확률이나 수익률이 아니며, 송금·계약·투자를 점수로 정하지 마세요.",
+      ) +
       card(`${startY}~${startY + 4}년`, keysOf(firstHalf)) +
       (secondHalf.length
         ? `<div class="keep-block">${card(`${startY + 5}~${startY + 9}년`, keysOf(secondHalf))}</div>`
@@ -4018,8 +4036,13 @@ function buildMonthDetailPages(reading, opts = {}) {
   const ys = yongsinSummary(reading.chart);
   // 기본 2개월 묶음. 단품 신년 상세 카드는 1개월 1장으로 분할 잔여 빈 장 방지
   const compactMonths = Boolean(opts.compactMonths) || compactPaidLayout();
-  const GROUP = opts.oneMonthPerPage ? 1 : Math.min(6, Number(opts.groupSize) > 0 ? Number(opts.groupSize) : 6);
-  const PAGE_SOFT = opts.oneMonthPerPage ? 900 : compactMonths ? 980 : 1100;
+  const defaultGroup = compactMonths ? 3 : 6;
+  let GROUP = opts.oneMonthPerPage
+    ? 1
+    : compactMonths
+      ? defaultGroup
+      : Math.min(6, Number(opts.groupSize) > 0 ? Number(opts.groupSize) : defaultGroup);
+  const PAGE_SOFT = opts.oneMonthPerPage ? 900 : compactMonths ? 720 : 980;
   const seenHealth = new Set();
   const seenRemedy = new Set();
   const concernText = String(reading.concern || reading.concernAdvice?.concern || reportHtmlOptions.concern || "");
@@ -4033,8 +4056,13 @@ function buildMonthDetailPages(reading, opts = {}) {
     topicId === "marriage" ||
     selected.includes("marriage") ||
     /결혼|인연|연애/.test(concernText);
-  const wealthAsk = topicId === "wealth" || selected.includes("wealth") || /재물|돈|수입|저축/.test(concernText);
-  const careerAsk = topicId === "career" || selected.includes("career") || intents.length > 0;
+  const wealthAsk =
+    topicId === "wealth" ||
+    selected.includes("wealth") ||
+    /재물|돈|수입|저축|금전/.test(concernText);
+  const successAsk = /성공운/.test(concernText) && !hiringAsk;
+  const careerAsk =
+    topicId === "career" || selected.includes("career") || intents.length > 0 || successAsk;
   const careerBranch = hiringAsk
     ? "hiring"
     : jobChangeAsk
@@ -4044,7 +4072,8 @@ function buildMonthDetailPages(reading, opts = {}) {
         : careerAsk
           ? "career"
           : "";
-  const askedCount = [wealthAsk, Boolean(careerBranch), marriageAsk].filter(Boolean).length;
+  const askedCount = [wealthAsk, Boolean(careerBranch) || successAsk, marriageAsk].filter(Boolean).length;
+  if (!opts.oneMonthPerPage && askedCount >= 3) GROUP = Math.min(GROUP, 2);
   const monthFocus =
     askedCount >= 2
       ? "mixed"
@@ -4190,7 +4219,11 @@ function buildMonthDetailPages(reading, opts = {}) {
         monthFocus === "mixed"
           ? [
               wealthAsk ? pt(`재물: ${monthWealthPlain(m)}`) : "",
-              careerBranch ? pt(`${careerLabel}: ${monthCareerPlain(m, careerBranch)}`) : "",
+              careerBranch || successAsk
+                ? pt(
+                    `${successAsk && careerBranch !== "hiring" ? "성공·직장" : careerLabel}: ${monthCareerPlain(m, careerBranch || "career")}`,
+                  )
+                : "",
               marriageAsk ? pt(`결혼·인연: ${monthRelationPlain(m)}`) : "",
             ].filter(Boolean)
           : [
@@ -5309,7 +5342,7 @@ export function generateFullProductHtml(reading, options = {}) {
       pages.push(
         page(
           `${head("관재·안전·갈등 예방 개운", "개운3")}
-        ${(reading.guide.risks || []).map((risk) => card(risk.title, [p(risk.warning), p(`막는 법 · ${risk.remedy}`)].join(""))).join("") || card("예방", p("큰 송금·감정적인 장문·수면 부족을 피하는 것이 부담이 가장 적은 조절입니다."))}
+        ${(reading.guide.risks || []).map((risk) => card(risk.title, [p(risk.warning), p(`막는 법 · ${risk.remedy}`)].join(""))).join("") || card("예방", p(hiringCopyContext(reading) ? "확인되지 않은 공고와 겹치는 면접 일정, 수면 부족을 피하는 것이 부담이 가장 적은 조절입니다." : "큰 송금·감정적인 장문·수면 부족을 피하는 것이 부담이 가장 적은 조절입니다."))}
         ${card("택일 원칙", [p("좋은 날짜보다 준비된 서류·수면·관계가 먼저입니다."), p(pack.lifetime?.summary || "평생 총운의 큰 물줄기를 기억하고, 월운·세운으로 미세 조정하세요.")].join(""))}`,
           ++n,
           "flow",

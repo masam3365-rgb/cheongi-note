@@ -49,11 +49,11 @@ const BAN = {
   business: /질병|수명|수술|발병|수면 리듬|건강운/,
   career: /대출|상환|청구|장부|질병|수명|수술|생활비|부업|자동결제|고정비/,
   jobChange: /취업|합격|승진|채용|구직|대출|상환|청구|장부|질병|수명|수술/,
-  hiring: /이직|승진|합격|대출|상환|청구|장부|질병|수명|수술|인수인계|퇴직|기존 직장|보직|연봉/,
+  hiring: /이직|승진|합격|대출|상환|청구|장부|질병|수명|수술|인수인계|퇴직|기존 직장|보직|연봉|송금|보증|생활비|입금|정산|투자|미수/,
   promotion: /이직|취업|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
   leave: /이직|취업|승진|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
   workplace: /이직|취업|승진|합격|구직|채용|대출|상환|청구|장부|질병|수명|수술/,
-  seeker: /승진|맡은 일|사표|지금 자리|출근|연봉/,
+  seeker: /승진|맡은 일|사표|지금 자리|출근|연봉|송금|보증|생활비/,
   left: /승진|맡은 일|지금 자리|사표|출근|연봉|합격/,
   general: /대출|상환|청구|장부|보증|매출/,
 };
@@ -1242,22 +1242,34 @@ export function conclusionLines(topic, ctx) {
   const basis = master
     ? `역학 근거: 일간은 ${master}입니다.${nature ? ` ${nature}` : ""}${monthGod}${ctx.cycleLabel ? ` ${ctx.year}년은 ${ctx.cycleLabel} 안입니다.` : ""} 기회·주의 달은 계산된 월운 순위와 그달 십성·12운성으로만 골랐습니다.`
     : `역학 근거: ${ctx.year}년 월운·세운의 십성과 12운성으로만 읽습니다.`;
-  const openEasy = best[0]?.diShiEasy ? ` 이 달은 ‘${best[0].diShiEasy}’ 흐름입니다.` : "";
-  const slowEasy = hard[0]?.diShiEasy ? ` 이 달은 ‘${hard[0].diShiEasy}’ 흐름입니다.` : "";
+  const openLabel = String(best[0]?.diShiEasy || best[0]?.diShi || "");
+  const slowLabel = String(hard[0]?.diShiEasy || hard[0]?.diShi || "");
+  const openShi = String(best[0]?.diShi || "");
+  const slowShi = String(hard[0]?.diShi || "");
+  const restFlow = /쇠|병|사|묘|절|태|양/;
+  const strongFlow = /제왕|건록|장생|관대/;
+  const openEasy = openLabel ? ` 이 달은 ‘${openLabel}’ 흐름입니다.` : "";
+  const slowEasy = slowLabel ? ` 이 달은 ‘${slowLabel}’ 흐름입니다.` : "";
   const yearFlow =
     clean(voice, leadFor(topic, ctx.concern, ctx.year, best, hard, voice, ctx), "") ||
     `연간 흐름: ${ctx.year}년 「${topic.title}」은 가벼운 달과 숨 고를 달을 나눠 보시면 됩니다.`;
-  const oppPractice = practiceOf(voice, "open", best[0]?.month, ctx);
-  const slowPractice = practiceOf(voice, "slow", hard[0]?.month, ctx);
+  let oppPractice = practiceOf(voice, "open", best[0]?.month, ctx);
+  let slowPractice = practiceOf(voice, "slow", hard[0]?.month, ctx);
+  if (restFlow.test(openShi) || restFlow.test(openLabel)) {
+    oppPractice = "점수는 참고할 달이지만 흐름은 숨 고르는 쪽이라, 새 결정보다 이미 준비한 일만 이어 가세요.";
+  }
+  if (strongFlow.test(slowShi) || strongFlow.test(slowLabel)) {
+    slowPractice = "속도가 느껴져도 같은 해 안에서는 낮은 편이니, 새 일을 키우지 말고 이미 정한 일정만 지키세요.";
+  }
   const opp = clean(
     voice,
     `기회 시기: ${open} —${openEasy} ${oppPractice}`,
-    `기회 시기: ${open}에는 준비한 일 하나를 진행하세요.`,
+    `기회 시기: ${open}에는 준비한 일 하나를 이어 가세요.`,
   );
   const caution = clean(
     voice,
     `주의 시기: ${slow} —${slowEasy} ${slowPractice}`,
-    `주의 시기: ${slow}에는 큰 결정을 하루 미루세요.`,
+    `주의 시기: ${slow}에는 새 결정보다 이미 정한 일정만 지키세요.`,
   );
   const PREP = {
     hiring: "현실 준비: 이번 주는 지원서 한 장과 면접에서 말할 경험 세 가지만 다듬으세요. 자격 서류가 있으면 빠진 칸만 확인합니다.",
@@ -1695,6 +1707,9 @@ function yearQuestionLine(topic, row, chart, ctx, tone, score) {
     편관: "갑작스러운 일거리는 시간과 대가를 글로 남긴 뒤에만 받으세요.",
   };
   const voiceNow = audienceVoice(topic, ctx);
+  if (voiceNow === "hiring" || voiceNow === "seeker") {
+    basis.겁재 = "지원이 한 주에 몰리기 쉬운 해로 읽습니다.";
+  }
   const watchByVoice = {
     hiring: {
       기회: "서류 한 곳만 다듬고, 지원을 한꺼번에 늘리지 마세요.",

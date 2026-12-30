@@ -143,7 +143,13 @@ export function overlayCareerYearText(text, sit) {
       .replace(/날짜가 보이는 수입·정산이 주제가 되기 쉽습니다\. 생활비 뼈대를 먼저 맞추세요\./g, "서류 마감과 면접 날짜가 주제가 되기 쉽습니다. 지원 한 곳의 조건을 먼저 맞추세요.")
       .replace(/인수인계/g, "제출 서류")
       .replace(/보직/g, "면접")
-      .replace(/퇴직/g, "지원 준비");
+      .replace(/퇴직/g, "지원 준비")
+      .replace(/보증·당일 큰 송금[^。\n]{0,40}/g, "지원 조건을 글로 남기세요.")
+      .replace(/큰 송금/g, "면접 일정")
+      .replace(/당일 송금/g, "당일 지원")
+      .replace(/송금/g, "제출")
+      .replace(/보증/g, "조건 확인")
+      .replace(/생활비/g, "지원 준비");
   }
   if (sit?.mode === "employee") {
     return raw.replace(
