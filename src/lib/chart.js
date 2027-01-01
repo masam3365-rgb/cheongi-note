@@ -5,6 +5,7 @@ import {
   elementBalance,
   judgeStrength,
   koDiShi,
+  koDiShiOf,
   koGz,
   koNaYin,
   koShiShen,
@@ -14,6 +15,7 @@ import {
   tenGod,
 } from "./ganzhi.js";
 import { parseBirthClock } from "./birthClock.js";
+import { resolveKoreaBirthInstant } from "./koreaBirthInstant.js";
 
 const JIEQI_KO = {
   立春: "입춘",
@@ -100,22 +102,42 @@ export function buildChart(input) {
   }
 
   const solar = lunar.getSolar();
-  const eight = lunar.getEightChar();
-  eight.setSect(input.yaja ? 1 : 2);
+  const birthInstant = resolveKoreaBirthInstant({
+    year: solar.getYear(),
+    month: solar.getMonth(),
+    day: solar.getDay(),
+    hour,
+    minute,
+    second: 0,
+  });
+  const wall = birthInstant.jieqiWall;
+  const lunarJieqi = Solar.fromYmdHms(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second || 0).getLunar();
 
+  const eightCivil = lunar.getEightChar();
+  eightCivil.setSect(input.yaja ? 1 : 2);
+  const eightJieqi = lunarJieqi.getEightChar();
+  eightJieqi.setSect(2);
+
+  const dayStem = eightCivil.getDayGan();
+  const dayBranch = eightCivil.getDayZhi();
+  const yearGan = eightJieqi.getYearGan();
+  const yearZhi = eightJieqi.getYearZhi();
+  const monthStem = eightJieqi.getMonthGan();
+  const monthZhi = eightJieqi.getMonthZhi();
+
+  const eight = eightCivil;
   const pillars = [
-    pillar("년주", eight.getYearGan(), eight.getYearZhi(), eight.getYearShiShenGan(), eight.getYearHideGan(), eight.getYearNaYin(), eight.getYearDiShi()),
-    pillar("월주", eight.getMonthGan(), eight.getMonthZhi(), eight.getMonthShiShenGan(), eight.getMonthHideGan(), eight.getMonthNaYin(), eight.getMonthDiShi()),
-    pillar("일주", eight.getDayGan(), eight.getDayZhi(), "일원", eight.getDayHideGan(), eight.getDayNaYin(), eight.getDayDiShi()),
-    pillar("시주", eight.getTimeGan(), eight.getTimeZhi(), eight.getTimeShiShenGan(), eight.getTimeHideGan(), eight.getTimeNaYin(), eight.getTimeDiShi()),
+    pillar("년주", yearGan, yearZhi, tenGod(dayStem, yearGan), eightJieqi.getYearHideGan(), eightJieqi.getYearNaYin(), koDiShiOf(dayStem, yearZhi)),
+    pillar("월주", monthStem, monthZhi, tenGod(dayStem, monthStem), eightJieqi.getMonthHideGan(), eightJieqi.getMonthNaYin(), koDiShiOf(dayStem, monthZhi)),
+    pillar("일주", dayStem, dayBranch, "일원", eightCivil.getDayHideGan(), eightCivil.getDayNaYin(), eightCivil.getDayDiShi()),
+    pillar("시주", eightCivil.getTimeGan(), eightCivil.getTimeZhi(), tenGod(dayStem, eightCivil.getTimeGan()), eightCivil.getTimeHideGan(), eightCivil.getTimeNaYin(), eightCivil.getTimeDiShi()),
   ];
 
-  const dayStem = eight.getDayGan();
   const countPillars = hourUnknown ? pillars.filter((p) => p.label !== "시주") : pillars;
   const count = elementBalance(countPillars);
   const strength = judgeStrength(dayStem, count);
   const gender = input.gender === "male" ? 1 : 0;
-  const yun = eight.getYun(gender);
+  const yun = eightJieqi.getYun(gender);
   const cycles = yun.getDaYun(9).map((item, index) => ({
     index,
     gz: item.getGanZhi(),
@@ -126,9 +148,15 @@ export function buildChart(input) {
     endAge: item.getEndAge(),
   }));
 
-  const termName = lunar.getPrevJieQi(true).getName();
-  const monthStem = eight.getMonthGan();
-  const monthGod = monthStem === dayStem ? tenGod(dayStem, mainStem(eight.getMonthZhi())) : tenGod(dayStem, monthStem);
+  const prevExact = lunarJieqi.getPrevJieQi(false);
+  const termName = prevExact.getName();
+  const monthGod = monthStem === dayStem ? tenGod(dayStem, mainStem(monthZhi)) : tenGod(dayStem, monthStem);
+  const wallSolar = Solar.fromYmdHms(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second || 0);
+  const jieQiDays = Math.max(0, wallSolar.subtract(prevExact.getSolar()));
+  const timeNotices = [
+    ...birthInstant.notices,
+    ...(hourUnknown ? ["출생시각 미상: 절입·대운은 정오 추정, 시주는 명식에서 뺍니다."] : []),
+  ];
   // 음력 연 간지(띠) — 당사주용. 명리 년주(입춘 기준)와 설·입춘 전후에 다를 수 있음.
   const lunarYearGanZhi = lunar.getYearInGanZhi();
   const lunarYearBranch = String(lunarYearGanZhi || "").slice(-1);
@@ -152,7 +180,7 @@ export function buildChart(input) {
     lunarText: `음력 ${lunar.getYear()}년 ${lunar.getMonth() < 0 ? "윤" : ""}${Math.abs(lunar.getMonth())}월 ${lunar.getDay()}일`,
     pillars,
     dayStem,
-    dayBranch: eight.getDayZhi(),
+    dayBranch,
     dayMasterKo: koGz(dayStem),
     dayElement: STEM_ELEMENT[dayStem],
     dayWuXing: koWuXingPair(eight.getDayWuXing()),
@@ -168,8 +196,16 @@ export function buildChart(input) {
     },
     jieQi: termName,
     jieQiKo: JIEQI_KO[termName] || termName,
-    jieQiDays: Math.max(0, solar.subtract(lunar.getPrevJieQi(true).getSolar())),
+    jieQiDays,
     eight,
     lunar,
+    timeMeta: {
+      utc: birthInstant.utc,
+      jieqiWall: wall,
+      tzStatus: birthInstant.tzStatus,
+      trueSolar: false,
+      notices: timeNotices,
+      hostTz: birthInstant.hostTz,
+    },
   };
 }

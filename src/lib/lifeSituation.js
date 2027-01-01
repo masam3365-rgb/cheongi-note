@@ -30,25 +30,26 @@ export function resolveLifeSituation(reading, analysisYear) {
     jobSeek: /취업|첫 직장|지원 시기|구직|직종|지원서|이력서|면접/.test(q),
     jobChange: /이직/.test(q),
     career: /직장|직업|일 리듬|평가|경력/.test(q),
-    business: /사업|가게|확장|창업|개업|현금 흐름/.test(q),
-    startupConfirmed: /사업|창업|개업/.test(q) && /확정|시작하기로|퇴사 후/.test(q),
+    business: /사업|가게|확장|창업|개업|현금 흐름|전환/.test(q),
+    startupConfirmed: /사업|창업|개업|전환/.test(q) && /확정|시작하기로|퇴사 후|예정/.test(q),
     leaveJob: /퇴사|그만두/.test(q),
     sideJob: /부업|알바|투잡|나눔 수입/.test(q),
     retire: /은퇴|연금|부업|생활비/.test(q),
     health: /건강|병원/.test(q),
     family: /가족|배우자|자녀|결혼/.test(q),
   };
-  const startMonthHit = q.match(/(\d{1,2})\s*월[^.]{0,24}(퇴사|사업|창업|개업)/);
-  asked.startupMonth = startMonthHit ? Number(startMonthHit[1]) : null;
+  const plan = parseStartupPlan(q);
+  asked.startupMonth = plan.month;
+  asked.startupYear = plan.year;
 
   let mode = "general";
-  if (asked.startupConfirmed || (asked.business && asked.leaveJob)) mode = "owner";
+  if (role === "owner") mode = "owner";
+  else if (asked.leaveJob && asked.business && /퇴사했|퇴직했|그만둔|회사를 나왔/.test(q)) mode = "owner";
   else if (role === "seeker") mode = "seeker";
   else if (role === "student") mode = "student";
-  else if (role === "owner") mode = "owner";
   else if (role === "retiree") mode = asked.health || asked.family ? "seniorCare" : "retiree";
-  else if (role === "employee" && asked.jobChange) mode = "jobChange";
-  else if (role === "employee" && asked.business) mode = "owner";
+  else if (role === "employee" && asked.jobChange && !asked.business) mode = "jobChange";
+  else if (role === "employee" && asked.business) mode = "switching";
   else if (role === "employee") mode = "employee";
   else if (asked.jobSeek) mode = "seeker";
   else if (asked.jobChange) mode = "jobChange";
@@ -71,7 +72,64 @@ export function isRetireeMode(sit) {
 }
 
 export function allowsBusinessExpansionCopy(sit) {
-  return sit?.mode === "owner" || Boolean(sit?.asked?.business);
+  return sit?.mode === "owner" || sit?.mode === "switching" || Boolean(sit?.asked?.business);
+}
+
+export function isSwitching(sit) {
+  return sit?.mode === "switching";
+}
+
+/** 고객이 적은 전환·창업 시기만 읽는다. 없으면 날짜를 만들지 않는다. */
+export function parseStartupPlan(text) {
+  const q = String(text || "");
+  const yFirst = q.match(/(\d{4})\s*년\s*(\d{1,2})\s*월[^\n.]{0,48}(퇴사|사업|창업|개업|전환)/);
+  if (yFirst) {
+    const month = Number(yFirst[2]);
+    if (month >= 1 && month <= 12) return { year: Number(yFirst[1]), month };
+  }
+  const afterY = q.match(/(퇴사|사업|창업|개업|전환)[^\n.]{0,36}(\d{4})\s*년\s*(\d{1,2})\s*월/);
+  if (afterY) {
+    const month = Number(afterY[3]);
+    if (month >= 1 && month <= 12) return { year: Number(afterY[2]), month };
+  }
+  const mFirst = q.match(/(\d{1,2})\s*월[^\n.]{0,32}(퇴사|사업|창업|개업|전환)/);
+  if (mFirst) {
+    const month = Number(mFirst[1]);
+    if (month >= 1 && month <= 12) return { year: null, month };
+  }
+  const afterM = q.match(/(퇴사|사업|창업|개업|전환)[^\n.]{0,24}(\d{1,2})\s*월/);
+  if (afterM) {
+    const month = Number(afterM[2]);
+    if (month >= 1 && month <= 12) return { year: null, month };
+  }
+  return { year: null, month: null };
+}
+
+/**
+ * 월별 상담 단계. 적어 주신 전환 월이 있을 때만 달력으로 나눈다.
+ * workplace | prep | switch | after | operate | open
+ */
+export function businessPhaseForMonth(sit, month, year) {
+  const m = Number(month);
+  const y = Number(year);
+  const startM = Number(sit?.asked?.startupMonth);
+  const startY = sit?.asked?.startupYear != null ? Number(sit.asked.startupYear) : null;
+  const switching = sit?.mode === "switching";
+  if (!switching) return sit?.mode === "owner" ? "operate" : null;
+  if (!(startM >= 1 && startM <= 12)) return "open";
+  if (Number.isFinite(startY) && Number.isFinite(y)) {
+    if (y < startY) return "workplace";
+    if (y > startY) return "after";
+  }
+  if (m < startM) return startM - m >= 2 ? "workplace" : "prep";
+  if (m === startM) return "switch";
+  return "after";
+}
+
+export function isAfterStartupYear(sit, year) {
+  const startY = sit?.asked?.startupYear != null ? Number(sit.asked.startupYear) : null;
+  if (!Number.isFinite(startY) || sit?.mode !== "switching") return false;
+  return Number(year) > startY;
 }
 
 /** 가벼운 부업 질문은 점포 확장·채용 문장과 구분한다. */
@@ -84,7 +142,7 @@ export function allowsExamCopy(sit) {
 }
 
 export function allowsHireInterviewCopy(sit) {
-  return sit?.mode === "seeker" || sit?.mode === "jobChange" || sit?.mode === "employee";
+  return sit?.mode === "seeker" || sit?.mode === "jobChange" || sit?.mode === "employee" || sit?.mode === "switching";
 }
 
 export function situationLabel(sit) {
@@ -97,6 +155,8 @@ export function situationLabel(sit) {
       return "직장 생활";
     case "jobChange":
       return "이직 준비";
+    case "switching":
+      return "직장에서 사업 준비";
     case "owner":
       return "사업 운영";
     case "retiree":
@@ -136,6 +196,14 @@ export function overlayCareerYearText(text, sit) {
       .replace(/승진/g, "역할 정리")
       .replace(/면접/g, "약속");
   }
+  if (sit?.mode === "switching") {
+    return raw
+      .replace(/개업·채용·광고는 미루세요/g, "직장 생활을 지키며 사업 준비를 한 가지씩 이어 가세요")
+      .replace(/열지 않고 준비할 달/g, "직장과 준비를 함께하며 도전할 달")
+      .replace(/개업·채용보다 준비만 하세요/g, "직장에서 쌓은 경험을 정리한 뒤, 준비한 개업을 한 걸음씩 이어 가세요")
+      .replace(/새 지원보다 지금 맡은 일을 마무리하세요/g, "맡은 직장 일을 지키면서 사업 준비 금액 하나만 맞춰 보세요")
+      .replace(/점포를 키우기보다/g, "지금 직장을 지키며 준비를 키우기보다");
+  }
   if (sit?.mode === "owner") {
     return raw
       .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "가게의 역할과 정산을 다듬을 수 있는 10년입니다. 입금이 보이는 일을 남기며, 준비한 만큼 한 걸음씩 키워 가시면 됩니다.")
@@ -147,14 +215,20 @@ export function overlayCareerYearText(text, sit) {
       .replace(/보고나 지원 일정 중 하나만 잡으세요/g, "거래처 일정과 계약 중 하나만 잡으세요")
       .replace(/이직 결정보다 역할 범위를 정리하세요/g, "확장 결정보다 고정비와 역할을 정리하세요")
       .replace(/새 자리보다 맡은 일을 지키는 쪽이 이득입니다/g, "지금 거래와 고정비를 맞춘 뒤, 준비한 확장을 한 가지씩 보시면 됩니다")
-      .replace(/개업·채용·광고는 미루세요/g, "초기 투자와 고정비를 먼저 맞추세요")
-      .replace(/열지 않고 준비할 달/g, "초기 투자와 고정비를 볼 달")
-      .replace(/개업·채용보다 준비만 하세요/g, "초기 투자 규모와 고정비를 먼저 맞추세요")
+      .replace(/개업·채용·광고는 미루세요/g, "고정비와 손님 반응을 맞춘 뒤, 준비한 개업·홍보는 한 가지씩 이어 가세요")
+      .replace(/열지 않고 준비할 달/g, "기회를 준비하며 도전할 달")
+      .replace(/개업·채용보다 준비만 하세요/g, "초기 투자와 고정비를 맞춘 뒤, 준비한 개업을 한 걸음씩 이어 가세요")
       .replace(/사업 시험과 맡은 일 정리/g, "사업 시험과 계약·정산 정리")
       .replace(/면접·승진/g, "계약·정산")
       .replace(/부업/g, "초기 매출")
       .replace(/승진/g, "거래 확대")
       .replace(/월급, 성과급, 승진에 묶인 돈이 중심입니다\. 부업은 회사 규정을 확인한 뒤에만 여세요\./g, "매출·입금일·고정비가 중심입니다. 손익분기점 숫자를 먼저 적으세요.")
+      .replace(/급한 보직·압박 업무 이야기가 붙을 수 있습니다\. 권한과 마감을 먼저 확인하세요\./g, "급한 주문·단가가 붙을 수 있습니다. 역할과 대금을 글로 남기세요.")
+      .replace(/동료와 역할을 나누면 속도가 납니다\. 내 영역을 한 줄로 말해 두세요\./g, "역할을 나누면 속도가 납니다. 내 할 일을 한 줄로 말해 두세요.")
+      .replace(/친구, 동료, 가족/g, "만날 사람, 함께 일하는 사람, 가족")
+      .replace(/보직/g, "주문")
+      .replace(/성과 평가/g, "매출 점검")
+      .replace(/업무 성과/g, "매출")
       .replace(/직장에서는/g, "사업에서는")
       .replace(/급여·성과급/g, "매출·입금")
       .replace(/월급/g, "매출")

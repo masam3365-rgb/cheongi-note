@@ -80,7 +80,7 @@ const fixtures = [
   {
     id: "JQ-1960-2206",
     input: { gender: "male", calendar: "solar", year: 1960, month: 3, day: 5, hour: 22, minute: 6, yaja: false },
-    pillars: "경자|기묘|임진|신해",
+    pillars: "경자|무인|임진|신해",
   },
 ];
 
@@ -109,7 +109,11 @@ const jq = compareLegacyAndCivilV1({
   yaja: false,
 });
 check("JQ comparable", jq.comparable === true);
-check("JQ month pillar differs", jq.pillarDiff?.find((d) => d.slot === "월주")?.same === false, JSON.stringify(jq.pillarDiff));
+check(
+  "JQ 1960-03-05 22:06 월주 인(절입 보정). v1 전역벽은 시주만 다를 수 있음",
+  jq.pillarDiff?.find((d) => d.slot === "월주")?.legacy === "무인",
+  JSON.stringify(jq.pillarDiff),
+);
 check(
   "JQ year/day same often",
   jq.pillarDiff?.find((d) => d.slot === "년주")?.same === true &&

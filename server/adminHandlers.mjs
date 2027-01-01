@@ -188,7 +188,11 @@ export async function handleAdminReport(req, res) {
         });
         return;
       }
-      complimentary = isComplimentaryOrderType(order.orderType || order.type);
+      complimentary =
+        Boolean(body.complimentary) ||
+        Boolean(order.complimentary) ||
+        isComplimentaryOrderType(order.orderType || order.type) ||
+        (Number(order.amount) === 0 && String(order.paymentMethod || "") === "none");
       orderType = order.orderType || order.type;
     }
     const wantPdf = body.format === "pdf" || body.pdf === true;

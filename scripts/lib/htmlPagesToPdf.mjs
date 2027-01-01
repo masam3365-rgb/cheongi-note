@@ -329,7 +329,18 @@ function takeTrailingEmptyHeading(body) {
     return { tail: text.slice(start).trim(), before };
   }
   const headOnly = text.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
-  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
+  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) {
+    const subOnly = text.match(/(?:<div class="keep-block">\s*)?<h3[^>]*>[\s\S]*?<\/h3>\s*(?:<\/div>\s*)*$/i);
+    if (subOnly && !/<table|<p[\s>]/i.test(subOnly[0])) {
+      const beforeSub = text
+        .slice(0, text.length - subOnly[0].length)
+        .replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "")
+        .replace(/<div class="keep-block">\s*$/i, "")
+        .trim();
+      if (beforeSub) return { tail: subOnly[0].replace(/<\/div>\s*$/i, "").trim(), before: beforeSub };
+    }
+    return null;
+  }
   const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
   if (!before) return null;
   return { tail: headOnly[0].trim(), before };

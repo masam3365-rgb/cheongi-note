@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { createReading } from "./reading.js";
 import { generateProductReportHtml } from "./productReportHtml.js";
 import { buildCareerPlaybook } from "./careerRemedyGuide.js";
-import { resolveLifeSituation, overlayCareerYearText, isRetireeMode } from "./lifeSituation.js";
+import {
+  resolveLifeSituation,
+  overlayCareerYearText,
+  isRetireeMode,
+  parseStartupPlan,
+  businessPhaseForMonth,
+} from "./lifeSituation.js";
 import { buildNatalChartBoardHtml } from "./natalChartBoard.js";
 
 const FLAGS = {
@@ -152,5 +158,35 @@ const known = createReading({
 });
 assert.equal(known.chart.hourUnknown, false);
 assert.ok(known.chart.pillars?.[3]?.gz, "known hour keeps time pillar calc");
+
+const switcher = createReading({
+  surname: "김",
+  given: "래환",
+  gender: "male",
+  calendar: "solar",
+  year: 1976,
+  month: 4,
+  day: 15,
+  hour: 21,
+  minute: 45,
+  role: "employee",
+  status: "married",
+  birthPlaceId: "jeonnam",
+  concern: "2027년 3월 사업전환을 계획하고 있습니다. 현재는 직장인입니다.",
+});
+const sitSw = resolveLifeSituation(switcher, 2027);
+assert.equal(sitSw.mode, "switching");
+assert.equal(sitSw.asked.startupMonth, 3);
+assert.equal(sitSw.asked.startupYear, 2027);
+assert.deepEqual(parseStartupPlan("2027년 3월 사업전환 예정"), { year: 2027, month: 3 });
+assert.equal(businessPhaseForMonth(sitSw, 1, 2027), "workplace");
+assert.equal(businessPhaseForMonth(sitSw, 2, 2027), "prep");
+assert.equal(businessPhaseForMonth(sitSw, 3, 2027), "switch");
+assert.equal(businessPhaseForMonth(sitSw, 4, 2027), "after");
+assert.equal(businessPhaseForMonth(sitSw, 1, 2028), "after");
+const ownerSit = resolveLifeSituation(b, 2027);
+assert.equal(ownerSit.mode, "owner");
+assert.equal(businessPhaseForMonth(ownerSit, 1, 2027), "operate");
+assert.equal(parseStartupPlan("사업전환 궁금").month, null);
 
 console.log(JSON.stringify({ ok: true, jobsA: jobsA.slice(0, 80), jobsB: jobsB.slice(0, 80) }));

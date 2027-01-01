@@ -176,8 +176,10 @@ export function readProfile(raw) {
   if (!status) throw new Error("혼인 상태를 골라 주세요.");
   if (!role) throw new Error("역할(직장인·사업가·학생·취업준비생·은퇴자)을 골라 주세요.");
   const concern = String(raw?.concern || "");
+  const businessAsk = /사업|창업|개업|가게|전환/.test(concern);
+  const hiringAsk = /취업|이력서|면접|채용공고/.test(concern);
   const startupCopy =
-    /사업|창업|개업/.test(concern) && /확정|시작하기로|퇴사 후/.test(concern) ? ROLES.owner : role;
+    roleKey === "owner" || (businessAsk && !hiringAsk && roleKey !== "seeker") ? ROLES.owner : role;
   return {
     role: roleKey,
     status: statusKey,

@@ -156,13 +156,15 @@ export function svgMonthFlowBars(months = [], yearLabel = "") {
         <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" font-size="8" fill="#14233a">${esc(String(sc))}</text>`;
     })
     .join("");
-  return `<div class="visual-slot" data-visual="month">
-    <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="월별 운세 흐름">
+  const yearTok = (String(yearLabel).match(/(\d{4})/) || [])[1] || "";
+  const yearAttr = yearTok ? `theme-score-${yearTok}` : "theme-score";
+  return `<div class="visual-slot" data-visual="${esc(yearAttr)}" data-year="${esc(yearTok)}">
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(yearLabel || "")} 월별 종합 지수">
       <rect width="${w}" height="${h}" fill="#fffdf8"/>
       <line x1="${pad.l}" y1="${h - pad.b}" x2="${w - pad.r}" y2="${h - pad.b}" stroke="#d0c0a4"/>
       ${bars}
     </svg>
-    <p class="visual-caption">${esc(yearLabel || "")} 월별 참고 지수 · 전통 역학 참고값이며 사건 발생 확률·수익률이 아닙니다</p>
+    <p class="visual-caption">${esc(yearLabel || "")} 월별 종합 지수 · 전통 역학 참고값이며 사건 발생 확률·수익률이 아닙니다</p>
   </div>`;
 }
 

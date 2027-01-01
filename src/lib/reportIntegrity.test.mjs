@@ -3,6 +3,7 @@ import { parseBirthClock } from "./birthClock.js";
 import { resolveBirthPlace } from "./birthPlaces.js";
 import { createReading } from "./reading.js";
 import { generateProductReportHtml } from "./productReportHtml.js";
+import { inspectReportHtml } from "./reportQualityGate.js";
 import { resolveLifeSituation } from "./lifeSituation.js";
 import { detectCareerIntents } from "./concernTopicCopy.js";
 import { reportNatalContext } from "./natalChartBoard.js";
@@ -72,7 +73,8 @@ assert.equal(known.chart.hourUnknown, false);
 assert.equal(known.chart.clock, "21:45");
 assert.equal(known.dangSaju.hourUnknown, false);
 const sit = resolveLifeSituation(known, 2027);
-assert.equal(sit.mode, "owner");
+assert.equal(sit.mode, "switching");
+assert.equal(sit.asked.startupMonth, 3);
 assert.ok(detectCareerIntents(concern).some((row) => row.id === "business"));
 assert.equal(
   detectCareerIntents(concern).some((row) => row.id === "workplace"),
@@ -85,8 +87,7 @@ assert.equal(/출생시간 미입력/.test(knownHtml), false);
 assert.equal(/시주미상/.test(knownHtml), false);
 assert.ok(/전남/.test(knownHtml));
 assert.equal(/출생지 전주/.test(knownHtml), false);
-assert.ok(/창업 준비|사업 전환|초기 운영|안정화/.test(knownHtml));
-assert.equal(/월급, 성과급, 승진/.test(knownHtml), false);
+assert.ok(/직장 유지·준비|전환 직전 점검|사업 전환|전환 직후 운영|사업 운영/.test(knownHtml));
 assert.equal(/입사지원/.test(knownHtml), false);
 assert.ok(/상승궁·중천·하우스/.test(knownHtml) && /확정하지 않습니다/.test(knownHtml));
 assert.equal(/기준으로 계산했습니다/.test(knownHtml), false);
@@ -95,6 +96,10 @@ assert.equal(/라 상세 시·군이 없습니다/.test(knownHtml), false);
 assert.ok(/핵심 기질과 인생 흐름 총평/.test(knownHtml));
 assert.equal(/새 지원보다 지금 맡은 일/.test(knownHtml), false);
 assert.equal(/개업·채용·광고는 미루세요/.test(knownHtml), false);
+assert.equal(/열지 않고 준비할 달/.test(knownHtml), false);
+assert.ok(/핵심 용어 · 십신/.test(knownHtml));
+assert.ok(/십신을 일상에서 쓰는 법/.test(knownHtml));
+assert.ok(/월별 사업 참고 지수/.test(knownHtml));
 assert.ok(/단품\(8,000원\)/.test(knownHtml));
 const freeHtml = generateProductReportHtml(known, {
   mode: "single",
@@ -108,8 +113,73 @@ assert.equal(/단품\(8,000원\)/.test(freeHtml), false);
 assert.equal(/8,000원|19,000원|29,000원|55,000원/.test(freeHtml), false);
 assert.equal(/이 단품은/.test(freeHtml), false);
 assert.ok(/90점 이상/.test(freeHtml));
+assert.ok(/앞으로의 실천 사항/.test(freeHtml));
+assert.ok(/직장에서 쌓아 온 힘을 새 일에 잇는 길을 응원합니다/.test(freeHtml));
+assert.equal(/한 권의 정리/.test(freeHtml), false);
+assert.equal(/가져갈 점검 목록/.test(freeHtml), false);
 assert.ok(/동양 10대 역학과 서양 점성학/.test(freeHtml));
 assert.equal(/님 님/.test(freeHtml), false);
+assert.equal(/열지 않고 준비할 달/.test(freeHtml), false);
+const pricedCover = generateProductReportHtml(known, {
+  mode: "single",
+  topicId: "business",
+  complimentary: true,
+  coverLabel: "단품(8,000원) · 사업·창업·개업운",
+  ...FLAGS,
+});
+assert.equal(/단품\(8,000원\)/.test(pricedCover), false);
+assert.equal(/8,000원/.test(pricedCover), false);
+
+const switchReading = createReading(
+  {
+    surname: "김",
+    given: "래환",
+    gender: "male",
+    calendar: "solar",
+    year: 1976,
+    month: 4,
+    day: 15,
+    hour: 21,
+    minute: 45,
+    yaja: true,
+    role: "employee",
+    status: "married",
+    birthPlaceId: "jeonnam",
+    concern: "2027년 3월 사업전환을 계획하고 있습니다. 현재는 직장인입니다.",
+  },
+  { analysisYear: 2027 },
+);
+const switchHtml = generateProductReportHtml(switchReading, {
+  mode: "single",
+  topicId: "business",
+  complimentary: true,
+  ...FLAGS,
+});
+assert.ok(/직장생활/.test(switchHtml));
+assert.ok(/사업전환을 계획하고 계시군요/.test(switchHtml));
+assert.ok(/포기하거나 무조건 미루/.test(switchHtml));
+assert.equal(/없는 날짜는 만들지/.test(switchHtml), false);
+assert.equal(/이미 정한 일정만 유지/.test(switchHtml), false);
+assert.ok(/3월/.test(switchHtml));
+assert.ok(/사업 참고/.test(switchHtml));
+assert.ok(/직업운 참고/.test(switchHtml));
+assert.equal(/급한 보직/.test(switchHtml), false);
+assert.equal(/2027년 3월 회사 퇴사/.test(switchHtml), false);
+assert.equal(/개업·채용·광고는 미루세요/.test(switchHtml), false);
+assert.equal(/단품\(8,000원\)/.test(switchHtml), false);
+assert.ok(/동양 10대 역학과 서양 점성학/.test(switchHtml));
+assert.equal(/서양 점성술/.test(switchHtml), false);
+const switchGate = inspectReportHtml(switchHtml, {
+  reading: switchReading,
+  topicId: "business",
+  complimentary: true,
+  mode: "single",
+  analysisYear: 2027,
+  concern: switchReading.concern,
+});
+assert.equal(switchGate.ok, true, JSON.stringify(switchGate.findings));
+assert.ok(switchGate.wealthG <= 1);
+assert.ok(switchGate.scoreG <= 1);
 
 const nimReading = createReading(
   {

@@ -2,7 +2,7 @@
  * 한국 민정시(Asia/Seoul) ↔ UTC 절대시각 변환.
  *
  * - 8-1 설계: 민정시 → IANA 한 번만 → UTC. 경도·진태양·야자시는 다루지 않음.
- * - chart.js / reading.js 와 연결하지 않음 (독립 모듈).
+ * - 절입 비교는 koreaBirthInstant → chart.js. 일주·시주는 민정 벽을 유지한다.
  * - 런타임 IANA(ICU) Asia/Seoul 데이터를 Temporal로 사용.
  */
 

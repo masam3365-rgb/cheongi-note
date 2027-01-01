@@ -123,7 +123,11 @@ function topicScoreField(topicId) {
 
 function sortMonthsByTopic(months, topicId) {
   const field = topicScoreField(topicId);
-  return [...(months || [])].sort((a, b) => (b[field] || 0) - (a[field] || 0));
+  return [...(months || [])].sort((a, b) => {
+    const dv = (b[field] || 0) - (a[field] || 0);
+    if (dv !== 0) return dv;
+    return Number(a.month) - Number(b.month);
+  });
 }
 
 function isCreativeTopic(topic) {
@@ -438,16 +442,61 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
 
   if (topic.topicId === "business") {
     const score = scoreOfYear(yRow, "wealth");
+    const peak = best[0];
+    const prep = hard[0];
+    const peakBit = peak
+      ? ` 특히 ${peak.month}월은 상대적으로 사업 참고 지수가 높은 달입니다${peak.wealthScore != null ? `(${peak.wealthScore}점)` : ""}.`
+      : "";
+    const sitBiz = resolveLifeSituation(reading, analysisYear);
+    const start = Number(sitBiz?.asked?.startupMonth);
+    const employed = sitBiz?.role === "employee" || sitBiz?.mode === "switching";
+    const inventedExit = /퇴사|그만두/.test(String(concernText || ""));
+    const extra = inventedExit
+      ? " 적어 주신 퇴사 계획을 기준으로, 손익분기점 숫자와 첫 거래 한 건을 먼저 적으세요."
+      : "";
+    const startRow = (yearPack?.months || []).find((m) => Number(m.month) === start);
+    const startScore = startRow ? Number(startRow.wealthScore ?? startRow.score) : null;
+    const peakScore = peak != null ? Number(peak.wealthScore ?? peak.score) : null;
+    const prepMonths = (yearPack?.months || [])
+      .filter((m) => Number(m.month) < start)
+      .map((m) => `${m.month}월`)
+      .join("·");
+    const head =
+      start >= 1 && start <= 12
+        ? `${analysisYear}년 ${start}월 사업전환을 계획하고 계시군요.${
+            score != null && Number.isFinite(startScore)
+              ? ` ${analysisYear}년 전체 사업 참고 지수는 ${score}점이며, ${start}월은 ${startScore}점으로 상대적으로 준비와 점검이 더 필요한 시기입니다.`
+              : ""
+          } 그렇다고 사업을 포기하거나 무조건 미루라는 의미는 아닙니다.${
+            prepMonths
+              ? ` ${prepMonths}에 사업자금과 거래처, 예상 매출 및 초기 운영비를 충분히 검토하고 준비된 범위에서 도전해 보세요.`
+              : ""
+          }${
+            peak && Number(peak.month) !== start && Number.isFinite(peakScore)
+              ? ` ${peak.month}월은 사업 참고 지수가 ${peakScore}점으로 올해 상대적으로 좋은 흐름입니다.${
+                  Number(peak.month) > start
+                    ? ` ${start}월에 사업을 시작하신다면 ${peak.month}월에는 고객 확보와 영업 활동에 적극적으로 노력해 보시는 것이 좋겠습니다.`
+                    : ""
+                }`
+              : ""
+          }`
+        : employed && /전환|창업|개업/.test(String(concernText || ""))
+          ? `${analysisYear}년은 현재 직장과 앞으로의 사업 계획을 구분해 읽습니다. 전환 시기는 적어 주신 내용만 따릅니다.${peakBit}`
+          : `${analysisYear}년은 새로운 사업을 준비하고 도전해 볼 만한 흐름으로 해석됩니다.${peakBit}${
+              prep
+                ? ` ${prep.month}월에는 사업자금과 거래처, 예상 매출을 충분히 점검하고 준비가 갖춰졌다면 자신감을 가지고 도전해 보세요.`
+                : ` ${scoreCounsel(score, { voice: "business", slot: "answer", seed: analysisYear }).line}`
+            }${extra}`;
     return [
-      `핵심 답: 사업은 입금·미수·고정비가 안정되는 달을 먼저 보시면 실속을 남깁니다. ${scoreCounsel(score, { voice: "business", slot: "answer", seed: analysisYear }).line} 자금·고객 확보·매출·거래처를 맞추시면 운영이 한결 안정됩니다.`,
+      `핵심 답: ${head}`,
       score != null
         ? `계산 근거: ${analysisYear}년 재물·사업 관련 ${score}점(${levelOfYear(yRow, "wealth") || yRow?.level || "—"}) · 종합 ${yRow?.score ?? "—"}점.`
         : "",
       best.length
-        ? `시기별 대응 · ${axisLabel}상 비교적 열린 달: ${best.map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"})`).join("·")}. 확장·채용은 이 달에만 하나씩.`
+        ? `시기별 대응 · ${axisLabel}상 비교적 열린 달: ${best.map((m) => `${m.month}월(${m.wealthScore ?? m.score ?? "—"})`).join("·")}. 이 달에 준비한 거래·홍보를 한 가지씩 이어 가세요.`
         : "",
       hard.length
-        ? `시기별 대응 · 속도를 낮출 달: ${hard.map((m) => `${m.month}월`).join("·")}. 계약서와 현금흐름표를 같은 날에 맞추지 마세요.`
+        ? `시기별 대응 · 준비와 점검을 더할 달: ${hard.map((m) => `${m.month}월`).join("·")}. 계약서와 현금흐름표를 같은 날에 몰아넣지 말고, 고정비부터 맞춰 보세요.`
         : "",
     ].filter(Boolean);
   }

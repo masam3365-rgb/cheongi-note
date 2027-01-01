@@ -2,8 +2,8 @@
  * 사주 시간 모드 (opt-in) — 서비스 기본 경로와 분리.
  *
  * - legacy_raw (기본): 입력 시·분을 chart.js에 그대로 전달 (현행 앱과 동일)
- * - korea_civil_v1: 사용자가 명시적으로 선택할 때만.
- *     민정시 → IANA Asia/Seoul UTC(1회) → 라이브러리 절기 표기용 고정 UTC+8 벽 → buildChart
+ * - korea_civil_v1: 실험 경로. 79-B부터 buildChart가 절입만 UTC+8 벽을 쓰므로
+ *     v1이 시주까지 벽을 넣으면 이중 변환이 된다. reading.js는 연결하지 말 것.
  *
  * 연결 금지: reading.js / UI / PDF / 결제에서 import 하지 말 것 (8-7).
  * 경도·진태양시: 미적용.

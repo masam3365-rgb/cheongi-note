@@ -4,7 +4,13 @@
  */
 import { eul, eun, koGz, STEM_ELEMENT, tenGod } from "./ganzhi.js";
 import { strengthLayerCopy } from "./mingliRefine.js";
-import { allowsBusinessExpansionCopy, isRetireeMode, overlayCareerYearText, resolveLifeSituation } from "./lifeSituation.js";
+import {
+  allowsBusinessExpansionCopy,
+  isAfterStartupYear,
+  isRetireeMode,
+  overlayCareerYearText,
+  resolveLifeSituation,
+} from "./lifeSituation.js";
 import { TG_DAYUN } from "./lifeStages.js";
 import { confirmedPillars } from "./natalChartBoard.js";
 import {
@@ -18,10 +24,11 @@ import {
 function uniq(lines) {
   const seen = new Set();
   return (lines || []).filter((line) => {
-    const key = String(line || "")
-      .replace(/\s+/g, "")
-      .slice(0, 48);
+    const raw = String(line || "");
+    const key = raw.replace(/\s+/g, "").slice(0, 48);
     if (!key || seen.has(key)) return false;
+    if (/입금일과 미수금|입금일·미수금/.test(raw) && seen.has("입금일-미수금")) return false;
+    if (/입금일과 미수금|입금일·미수금/.test(raw)) seen.add("입금일-미수금");
     seen.add(key);
     return true;
   });
@@ -449,7 +456,18 @@ function currentLines(item, reading) {
     if (item.id === "wealth" && /재물 그릇/.test(String(s.title || ""))) return [];
     if (item.id === "career" && /적성|잘 맞는/.test(String(s.title || ""))) return [];
     const title = item.id === "wealth" ? "" : s.title ? `[${s.title}] ` : "";
-    return (s.lines || []).map((line) => `${title}${overlayCareerYearText(line, sitNow)}`);
+    return (s.lines || []).map((line) => {
+      let out = `${title}${overlayCareerYearText(line, sitNow)}`;
+      if (item.id === "business") {
+        out = out
+          .replace(/친구, 동료, 가족/g, "만날 사람, 함께 일하는 사람, 가족")
+          .replace(/보직/g, "주문")
+          .replace(/성과 평가/g, "매출 점검")
+          .replace(/업무 성과/g, "매출");
+        if (/상사|성과 평가|보직/.test(out) && /직장|출근/.test(out)) return "";
+      }
+      return out;
+    }).filter(Boolean);
   });
   const life = item.id === "wealth" || item.id === "career" ? [] : item.lifePlain?.lines || [];
   const lines = [...sectionLines.slice(0, item.id === "wealth" ? 4 : 8), ...life.slice(0, 5)];
@@ -466,12 +484,23 @@ function currentLines(item, reading) {
     if (item.id === "wealth") {
       tip = overlayCareerYearText(ten.wealth?.text || tip, sit);
       scoreLabel = `재물 전용 ${ten.wealth?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
-    } else if (item.id === "career" || item.id === "business") {
-      tip = overlayCareerYearText(ten.career?.text, sit) || tip;
-      scoreLabel = `직업 전용 ${ten.career?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
-      if (item.id === "business" && !allowsBusinessExpansionCopy(sit)) {
+    } else if (item.id === "business") {
+      tip = overlayCareerYearText(ten.wealth?.text || tip, sit) || tip;
+      scoreLabel = `사업 참고 ${ten.wealth?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
+      if (sit.mode === "switching" && ten.career?.score != null && !isAfterStartupYear(sit, ten.year)) {
+        lines.push(
+          `${ten.year}년 직업운 참고 ${ten.career.score}점 — 지금 직장 생활의 참고이며 사업 참고 지수와 다른 계산 축입니다.`,
+        );
+      }
+      if (sit.mode === "switching" && isAfterStartupYear(sit, ten.year)) {
+        tip = `계획대로 사업을 이어 가신다면 ${tip}`;
+      }
+      if (!allowsBusinessExpansionCopy(sit)) {
         tip = "이 해는 가게를 키우기보다 맡은 일과 고정비를 점검하는 흐름으로 읽습니다.";
       }
+    } else if (item.id === "career") {
+      tip = overlayCareerYearText(ten.career?.text, sit) || tip;
+      scoreLabel = `직업 전용 ${ten.career?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;
     } else if (item.id === "marriage" || item.id === "compatibility") {
       tip = ten.love?.text || tip;
       scoreLabel = `관계 전용 ${ten.love?.score ?? "—"}점(종합 ${overallScore ?? "—"})`;

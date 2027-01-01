@@ -58,9 +58,6 @@ function topicHint(html, productTopic = "") {
   const focus = String(productTopic || "");
   // 명식표 칸의 ‘정재·재물 감각’만으로 재물 그래프를 붙이지 않는다.
   if (/natal-board|사주명식표|四柱圖表|내 사주 한눈에|핵심 기질과 인생 흐름/.test(t)) {
-    if (focus === "career" || focus === "hiring" || focus === "workplace") return "career";
-    if (focus === "wealth") return "wealth";
-    if (focus === "business") return "business";
     return "origin";
   }
   // 월운·대운·세운을 먼저 갈라 같은 그래프 반복·오삽입 방지
@@ -160,7 +157,11 @@ export function createVisualBank(reading, options = {}) {
       yearScoped: true,
       html: (forYear) => {
         const y = forYear || defaultYear;
-        return svgMonthThemeBars(monthsFor(y), "wealthScore", `${y || ""}년 월별 재물 지수`);
+        const label =
+          productTopic === "business"
+            ? `${y || ""}년 월별 사업 참고 지수(재물 흐름을 사업에 적용)`
+            : `${y || ""}년 월별 재물 지수`;
+        return svgMonthThemeBars(monthsFor(y), "wealthScore", label);
       },
     },
     {
@@ -327,7 +328,10 @@ export function createVisualBank(reading, options = {}) {
         else if (v === "shishen") usedData.add("shishen");
         else if (v === "dayun") usedData.add("dayun");
         else if (v === "tenyear") usedData.add("tenyear");
-        else if (v === "month") usedData.add("month-score");
+        else if (v === "month") {
+          usedData.add("month-score");
+          usedData.add("month-only");
+        }
         else if (v.startsWith("theme-wealthScore")) {
           const yr = (v.match(/theme-wealthScore-(\d{4})/) || [])[1] || defaultYear;
           usedData.add("wealth-month");
@@ -739,6 +743,7 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
   let out = html;
   let w = estimateBodyWeight(out);
   if (w >= minWeight) return out;
+  if (/natal-board|사주명식표|四柱圖表|내 사주 한눈에/.test(html)) return out;
 
   const hint = topicHint(out, bank.productTopic);
   const forYear = extractContextYear(out);
@@ -940,7 +945,9 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const body = row.body || "";
     // 목차·월운 팩(본문 카드 자체)은 도표로 부풀리지 않음
     const isToc = /目次|toc-page/.test(body) || /toc-page/.test(row.html);
+    const isNatal = /natal-board|사주명식표|四柱圖表|내 사주 한눈에/.test(`${body}\n${row.html}`);
     const isMonthPack = /month-pack/.test(body);
+    if (isNatal) continue;
     if (isToc) continue;
     if (
       /intro-card|closing-card|리포트 시작|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약|고객 질문/.test(
@@ -953,7 +960,12 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (isMonthPack) {
       let filled = body;
       const forYear = extractContextYear(filled);
-      if (row.weight < 520 && !/data-visual=/.test(filled)) {
+      if (
+        row.weight < 520 &&
+        !/data-visual=/.test(filled) &&
+        !bank.usedData.has("month-only") &&
+        !bank.usedData.has(`month-only@${forYear || ""}`)
+      ) {
         const chart = bank.takeData("month", { allowReuse: false, forYear });
         if (chart) {
           const trial = `${filled}\n${chart}`;
@@ -1031,9 +1043,13 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     const trail = moved.html;
     const trailText = trail.replace(/<[^>]+>/g, "").replace(/\s+/g, "");
     const trailHasCard =
-      /<div class="card[\s"]/.test(trail) || /class="evidence"/.test(trail) || /class="table-block"/.test(trail);
+      /<div class="card[\s"]/.test(trail) ||
+      /class="evidence"/.test(trail) ||
+      /class="table-block"/.test(trail) ||
+      /class="table-wrap"/.test(trail) ||
+      /<table/i.test(trail);
     if (trailHasCard && trailText.length >= 60) continue;
-    if (!/section-head/.test(trail)) continue;
+    if (!/section-head|<h3/.test(trail)) continue;
     const before = body.slice(0, lastKeepAt).trim();
     if (!before || estimateBodyWeight(before) < 200) continue;
     finalPages[i] = rebuildPage(cur, before);
@@ -1121,6 +1137,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (/cover-page|toc-page|目次/.test(cur)) continue;
     const body = extractDense(cur);
     if (body == null) continue;
+    if (/natal-board|사주명식표|四柱圖表|내 사주 한눈에/.test(`${cur}\n${body}`)) continue;
     const isConcernDeep =
       /맞춤[1-4]|개인 맞춤 심층|고객님이 가장 궁금해하신 질문|고객 질문|궁금한 질문에 대한 맞춤|연화선생의 따뜻한|리포트 시작 안내|읽기 순서 안내|이 보고서를 읽는 방법|이 단품에서 다루는 것|명리학적 근거 요약/.test(
         `${cur}\n${body}`,
@@ -1371,7 +1388,18 @@ function takeTrailingEmptyHeading(body) {
     return { tail: text.slice(start).trim(), before };
   }
   const headOnly = text.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
-  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
+  if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) {
+    const subOnly = text.match(/(?:<div class="keep-block">\s*)?<h3[^>]*>[\s\S]*?<\/h3>\s*(?:<\/div>\s*)*$/i);
+    if (subOnly && !/<table|<p[\s>]/i.test(subOnly[0])) {
+      const beforeSub = text
+        .slice(0, text.length - subOnly[0].length)
+        .replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "")
+        .replace(/<div class="keep-block">\s*$/i, "")
+        .trim();
+      if (beforeSub) return { tail: subOnly[0].replace(/<\/div>\s*$/i, "").trim(), before: beforeSub };
+    }
+    return null;
+  }
   const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
   if (!before) return null;
   return { tail: headOnly[0].trim(), before };
