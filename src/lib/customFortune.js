@@ -1,6 +1,6 @@
 import { buildWesternAstrology, crossAdvice, westernTopicReading } from "./westernAstrology.js";
 import { scoreMarriageDay } from "./taegil.js";
-import { eul, gwa, iga, koGz, tenGod } from "./ganzhi.js";
+import { eul, gwa, hasBatchim, iga, koGz, tenGod } from "./ganzhi.js";
 import { strengthLayerCopy } from "./mingliRefine.js";
 import { dayMasterPhrase, easeSentence, elementPhrase, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { buildCareerPlaybook } from "./careerRemedyGuide.js";
@@ -81,17 +81,17 @@ const TOPIC_ACTIONS = {
   ],
   career: [
     "추천 계열에서 관심 분야 2~3개만 고르고, 관련 자격·포트폴리오 목록을 한 장으로 만드세요.",
-    "서류·면담은 점수가 열리는 달에 두고, 주의 달에는 새 지원보다 이력서를 다듬으세요.",
+    "서류·면담은 점수가 열리는 달에 두고, 주의 달에는 이력서의 부족한 점을 보완하세요.",
     "이번 분기에 남길 결과 파일 하나를 정해 주간 보고·자격 증빙으로 남기세요.",
   ],
   careerSeeker: [
     "추천 계열에서 관심 직종 2~3개만 고르고, 관련 자격·포트폴리오 목록을 한 장으로 만드세요.",
-    "원서·접수·면접은 점수가 열리는 달에 두고, 주의 달에는 새 지원보다 오답 정리·모의 면접에 쓰세요.",
+    "원서·접수·면접은 점수가 열리는 달에 두고, 주의 달에는 오답 정리·모의 면접으로 부족한 점을 보완하세요.",
     "이번 분기에 남길 결과 파일 하나를 정해 지원 증빙으로 남기세요.",
   ],
   careerJobChange: [
     "지금 경력에서 옮길 수 있는 역할 2~3개만 고르고, 근무 조건·급여 범위를 한 장으로 적으세요.",
-    "이직 서류와 면담은 점수가 열리는 달에 두고, 주의 달에는 새 지원보다 경력기술서를 다듬으세요.",
+    "이직 서류와 면담은 점수가 열리는 달에 두고, 주의 달에는 경력기술서의 부족한 점을 보완하세요.",
     "이번 분기에 남길 성과 기록 하나를 정해 이직 증빙으로 남기세요.",
   ],
   careerEmployee: [
@@ -873,9 +873,9 @@ function buildCareerMajors(reading) {
         ? `추천 학과·전공: ① ${pick[0] || "관련 전공"} ② ${pick[1] || "관련 전공"} ③ ${pick[2] || "관련 전공"} ④ ${pick[3] || "관련 전공"}${pick[4] ? ` ⑤ ${pick[4]}` : ""}${pick[5] ? ` ⑥ ${pick[5]}` : ""}. ${play.majorTipText}`
         : play.majorTipText || "전공·입시 목록은 현재 역할에 두지 않습니다.",
       tilt
-        ? `월주 태도(${tilt.label})를 더하면 ${tilt.add.join("·")}도 후보에 올릴 만합니다. 성공을 보장하지는 않습니다.`
+        ? `월주 태도(${tilt.label})${hasBatchim(tilt.label) ? "을" : "를"} 더하면 ${tilt.add.join("·")}도 후보에 올릴 만합니다. 관심 분야에 맞춰 한 걸음씩 준비해 보세요.`
         : `월주 태도(${chart.monthGod})는 일터에서 성과를 인정받는 방식과도 맞닿아, 같은 계열을 고를 때 참고하세요.`,
-      `서양 점성학의 수성(${mercurySign || "학습"}자리)과 태양(${sun || "—"}자리)을 겹치면 ${westStream}에도 관심이 자연스럽습니다. 직업의 성공이나 수입을 약속하지 않습니다.`,
+      `서양 점성학의 수성(${mercurySign || "학습"}자리)과 태양(${sun || "—"}자리)을 겹치면 ${westStream}에도 관심이 자연스럽습니다. 서류와 실무 경험을 쌓아 가시면 다음 기회가 열립니다.`,
     ],
   };
 }
@@ -926,7 +926,7 @@ function buildCareerExamTiming(reading) {
           ? `${year}년 리듬을 맞추기 쉬운 달: ${goodMonths.join(", ")}. ${goodMonths.map((m) => String(m).replace(/\(.*$/, "")).join("·")}에는 고정 수입·건강 약속만 달력에 두세요.`
           : `${year}년은 새 직함보다 하루 리듬을 고정하는 쪽이 맞습니다.`,
         "새 직함보다 생활 약속과 고정 수입 날짜를 먼저 두세요.",
-        `수성(${mercury?.sign || "학습"}자리)은 서류 실수, 토성(${saturn?.sign || "책임"}자리)은 장기 준비력을 봅니다. 시험·채용을 단정하지 않습니다.`,
+        `수성(${mercury?.sign || "학습"}자리)은 서류 실수, 토성(${saturn?.sign || "책임"}자리)은 장기 준비력을 봅니다. 생활 약속과 고정 수입 날짜를 먼저 맞추면 하루가 한결 안정됩니다.`,
       ],
     };
   }
@@ -942,7 +942,7 @@ function buildCareerExamTiming(reading) {
           : jobChange
             ? careerPeaks.length
               ? `이직 서류·면담이 비교적 열리는 해: ${careerPeaks.join(", ")}. 이직과 큰 지출 서명을 같은 해에 몰지 마세요.`
-              : "이직은 지원 수를 늘리기보다, 경력 증빙과 근무 조건을 한 장으로 남기는 해가 먼저입니다."
+              : "이직은 경력 증빙과 근무 조건을 한 장으로 남기고, 맞는 자리에는 자신 있게 지원해 보세요."
             : careerPeaks.length
               ? `평가·보고가 비교적 열리는 해: ${careerPeaks.join(", ")}. 보직 이동과 큰 지출을 같은 해에 몰지 마세요.`
               : "평가는 지원 수를 늘리기보다, 맡은 일의 결과 파일을 남기는 해가 먼저입니다.",
@@ -960,7 +960,7 @@ function buildCareerExamTiming(reading) {
             ? `이직 주의 시기: ${cautionMonths.slice(0, 4).join(", ")}. 이때는 충동 지원보다 경력기술서 퇴고에 쓰세요.`
             : `평가 주의 시기: ${cautionMonths.slice(0, 4).join(", ")}. 이때는 새 보직보다 현재 마감에 쓰세요.`
         : "주의 달이 뚜렷하지 않아도, 수면이 깨진 주에는 큰 면담을 하루 미루는 편이 안전합니다.",
-      `수성(${mercury?.sign || "학습"}자리)은 서류 실수, 토성(${saturn?.sign || "책임"}자리)은 장기 준비력을 봅니다. 취업·승진을 단정하지 않습니다.`,
+      `수성(${mercury?.sign || "학습"}자리)은 서류 실수, 토성(${saturn?.sign || "책임"}자리)은 장기 준비력을 봅니다. 서류와 평가 기록을 차근차근 준비하시면 다음 기회가 열립니다.`,
     ],
   };
 }

@@ -21,6 +21,7 @@ import { yongsinSummary } from "./natalChartBoard.js";
 import { westernForReport } from "./localImprovedIntegration.js";
 import { assertDistinctPersons } from "./dualPackReport.js";
 import { dayMasterPhrase, strengthPhrase, favorBundlePhrase } from "./plainTerms.js";
+import { scoreCounsel, withHonorific } from "./counselTone.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -118,7 +119,8 @@ function dropPersonalFront(pages) {
       return false;
     }
     if (/<h2>[^<]*개운/.test(page) || /data-toc-title="[^"]*개운/.test(page)) return false;
-    if (/명리 용어|용어 안내|읽기 순서 안내|glossary|gloss-table|gloss-note|핵심 용어/.test(page)) return false;
+    if (/핵심 기질과 인생 흐름 총평/.test(page)) return true;
+    if (/명리 용어|용어 안내|읽기 순서 안내|glossary|gloss-table|gloss-note/.test(page)) return false;
     return true;
   });
 }
@@ -137,7 +139,7 @@ function placeOf(reading) {
 }
 
 function patchDualCover(coverHtml, readingA, readingB, options = {}) {
-  const pair = `${readingA.displayName} · ${readingB.displayName} 님`;
+  const pair = `${readingA.displayName} · ${withHonorific(readingB.displayName)}`;
   let html = String(coverHtml).replace(
     /<div class="guest-name">[\s\S]*?<\/div>/,
     `<div class="guest-name"><em>貴人</em>${esc(pair)}</div>`,
@@ -507,7 +509,7 @@ function natalFactInner(reading, analysisYear) {
     ) +
     p(`${eun(n)} ${dayStyle(c)}입니다. 원국에서 두드러진 십성은 ${uniqueGods || "뚜렷하지 않음"}입니다.`) +
     p(
-      `지금 대운은 ${cyc ? `${cyc.gzKo || cyc.gz} (${cyc.startYear}~${cyc.endYear})` : "표의 해당 칸"}입니다. ${analysisYear}년 세운 ${yRow?.gzKo || ""} 종합 ${yRow?.score ?? "—"}점, 재물 ${yRow?.wealth?.score ?? "—"}점, 직업 ${yRow?.career?.score ?? "—"}점, 사람 ${yRow?.love?.score ?? "—"}점입니다. ${n}의 숫자는 참고 지표이며 결과를 보장하지 않습니다.`,
+      `지금 대운은 ${cyc ? `${cyc.gzKo || cyc.gz} (${cyc.startYear}~${cyc.endYear})` : "표의 해당 칸"}입니다. ${analysisYear}년 세운 ${yRow?.gzKo || ""} 종합 ${yRow?.score ?? "—"}점, 재물 ${yRow?.wealth?.score ?? "—"}점, 직업 ${yRow?.career?.score ?? "—"}점, 사람 ${yRow?.love?.score ?? "—"}점입니다. ${n}의 숫자는 흐름을 나누는 참고입니다. ${scoreCounsel(yRow?.score, { slot: "answer", seed: analysisYear }).line}`,
     )
   );
 }
@@ -600,14 +602,28 @@ function topicLifeCopy(reading, topic, analysisYear) {
         `${eun(n)} 일간 ${stem}, 년주 ${yearGz} · 월주 ${monthGz}입니다. 명식표 ${strengthPhrase(c.strength?.label)}이고 ${analysisYear}년 재물 세운 ${wealth ?? "—"}점이라 ${act}`,
       ) +
       p(
-        `${n} 도움 기운 후보는 ${ys.yong || "—"}이고, 글자가 가장 많은 오행은 ${el}(${elN}자)입니다. 대운 ${dae}·일지 ${dayGz}에서는 청구·입금 확인을 같은 메모에 두세요. 수익을 보장하지 않습니다.`,
+        `${n} 도움 기운 후보는 ${ys.yong || "—"}이고, 글자가 가장 많은 오행은 ${el}(${elN}자)입니다. 대운 ${dae}·일지 ${dayGz}에서는 청구·입금 확인을 같은 메모에 두세요. ${scoreCounsel(wealth, { voice: "wealth", slot: "answer", seed: analysisYear }).line}`,
       )
     );
   }
-  if (topic === "직업운" || topic === "사업운") {
+  if (topic === "사업운") {
     const act =
       cBand === "high"
-        ? "맡은 일의 마감 하나만 분명히 보여 주세요."
+        ? "거래처 한 곳과 고정비 숫자만 분명히 맞추세요."
+        : cBand === "low"
+          ? "새 확장보다 지금 매출과 나가는 돈을 먼저 적으세요."
+          : "고객 확보와 큰 투자를 같은 주에 겹치지 마세요.";
+    return (
+      p(
+        `${n} 월주 ${monthGz} 십성 ${godEasy(monthP.shiShen) || "—"}입니다. 년주 ${yearGz} · 일간 ${stem}이며 ${analysisYear}년 직업 세운 ${career ?? "—"}점이라 ${act}`,
+      ) +
+      p(`${eun(n)} ${style}이라, 자금·고객·고정비를 한 장에 맞추세요. ${scoreCounsel(career, { voice: "business", slot: "answer", seed: analysisYear }).line}`)
+    );
+  }
+  if (topic === "직업운") {
+    const act =
+      cBand === "high"
+        ? "맡은 일의 성과 하나만 분명히 보여 주세요."
         : cBand === "low"
           ? "새 자리보다 지금 일의 인수인계 목록을 먼저 적으세요."
           : "평가와 집안 큰일을 같은 주에 겹치지 마세요.";
@@ -615,7 +631,7 @@ function topicLifeCopy(reading, topic, analysisYear) {
       p(
         `${n} 월주 ${monthGz} 십성 ${godEasy(monthP.shiShen) || "—"}입니다. 년주 ${yearGz} · 일간 ${stem}이며 ${analysisYear}년 직업 세운 ${career ?? "—"}점이라 ${act}`,
       ) +
-      p(`${eun(n)} ${style}이라, 보고는 짧게 하고 기한은 날짜로 남기세요. 승진·창업을 단정하지 않습니다.`)
+      p(`${eun(n)} ${style}이라, 보고는 짧게 하고 기한은 날짜로 남기세요. ${scoreCounsel(career, { voice: "workplace", slot: "answer", seed: analysisYear }).line}`)
     );
   }
   if (topic === "건강운") {
@@ -1234,7 +1250,7 @@ function eastWestPages(readingA, readingB, flags, pairLabel) {
           ),
         "keep-apart",
         idx === 0 ? "제7부" : "제7부",
-        idx === 0 ? "동양 10대 역학 및 서양 점성학 비교" : `${name} 비교`,
+        idx === 0 ? "동양 10대 역학과 서양 점성학 비교" : `${name} 비교`,
       ),
     );
   });
@@ -1470,7 +1486,7 @@ function inferTocPart(title, pageHtml) {
   if (/제5부/.test(t) || /대운과 향후 10년 관계운/.test(t) || /\d{4}년 관계운/.test(t)) return "제5부";
   if (/제6부/.test(t) || /\d{4}년 \d{1,2}월 관계운/.test(t) || /월별 관계운/.test(t)) return "제6부";
   if (
-    /사주명리 비교|당사주 비교|자미두수 비교|주역 비교|육효 비교|기문둔갑 비교|육임 비교|풍수지리 비교|성명학 비교|토정비결 비교|서양 점성학 비교|동양 10대 역학 및 서양/.test(
+    /사주명리 비교|당사주 비교|자미두수 비교|주역 비교|육효 비교|기문둔갑 비교|육임 비교|풍수지리 비교|성명학 비교|토정비결 비교|서양 점성학 비교|동양 10대 역학과 서양|동양 10대 역학 및 서양/.test(
       t,
     )
   ) {
@@ -1503,7 +1519,7 @@ function shouldIndexHeading(title, pageTitle) {
   ) {
     return true;
   }
-  if (/서양 점성학 비교|동양 10대 역학 및 서양/.test(t)) return true;
+  if (/서양 점성학 비교|동양 10대 역학과 서양|동양 10대 역학 및 서양/.test(t)) return true;
   if (/고객 맞춤 질문|의 질문$|종합 조언/.test(t)) return true;
   if (
     /재물운|직업운|사업운|건강운|가족운|동양 10대 역학|서양 점성학|현재 대운|평생 대운|대운 일람|향후 10년 세운|신년운세|월별 운세|1~12월|1~6월 운세/.test(

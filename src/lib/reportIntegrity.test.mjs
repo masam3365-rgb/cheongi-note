@@ -107,6 +107,75 @@ assert.ok(/사업·창업·개업운/.test(freeHtml));
 assert.equal(/단품\(8,000원\)/.test(freeHtml), false);
 assert.equal(/8,000원|19,000원|29,000원|55,000원/.test(freeHtml), false);
 assert.equal(/이 단품은/.test(freeHtml), false);
+assert.ok(/90점 이상/.test(freeHtml));
+assert.ok(/동양 10대 역학과 서양 점성학/.test(freeHtml));
+assert.equal(/님 님/.test(freeHtml), false);
+
+const nimReading = createReading(
+  {
+    surname: "김",
+    given: "래환님",
+    gender: "male",
+    calendar: "solar",
+    year: 1976,
+    month: 4,
+    day: 15,
+    hour: 21,
+    minute: 45,
+    yaja: true,
+    role: "employee",
+    status: "married",
+    birthPlaceId: "seoul",
+    concern: "직장운",
+  },
+  { analysisYear: 2027 },
+);
+const nimHtml = generateProductReportHtml(nimReading, { mode: "single", topicId: "career", ...FLAGS });
+assert.equal(/님 님/.test(nimHtml.replace(/\s+/g, " ")), false);
+assert.ok(/김래환 님/.test(nimHtml));
+
+const hireReading = createReading(
+  {
+    surname: "이",
+    given: "가온",
+    gender: "female",
+    calendar: "solar",
+    year: 1992,
+    month: 9,
+    day: 8,
+    hour: "",
+    unknownTime: true,
+    role: "seeker",
+    status: "single",
+    birthPlaceId: "seoul",
+    concern: "27년도 취업운. 이력서와 면접이 궁금합니다.",
+  },
+  { analysisYear: 2027 },
+);
+const workReading = createReading(
+  {
+    surname: "최",
+    given: "민재",
+    gender: "male",
+    calendar: "solar",
+    year: 1988,
+    month: 3,
+    day: 12,
+    hour: 9,
+    minute: 30,
+    role: "employee",
+    status: "married",
+    birthPlaceId: "seoul",
+    concern: "올해 직장운. 업무 성과와 상사·동료 관계가 궁금합니다.",
+  },
+  { analysisYear: 2027 },
+);
+const hireHtml = generateProductReportHtml(hireReading, { mode: "single", topicId: "career", ...FLAGS });
+const workHtml = generateProductReportHtml(workReading, { mode: "single", topicId: "career", ...FLAGS });
+assert.ok(/채용정보·이력서·경력·면접/.test(hireHtml));
+assert.ok(/업무 성과, 직장 내 인간관계/.test(workHtml));
+assert.equal(/채용정보·이력서·경력·면접/.test(workHtml), false);
+assert.equal(/업무 성과, 직장 내 인간관계/.test(hireHtml), false);
 
 const unknown = createReading(
   {

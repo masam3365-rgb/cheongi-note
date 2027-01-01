@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { SCORE_READING_GUIDE, periodEncourage, polishCustomerCopy, scoreBandOf, scoreCounsel, stripHonorific, withHonorific } from "./counselTone.js";
+
+assert.equal(withHonorific("김래환"), "김래환 님");
+assert.equal(withHonorific("김래환 님"), "김래환 님");
+assert.equal(withHonorific("김래환님"), "김래환 님");
+assert.equal(withHonorific("김래환 님 님"), "김래환 님");
+assert.equal(stripHonorific("고객님"), "고객");
+
+assert.equal(scoreBandOf(91), "peak");
+assert.equal(scoreBandOf(80), "strong");
+assert.equal(scoreBandOf(70), "good");
+assert.equal(scoreBandOf(60), "possible");
+assert.equal(scoreBandOf(50), "below");
+assert.equal(scoreBandOf(49), "below");
+assert.match(scoreCounsel(88).line, /자신/);
+assert.match(scoreCounsel(65).line, /가능성이 있으니/);
+assert.match(scoreCounsel(65).line, /충분히 준비하여 도전해/);
+assert.match(scoreCounsel(45).line, /보완하고 최선을 다해/);
+assert.match(scoreCounsel(45).line, /결과는 달라질 수 있습니다/);
+assert.match(scoreCounsel(45, { voice: "hiring" }).line, /이력서/);
+assert.match(scoreCounsel(65, { voice: "business" }).line, /자금|고객|고정비/);
+assert.equal(polishCustomerCopy("쓰지 않을 쓰지 않을 약속"), "쓰지 않을 약속");
+assert.match(polishCustomerCopy("가벼운 달"), /추진하기 좋은 달/);
+assert.match(polishCustomerCopy("비교적 가벼운 달"), /기회를 활용하기 좋은 달/);
+assert.match(polishCustomerCopy("밀어 가기 좋은 달"), /적극적으로 추진하기 좋은 달/);
+assert.match(polishCustomerCopy("속도를 낮추는 편이 맞습니다"), /부족한 부분을 보완하며 꾸준히 도전해 보세요/);
+assert.match(periodEncourage(80, { voice: "hiring", slot: "month", month: 5 }), /적극적으로 추진하기 좋은 달/);
+assert.match(SCORE_READING_GUIDE, /합격률·성공률·수익률이 아니/);
+assert.match(SCORE_READING_GUIDE, /60~69점은 가능성이 있으니/);
+const m1 = periodEncourage(80, { voice: "hiring", slot: "month", month: 1 });
+const m2 = periodEncourage(80, { voice: "hiring", slot: "month", month: 2 });
+assert.notEqual(m1, m2);
+assert.match(periodEncourage(50, { voice: "hiring", slot: "month", month: 3 }), /보완하고 꾸준히 도전/);
+assert.equal(/지원을 줄/.test(periodEncourage(40, { voice: "hiring", slot: "month", month: 4 })), false);

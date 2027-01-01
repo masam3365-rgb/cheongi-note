@@ -718,12 +718,12 @@ export function strengthLayerCopy(chart) {
   const a = letter.includes("신강") ? "신강" : letter.includes("신약") ? "신약" : "";
   const b = refine.includes("신강") ? "신강" : refine.includes("신약") ? "신약" : "";
   if (a && b && a !== b) {
-    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a}으로 분류됩니다. 다만 월령과 지장간, 통근까지 고려하면 ${b}으로 해석할 여지도 있어 어느 한쪽으로 단정하지 않습니다.`;
+    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a} 쪽에 가깝고, 월령과 지장간·통근까지 보면 ${b} 쪽으로도 읽을 수 있습니다. 글자 개수는 페이스를 고르는 참고로, 월령은 그 시기 힘을 보는 참고로 나누어 쓰시면 됩니다.`;
   }
   if (a) {
-    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a}으로 분류됩니다. 월령과 지장간, 통근까지 보아도 한쪽만으로 단정하지 않습니다.`;
+    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a} 쪽에 가깝습니다. 월령과 지장간·통근도 함께 보며 이번 주 페이스를 정하시면 됩니다.`;
   }
-  return "신강·신약은 글자 개수와 월령·지장간·통근을 함께 보며, 어느 한쪽으로 단정하지 않습니다.";
+  return "신강·신약은 글자 개수와 월령·지장간·통근을 함께 보며 이번 주 페이스를 고르는 참고입니다.";
 }
 
 export function analyzeYongsinRefine(chart, strength = null) {

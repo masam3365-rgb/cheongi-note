@@ -25,7 +25,7 @@ export function buildReport(reading) {
   const bestMarriage = taegil.picks.marriage[0];
   const pages = [
     page("표지, 이 사람을 한 장으로", [
-      `${reading.displayName}${reading.hanja ? ` ${reading.hanja}` : ""} 님은 ${chart.genderLabel}, ${profile.statusLabel}, ${profile.roleLabel}입니다.`,
+      `${reading.displayName}${reading.hanja ? ` ${reading.hanja}` : ""} 님은 ${chart.genderLabel}, ${profile.statusLabel}, ${profile.roleLabel}입니다.`.replace(/님 님은/g, "님은"),
       `양력 ${chart.solarText} ${chart.clock}, ${chart.lunarText}. ${chart.hourUnknown ? "연·월·일 세 기둥은" : "네 기둥은"} ${ (chart.hourUnknown ? chart.pillars.filter((p) => p.label !== "시주") : chart.pillars).map((pillar) => pillar.gzKo).join(" ") }${chart.hourUnknown ? "이고 시주는 미상입니다." : "입니다."}`,
       reading.bridge,
       "이 리포트는 사주, 방위 렌즈, 풍수, 성명, 토정을 한 사람의 생활 문장으로 잇고, 관상·진로지침서·택일로 오늘과 날짜를 더합니다.",

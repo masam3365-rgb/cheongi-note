@@ -3,6 +3,7 @@
  */
 
 import { yongsinSummary } from "./natalChartBoard.js";
+import { eul } from "./ganzhi.js";
 
 const GOD_GROUP = {
   식신: "식상",
@@ -483,7 +484,7 @@ function reasonForField(field, chart, situation, topGroup) {
   const day = `${chart.dayMasterKo || ""}${chart.dayElement || ""}`;
   const month = chart.monthGod || "월주";
   const label = situation?.mode === "owner" ? "사업 적성" : situation?.mode === "retiree" || situation?.mode === "seniorCare" ? "경험을 나눌 방향" : "일 적성";
-  return `${label} 근거: 일간 ${day}, 월령 태도 ${month}, 원국에서 두드러진 ${GROUP_LABEL[topGroup] || topGroup}, 분야 「${field.name}」(${field.element}). 특정 직업의 성공·수입을 보장하지 않습니다.`;
+  return `${label} 근거: 일간 ${day}, 월령 태도 ${month}, 원국에서 두드러진 ${GROUP_LABEL[topGroup] || topGroup}, 분야 「${field.name}」(${field.element}). 관심 분야에 맞춰 이력서와 경력을 한 장으로 정리해 보세요.`;
 }
 
 function buildMatchedPlaybook(chart, situation) {
@@ -530,7 +531,7 @@ function buildMatchedPlaybook(chart, situation) {
       : situation?.mode === "employee"
         ? "직장 생활·경력 발전 질문 범위에서만 직종을 참고합니다."
         : situation?.mode === "owner"
-          ? "사업 적성·운영 참고이며 확장 성공을 약속하지 않습니다."
+          ? "사업 적성·운영 참고입니다. 자금·고정비를 맞춰 한 걸음씩 준비해 보세요."
           : situation?.mode === "seeker"
             ? "취업 준비·직업 선택 참고입니다."
             : situation?.mode === "retiree" || situation?.mode === "seniorCare"
@@ -543,9 +544,9 @@ function buildMatchedPlaybook(chart, situation) {
     hee,
     topGroup,
     topGroupLabel: GROUP_LABEL[topGroup],
-    primaryIntro: `일간·월령·오행·십성·용신 후보 ${yong}을 함께 본 ${sitBit} 핵심 분야는 「${first.name}」입니다.`,
+    primaryIntro: `일간·월령·오행·십성·용신 후보 ${eul(yong)} 함께 본 ${sitBit} 핵심 분야는 「${first.name}」입니다.`,
     secondaryIntro: secondaryFields.length
-      ? "같은 명식의 차선 분야입니다. 직함을 사실처럼 단정하지 않습니다."
+      ? "같은 명식의 차선 분야입니다. 관심 있는 일을 참고로 살펴 보시고, 지금 준비할 수 있는 한 가지부터 시작해 보세요."
       : "차선 분야는 핵심과 겹쳐 따로 늘리지 않습니다.",
     primaryFields,
     secondaryFields,
@@ -553,7 +554,7 @@ function buildMatchedPlaybook(chart, situation) {
     majorTipText: majorTips.length
       ? `전공 후보는 ${majorTips.map((m) => `${m}`).join(", ")}입니다. 성적만으로 정하지 말고, 수업·실습을 버티는지가 기준입니다.`
       : "지금 역할에 맞는 일 리듬을 우선하고, 전공·입시는 해당 질문이 있을 때만 깊게 보세요.",
-    noGuarantee: "직업 추천은 적성 참고이며 취업·수입·성공을 보장하지 않습니다.",
+    noGuarantee: "직업 추천은 적성 참고입니다. 이력서·면접·성과 가운데 오늘 할 수 있는 일 하나를 정해 보세요.",
   };
 }
 
@@ -597,7 +598,7 @@ export function buildCareerPlaybook(chart, options = {}) {
     hee,
     topGroup,
     topGroupLabel: GROUP_LABEL[topGroup],
-    primaryIntro: `명식표 용신 후보(${yong})와 희신 후보(${hee.join("·") || yong}), 그리고 사주에서 자주 드러나는 ${GROUP_LABEL[topGroup]}을 참고한 분야입니다. 용신을 확정하지 않으며, 적성을 단정하거나 성취를 보장하지 않습니다.`,
+    primaryIntro: `명식표 용신 후보(${yong})와 희신 후보(${hee.join("·") || yong}), 그리고 사주에서 자주 드러나는 ${GROUP_LABEL[topGroup]}을 참고한 분야입니다. 용신은 후보로만 두고, 관심 분야에 맞춰 한 걸음씩 준비해 보세요.`,
     secondaryIntro:
       "1순위 분야로 진출하기 어려운 환경이라면, 차선책으로 안정적인 성취를 이룰 수 있는 분야와 직종은 다음과 같습니다.",
     primaryFields,
@@ -701,7 +702,7 @@ function dropOverlapCho(good, bad) {
 export function buildRemedyGuide(chart) {
   const ys = yongsinSummary(chart);
   return {
-    intro: `명식표에서 도움이 된다고 보는 기운(희신 후보)은 ${ys.hee}입니다. 과하면 부담으로 읽는 기운(기신 후보)은 ${ys.gi}입니다. 억부·조후 용신과 같지 않을 수 있으며, 음식·색·방향·숫자는 상징입니다. 치료나 수입 증가를 보장하지 않습니다.`,
+    intro: `명식표에서 도움이 된다고 보는 기운(희신 후보)은 ${ys.hee}입니다. 과하면 부담으로 읽는 기운(기신 후보)은 ${ys.gi}입니다. 억부·조후 용신과 같지 않을 수 있으며, 음식·색·방향·숫자는 상징입니다. 오늘 생활 습관 하나를 고르는 힌트로 쓰세요.`,
     rows: buildRemedyCompareRows(chart),
   };
 }

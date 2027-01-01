@@ -68,7 +68,7 @@ export function buildCareerLifePlain(chart, guide, nature, profile) {
     if (nature.trait) parts.push(nature.trait);
     if (nature.fit) parts.push(`잘 맞는 일의 결은 ${nature.fit} 쪽입니다.`);
     lines.push(
-      `직장에서의 강점: ${parts.join(" ")} 다만 이 안내가 특정 직업의 성공이나 취업을 보장하지는 않습니다.`,
+      `직장에서의 강점: ${parts.join(" ")} 이 안내는 일의 결을 보여 드리니, 맡은 성과를 남기시면 다음 선택이 분명해집니다.`,
     );
   } else {
     lines.push(
@@ -113,8 +113,8 @@ export function buildCareerLifePlain(chart, guide, nature, profile) {
     const level = focus.level ? `(${focus.level})` : "";
     lines.push(
       profile?.role === "retiree"
-        ? `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 생활비와 컨디션을 먼저 맞추고, 수입을 단정하지 않습니다.`
-        : `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 승진·이직을 단정하지 말고, 기록·수면·역할 분담부터 챙기시면 됩니다.`,
+        ? `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 생활비와 컨디션을 먼저 맞추시면 하루가 편해집니다.`
+        : `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 기록·수면·역할 분담을 챙기시면 직장 생활이 안정됩니다.`,
     );
   } else {
     lines.push(

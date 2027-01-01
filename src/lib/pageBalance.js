@@ -53,8 +53,16 @@ export function estimateBodyWeight(html) {
   );
 }
 
-function topicHint(html) {
+function topicHint(html, productTopic = "") {
   const t = String(html || "");
+  const focus = String(productTopic || "");
+  // 명식표 칸의 ‘정재·재물 감각’만으로 재물 그래프를 붙이지 않는다.
+  if (/natal-board|사주명식표|四柱圖表|내 사주 한눈에|핵심 기질과 인생 흐름/.test(t)) {
+    if (focus === "career" || focus === "hiring" || focus === "workplace") return "career";
+    if (focus === "wealth") return "wealth";
+    if (focus === "business") return "business";
+    return "origin";
+  }
   // 월운·대운·세운을 먼저 갈라 같은 그래프 반복·오삽입 방지
   if (/월운|month-pack|month-flow|\d+\s*~\s*\d+\s*월/.test(t)) return "month";
   if (/대운|生涯|大運/.test(t) && !/세운|월운/.test(t)) return "dayun-only";
@@ -62,7 +70,7 @@ function topicHint(html) {
   // 신년·연운은 종합 월/세운만 — 관계·재물 전용 그래프가 끼지 않게
   if (/신년|연운|한 해 총운|제2부/.test(t)) return "newyear";
   if (/성명|이름|한자|개명|작명|이름풀이/.test(t)) return "origin";
-  if (/재물|금전|빚|부채|재정/.test(t)) return "wealth";
+  if (/재물 지수|재물운|금전운|빚|부채|재정/.test(t)) return "wealth";
   if (/사업|창업|매출/.test(t)) return "business";
   if (/직업|진로|직장|이직|승진|취업/.test(t)) return "career";
   // '가족' 단어만으로 family 판정하지 않음(신년·재물 주의 문장 오인 → 관계 그래프 삽입 방지)
@@ -93,7 +101,7 @@ export function extractContextYear(html) {
   return null;
 }
 
-export function createVisualBank(reading) {
+export function createVisualBank(reading, options = {}) {
   const chart = reading?.chart || {};
   const defaultYear = reading?.yearFortune?.defaultYear;
   const years = reading?.tenYear?.years || [];
@@ -161,7 +169,7 @@ export function createVisualBank(reading) {
       yearScoped: true,
       html: (forYear) => {
         const y = forYear || defaultYear;
-        return svgMonthThemeBars(monthsFor(y), "careerScore", `${y || ""}년 월별 직장 지수`);
+        return svgMonthThemeBars(monthsFor(y), "careerScore", `${y || ""}년 월별 직업운 지수`);
       },
     },
     {
@@ -215,6 +223,7 @@ export function createVisualBank(reading) {
     { id: "bagua", html: () => svgOrnamentBagua() },
   ];
 
+  const productTopic = options.productTopic || options.topicId || "";
   const usedData = new Set();
   const usedOrnament = new Set();
   const usedArt = new Set();
@@ -302,6 +311,7 @@ export function createVisualBank(reading) {
   }
 
   return {
+    productTopic,
     usedData,
     usedOrnament,
     usedArt,
@@ -447,6 +457,37 @@ export function ensureBalancedDivs(html) {
 }
 
 /** 한 카드가 과대면 문단 단위로 쪼개되, 카드 wrapper를 항상 닫음 */
+/** 제목+문단 패널이 한 장을 넘치면 문단 단위로 나누되 본문은 삭제하지 않음 */
+function splitOversizedKeepingHead(html, heavyLimit) {
+  const raw = String(html || "");
+  if (estimateBodyWeight(raw) <= heavyLimit) return [ensureBalancedDivs(raw)];
+  const headMatch = raw.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>/i);
+  const head = headMatch ? headMatch[0] : "";
+  const rest = head ? raw.slice(raw.indexOf(headMatch[0]) + headMatch[0].length) : raw;
+  const paras = [...rest.matchAll(/<p\b[^>]*>[\s\S]*?<\/p>/gi)].map((m) => m[0]);
+  const tail = rest.replace(/<p\b[^>]*>[\s\S]*?<\/p>/gi, "").trim();
+  if (paras.length < 2) return splitOversizedCard(raw, heavyLimit);
+  const chunks = [];
+  let bucket = [];
+  const flush = (withHead, extra = "") => {
+    if (!bucket.length && !extra) return;
+    const panel = bucket.length ? `<div class="summary-panel">${bucket.join("")}</div>` : "";
+    chunks.push(ensureBalancedDivs(`${withHead ? head : ""}${panel}${extra}`));
+    bucket = [];
+  };
+  for (const p of paras) {
+    const trial = `${chunks.length === 0 ? head : ""}<div class="summary-panel">${[...bucket, p].join("")}</div>`;
+    if (bucket.length && estimateBodyWeight(trial) > heavyLimit) {
+      flush(chunks.length === 0);
+      bucket = [p];
+    } else {
+      bucket.push(p);
+    }
+  }
+  if (bucket.length || tail) flush(chunks.length === 0, tail);
+  return chunks.length ? chunks : [ensureBalancedDivs(raw)];
+}
+
 function splitOversizedCard(cardHtml, heavyLimit) {
   const raw = String(cardHtml || "");
   if (estimateBodyWeight(raw) <= heavyLimit) return [ensureBalancedDivs(raw)];
@@ -559,6 +600,7 @@ export function splitHeavyBodies(bodies, heavyLimit = 1350) {
       if (bucket) out.push(ensureBalancedDivs(bucket));
       continue;
     }
+    const before = out.length;
     let parts = String(body).split(
       /(?=<div class="card[\s"]|<div class="table-block|<div class="visual-slot|<div class="evidence|<div class="job-block)/,
     );
@@ -582,6 +624,15 @@ export function splitHeavyBodies(bodies, heavyLimit = 1350) {
     ) {
       parts[1] = `${parts[0]}${parts[1]}`;
       parts = parts.slice(1);
+    }
+    // 결합 후 한 덩어리만 남으면 버리지 않고 보존(총평처럼 패널+카드 1장)
+    if (parts.length < 2) {
+      const only = String(parts[0] || body || "").trim();
+      if (only) {
+        if (estimateBodyWeight(only) <= heavyLimit) out.push(ensureBalancedDivs(only));
+        else out.push(...splitOversizedKeepingHead(only, heavyLimit));
+      }
+      continue;
     }
     let head = parts[0];
     let bucket = "";
@@ -608,6 +659,7 @@ export function splitHeavyBodies(bodies, heavyLimit = 1350) {
       }
     }
     if (bucket) out.push(bucket);
+    if (out.length === before) out.push(ensureBalancedDivs(body));
   }
   // 얇은 꼬리 조각은 직전 장에 되돌림(반쪽 빈 장·제목 고립 예방)
   const compacted = [];
@@ -688,7 +740,7 @@ export function fillSparseBody(html, bank, { minWeight = SPARSE_SOFT, target = T
   let w = estimateBodyWeight(out);
   if (w >= minWeight) return out;
 
-  const hint = topicHint(out);
+  const hint = topicHint(out, bank.productTopic);
   const forYear = extractContextYear(out);
   // 맞춤 심층: 도표 채움으로 구성이 갈라지지 않게 — 오행 삽화만 여백 보완
   if (!isConcernDeep) {
@@ -1084,7 +1136,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
     if (!chapterish && w >= SPARSE_SOFT) continue;
     if (chapterish && w >= TARGET_FILL) continue;
     let next = body;
-    const hint = topicHint(next);
+    const hint = topicHint(next, bank.productTopic);
     // 월운·짧은 잔여: 주제 맞는 도표 1회만 (맞춤 심층은 도표 생략)
     const isMonthish = /월운|month-pack|month-flow|\d+\s*~\s*\d+\s*월/.test(next);
     const isDayunish = /대운|生涯|大運/.test(next) && !/월운/.test(next);
@@ -1294,7 +1346,7 @@ export function balanceWrappedPages(pageHtmlList, bank) {
 function takeTrailingEmptyHeading(body) {
   const text = String(body || "").trim();
   const wrappedHead = text.match(
-    /<div class="keep-block">\s*<div class="section-head">[\s\S]*?<\/div>\s*<\/div>\s*$/i,
+    /<div class="keep-block">\s*<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*<\/div>\s*$/i,
   );
   if (wrappedHead && /맺음말|생활 조언|맞춤/.test(wrappedHead[0])) {
     const before = text
@@ -1307,7 +1359,7 @@ function takeTrailingEmptyHeading(body) {
   if (keep) {
     let start = text.length - keep[0].length;
     let before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
-    const head = before.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+    const head = before.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
     if (head && !/<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(head[0])) {
       start = before.length - head[0].length;
       before = before.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
@@ -1318,7 +1370,7 @@ function takeTrailingEmptyHeading(body) {
     if (!before) return null;
     return { tail: text.slice(start).trim(), before };
   }
-  const headOnly = text.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+  const headOnly = text.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
   if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
   const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
   if (!before) return null;

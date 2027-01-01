@@ -153,7 +153,12 @@ function buildPersonality(chart) {
           : mostNames[0] || ranked[0].name;
       const helpMin = Math.min(...help.map((el) => Number(chart.count[el] ?? 0)));
       const fillLabel = help.filter((el) => Number(chart.count[el] ?? 0) === helpMin).join("·") || lack;
-      return `오행 개수는 ${chart.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"} 기준 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 지장간은 이 숫자에 넣지 않습니다. 가장 많은 기운은 ${mostLabel}, 개수로 가장 적은 기운은 ${leastLabel}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 모자란 쪽(${fillLabel})입니다. 도움 기운 중 모자란 쪽과 명식 전체에서 가장 적은 오행은 다를 수 있습니다. ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`;
+      const tableHelp = help.slice(0, 2).join("·");
+      const rangeNote =
+        help.length > 2 && tableHelp && tableHelp !== help.join("·")
+          ? ` 명식표 용신·희신 칸은 이 묶음의 앞부분(${tableHelp})만 적고, 여기서는 도움 기운 전체(${help.join("·")})를 보여 줍니다. 계산이 다른 것이 아니라 적는 범위가 다릅니다.`
+          : "";
+      return `오행 개수는 ${chart.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"} 기준 목 ${chart.count.목}, 화 ${chart.count.화}, 토 ${chart.count.토}, 금 ${chart.count.금}, 수 ${chart.count.수}입니다. 지장간은 이 숫자에 넣지 않습니다. 가장 많은 기운은 ${mostLabel}, 개수로 가장 적은 기운은 ${leastLabel}입니다. 우선 도움 기운은 ${help.join("·")}이고, 생활(음식·색)에서 먼저 채울 기운은 그중 모자란 쪽(${fillLabel})입니다. 도움 기운 중 모자란 쪽과 명식 전체에서 가장 적은 오행은 다를 수 있습니다.${rangeNote} ${drain} 기운이 과해지지 않게 보면 성격이 한결 고르게 느껴집니다.`;
     })()),
   };
 }

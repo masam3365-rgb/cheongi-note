@@ -790,7 +790,7 @@ export function buildWealthCounselDeep(reading, analysisYear) {
   const halfLine =
     halves.first != null && halves.second != null
       ? halves.first >= halves.second + 3
-        ? `${year}년 상반기 재물 지수 평균 ${halves.first}점이 하반기 ${halves.second}점보다 높습니다. 상반기에 정산·청구를 두고, 하반기에는 지출 속도를 낮추는 편이 맞습니다.`
+        ? `${year}년 상반기 재물 지수 평균 ${halves.first}점이 하반기 ${halves.second}점보다 높습니다. 상반기에 정산·청구를 두고, 하반기에는 나가는 돈을 점검하고 부족한 부분을 보완하며 꾸준히 도전해 보세요.`
         : halves.second >= halves.first + 3
           ? `${year}년 하반기 재물 지수 평균 ${halves.second}점이 상반기 ${halves.first}점보다 높습니다. 상반기에는 새 지출을 줄이고, 하반기에 받을 돈의 날짜 하나를 열면 됩니다.`
           : `${year}년 상반기 평균 ${halves.first}점, 하반기 ${halves.second}점으로 큰 차이가 없습니다. 달마다 입금일과 나가는 돈을 맞춰 보세요.`

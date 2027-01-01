@@ -135,19 +135,21 @@ async function planBalancedDenseSplits(page) {
     const fit = available * 0.98;
     // 큰 단일 블록은 손자 단위로 펼쳐 균등 분할 (2자식→얇은 꼬리 방지)
     const units = [];
+    const keepTogether = (el) =>
+      el?.classList?.contains("keep-block") || el?.classList?.contains("card-keep");
     for (const kid of dense.children) {
       const kh = kid.getBoundingClientRect().height;
       const sub = [...kid.children].filter((c) => {
         const tag = c.tagName;
         return tag === "DIV" || tag === "P" || tag === "TABLE" || tag === "UL" || tag === "SECTION" || tag === "H2" || tag === "H3";
       });
-      if (kh > fit * 0.52 && sub.length >= 2) {
+      if (kh > fit * 0.52 && sub.length >= 2 && !keepTogether(kid)) {
         for (const s of sub) units.push(s);
       } else {
         units.push(kid);
       }
     }
-    if (units.length < 2 && units[0]) {
+    if (units.length < 2 && units[0] && !keepTogether(units[0])) {
       const nested = [...units[0].children].filter((c) => {
         const tag = c.tagName;
         return tag === "DIV" || tag === "P" || tag === "TABLE" || tag === "UL" || tag === "SECTION" || tag === "H2" || tag === "H3";
@@ -184,6 +186,12 @@ async function planBalancedDenseSplits(page) {
           end -= 1;
           packH -= heights[end];
         }
+        if (end - start === 1 && isHead(htmls[start])) {
+          packs.push({ start, end: i + 1, h: h + kh });
+          start = i + 1;
+          h = 0;
+          continue;
+        }
         if (end > start) {
           packs.push({ start, end, h: packH });
           start = end;
@@ -209,8 +217,10 @@ async function planBalancedDenseSplits(page) {
         const lastCount = last.end - last.start;
         const prevCount = prev.end - prev.start;
         if (last.h >= fit * 0.48 || prevCount <= 1) break;
+        if (isHead(htmls[prev.start]) && prevCount <= 2) break;
         const moveIdx = prev.end - 1;
         const moveH = heights[moveIdx];
+        if (isHead(htmls[moveIdx])) break;
         if (last.h + moveH > fit * 1.02 && lastCount >= 1 && last.h >= fit * 0.32) break;
         prev.end = moveIdx;
         prev.h -= moveH;
@@ -276,7 +286,14 @@ function stripReportArt(chunk) {
     .replace(/\s*has-roomy-art\b/g, "");
 }
 
+function isProtectedChapter(chunk) {
+  return /핵심 기질과 인생 흐름 총평|사주명식표|맺음말|리포트 시작 안내|고객님이 가장 궁금해하신 질문/.test(
+    String(chunk || ""),
+  );
+}
+
 function isArtOnlyChunk(chunk) {
+  if (isProtectedChapter(chunk)) return false;
   const body = String(extractDenseInner(chunk) || chunk || "");
   if (!/data-art=|class="report-art/.test(body)) return false;
   if (/<div class="card|<table|data-visual=|section-head|toc-page|month-pack/.test(body)) return false;
@@ -286,11 +303,21 @@ function isArtOnlyChunk(chunk) {
 
 function takeTrailingEmptyHeading(body) {
   const text = String(body || "").trim();
+  const wrappedHead = text.match(
+    /<div class="keep-block">\s*<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*<\/div>\s*$/i,
+  );
+  if (wrappedHead && /맺음말|생활 조언|맞춤/.test(wrappedHead[0])) {
+    const before = text
+      .slice(0, text.length - wrappedHead[0].length)
+      .replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "")
+      .trim();
+    if (before) return { tail: wrappedHead[0].trim(), before };
+  }
   const keep = text.match(/<div class="card-keep"><h3>[^<]*<\/h3><\/div>\s*$/i);
   if (keep) {
     let start = text.length - keep[0].length;
     let before = text.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
-    const head = before.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+    const head = before.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
     if (head && !/<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(head[0])) {
       start = before.length - head[0].length;
       before = before.slice(0, start).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
@@ -301,7 +328,7 @@ function takeTrailingEmptyHeading(body) {
     if (!before) return null;
     return { tail: text.slice(start).trim(), before };
   }
-  const headOnly = text.match(/<div class="section-head">[\s\S]*?<\/div>\s*$/i);
+  const headOnly = text.match(/<div class="section-head"[^>]*>[\s\S]*?<\/div>\s*$/i);
   if (!headOnly || /<div class="(?:card|evidence|table-block)|<p[\s>]|<table/i.test(headOnly[0])) return null;
   const before = text.slice(0, text.length - headOnly[0].length).replace(/(?:<hr class="rule"\s*\/?>\s*)+$/i, "").trim();
   if (!before) return null;
@@ -443,6 +470,15 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
       }
       const keepApartHold =
         /keep-apart/.test(chunk) && !concernCont && chunkText.length >= 280;
+      const closingTitleOnly =
+        /맺음말|종합 결론/.test(chunk) &&
+        chunkText.length < 80 &&
+        /section-head/.test(chunk) &&
+        !/closing-card/.test(chunk);
+      if (closingTitleOnly) {
+        out.push(chunk);
+        continue;
+      }
       if (
         !out.length ||
         /cover-page/.test(chunk) ||
@@ -564,11 +600,11 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
     const body = extractDenseInner(chunk) || "";
     const nextBody = extractDenseInner(next) || "";
     if (/action-guide-card/.test(body) || !/action-guide-card/.test(nextBody)) continue;
-    const headAt = body.lastIndexOf('<div class="section-head">');
+    const headAt = Math.max(body.lastIndexOf('<div class="section-head">'), body.lastIndexOf('<div class="section-head" '));
     if (headAt < 0) continue;
     const tail = body.slice(headAt);
     if (!/실생활 행동 지침/.test(tail) || /action-guide-card/.test(tail)) continue;
-    const headMatch = tail.match(/^<div class="section-head">[\s\S]*?<\/div>/);
+    const headMatch = tail.match(/^<div class="section-head"[^>]*>[\s\S]*?<\/div>/);
     if (!headMatch) continue;
     const before = body
       .slice(0, headAt)

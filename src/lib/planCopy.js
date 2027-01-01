@@ -45,7 +45,7 @@ function decadeLine(guide) {
   const focus = decades.find((c) => typeof c.score === "number" && c.score >= 68) || decades[0];
   if (focus) {
     const level = focus.level ? `(${focus.level})` : "";
-    return `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 앞날을 단정하지 말고, 장부·일정·휴식을 먼저 맞춰 보시면 됩니다.`;
+    return `큰 흐름(대략 10년)으로 ${focus.startYear}–${focus.endYear}년 ${focus.gzKo}${level} 구간이 자료에 있습니다. 이 시기에도 장부·일정·휴식을 먼저 맞춰 보시면 됩니다.`;
   }
   return "지금은 대운 구간 자료가 충분하지 않습니다. 추측하기보다 이번 달 할 일 하나만 적어 두세요.";
 }
@@ -86,8 +86,8 @@ export function buildPlanLifePlain(topic, reading) {
     } else {
     lines.push(
       strong
-        ? "사업·확장을 볼 때: 자료를 기준으로 보면 혼자 밀고 가는 힘이 있는 편입니다. 다만 장부·세무처럼 숫자로 잠그는 부분은 한 사람에게 더 보여 주세요. 성공·실패를 단정하지는 않습니다."
-        : "사업·협업을 볼 때: 자료를 기준으로 보면 역할을 나눌 때 숨이 트이기 쉬운 편입니다. 시작 전에 지분·역할·종료 조건을 적어 두면 좋습니다. 성패를 단정하지는 않습니다.",
+        ? "사업·확장을 볼 때: 자료를 기준으로 보면 혼자 밀고 가는 힘이 있는 편입니다. 다만 장부·세무처럼 숫자로 잠그는 부분은 한 사람에게 더 보여 주세요. 고정비와 역할을 맞춰 한 걸음씩 키워 가시면 됩니다."
+        : "사업·협업을 볼 때: 자료를 기준으로 보면 역할을 나눌 때 숨이 트이기 쉬운 편입니다. 시작 전에 지분·역할·종료 조건을 적어 두면 좋습니다. 역할을 나누면 운영이 한결 안정됩니다.",
     );
     if (wealth?.summary) {
       lines.push(`재물·현금 흐름 참고: ${wealth.summary}`);

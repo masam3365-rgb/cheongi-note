@@ -100,7 +100,7 @@ export function buildWesternLifeCounsel({ refine, concern, role, birthYear, anal
       career: housesOk
         ? `일의 자리는 태양·수성 ${signPhrase(mercury)}·토성 ${signPhrase(saturn)}만 봅니다. 균등 10하우스는 참고이며 직종·승진을 단정하지 않습니다.`
         : `일의 자리는 태양·수성·토성만 봅니다. 상승·하우스가 없어 직종을 단정하지 않습니다. ${roleLine(role, senior)}`,
-      wealth: `씀씀이는 금성 ${signPhrase(venus)}, 넓히고 싶은 마음은 목성 ${signPhrase(jupiter)} 참고입니다. 수익을 보장하지 않습니다.`,
+      wealth: `씀씀이는 금성 ${signPhrase(venus)}, 넓히고 싶은 마음은 목성 ${signPhrase(jupiter)} 참고입니다. 들어올 돈과 나갈 돈을 한 장에 맞춰 보세요.`,
       love: `정과 취향은 금성 ${signPhrase(venus)}, 말투의 세기는 화성 ${signPhrase(mars)} 참고입니다. 합·삼분각이 반드시 좋은 인연은 아닙니다.`,
       family: `가까운 온기는 달 ${signPhrase(moon)} 참고입니다. 적어 주신 가족 관계만 보고, 없는 일을 보태지 않습니다.`,
       health: `수면·식사 리듬을 달력에 표시하세요. 별자리로 질병을 진단하지 않습니다.`,

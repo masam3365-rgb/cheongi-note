@@ -29,7 +29,7 @@ const REL_W = { 식신: 8, 상관: 6, 정재: 5, 편재: 7, 정관: 4, 편관: -
   병: "몸과 일정이 무거워지기 쉬운 때 — 수면과 일정을 먼저 지키는 단계",
   사: "억지로 밀면 지치는 때 — 큰 결정을 하루 미루는 단계",
   묘: "모아 두고 정리하기 좋은 때 — 자료와 약속을 묶는 단계",
-  절: "끊고 비우는 때 — 쓰지 않을 반복 약속·계약을 정리하는 단계",
+  절: "끊고 비우는 때 — 반복 약속·계약을 정리하는 단계",
   태: "씨앗을 심는 때 — 시험 한 건만 여는 단계",
   양: "조용히 키우는 때 — 티 내지 않고 남는 칸을 만드는 단계",
 };
@@ -528,7 +528,7 @@ function buildGuides(year, months, profile, yearMeta) {
       question: "몸과 일정이 자꾸 겹쳐 지치시나요?",
       preview: `${hardOverall.month}월에는 쉬는 날짜를 미리 비워 두세요.`,
       answer: easeSentence(
-        `${hardOverall.month}월은 종합 지수 기준으로 한 해 중 가장 무거운 달입니다. ${hardOverall.summary} 주의일: ${hardOverall.watchDates[0]} 생활 점검일: ${hardOverall.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hardOverall.remedy} 건강 점검은 일반 관리 차원이며, 진료 일정은 운세가 아니라 의료진 판단에 따르세요.`,
+        `${hardOverall.month}월은 종합 지수 기준으로 한 해 중 준비와 점검이 가장 필요한 달입니다. ${hardOverall.summary} 주의일: ${hardOverall.watchDates[0]} 생활 점검일: ${hardOverall.checkDates?.[0] || "월중 청구·수면 점검"} 개운은 간단합니다. ${hardOverall.remedy} 건강 점검은 일반 관리 차원이며, 진료 일정은 운세가 아니라 의료진 판단에 따르세요.`,
       ),
       targetMonth: hardOverall.month,
       cautionMonth: hardOverall.month,

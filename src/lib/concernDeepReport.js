@@ -28,6 +28,7 @@ import {
 } from "./concernTopicCopy.js";
 import { buildHealthElementReading } from "./healthElementReading.js";
 import { buildWealthCounselDeep, isWealthConcern } from "./wealthCounselDeep.js";
+import { scoreCounsel, withHonorific } from "./counselTone.js";
 import {
   allowsSideJobCopy,
   isRetireeMode,
@@ -222,12 +223,12 @@ function buildYearBoundaryCompare(reading, analysisYear, topicId) {
   if (lateAvg == null && earlyAvg == null) return "";
   if (lateAvg != null && earlyAvg != null) {
     if (lateAvg >= earlyAvg + 3) {
-      return `올해 말(${analysisYear}년 11~12월, 지수 평균 ${lateAvg})이 내년 초(${analysisYear + 1}년 1~3월, 평균 ${earlyAvg})보다 작성·마감 페이스에 비교적 유리합니다. 연말에는 개고·완성도 점검, 연초에는 여유를 두고 제출을 검토하세요. 채택은 단정하지 않으며 실제 마감일과 완성도가 우선입니다.`;
+      return `올해 말(${analysisYear}년 11~12월, 지수 평균 ${lateAvg})이 내년 초(${analysisYear + 1}년 1~3월, 평균 ${earlyAvg})보다 작성·마감 페이스에 비교적 유리합니다. 연말에는 개고·완성도 점검, 연초에는 여유를 두고 제출을 검토하세요. 실제 마감일과 완성도를 우선하시면 다음 단계가 열립니다.`;
     }
     if (earlyAvg >= lateAvg + 3) {
-      return `내년 초(${analysisYear + 1}년 1~3월, 지수 평균 ${earlyAvg})가 올해 말(${analysisYear}년 11~12월, 평균 ${lateAvg})보다 제출·제안 페이스에 비교적 유리합니다. 연말에는 초고·개고를 쌓고, 연초에 완성도를 본 뒤 제작사 제출을 검토하세요. 채택은 단정하지 않습니다.`;
+      return `내년 초(${analysisYear + 1}년 1~3월, 지수 평균 ${earlyAvg})가 올해 말(${analysisYear}년 11~12월, 평균 ${lateAvg})보다 제출·제안 페이스에 비교적 유리합니다. 연말에는 초고·개고를 쌓고, 연초에 완성도를 본 뒤 제작사 제출을 검토하세요.`;
     }
-    return `올해 말(평균 ${lateAvg})과 내년 초(평균 ${earlyAvg}) 지수는 큰 차이가 없습니다. 시기를 가르기보다 실제 마감일과 작품 완성도(주제·인물·갈등·결말)를 기준으로 제출 여부를 정하세요. 채택·흥행은 단정하지 않습니다.`;
+    return `올해 말(평균 ${lateAvg})과 내년 초(평균 ${earlyAvg}) 지수는 큰 차이가 없습니다. 시기를 가르기보다 실제 마감일과 작품 완성도(주제·인물·갈등·결말)를 기준으로 제출 여부를 정하세요.`;
   }
   if (lateAvg != null) {
     return `올해 말(${analysisYear}년 11~12월) 참고 지수 평균 ${lateAvg}점입니다. 연말 마감이 있으면 완성도 체크 후 제출하고, 미달이면 연초로 미루는 편이 안전합니다.`;
@@ -277,7 +278,7 @@ function buildWindowSummary(windowYears, axis, startYear, horizon) {
     const lv = levelOfYear(best.y, axis) || best.y.level;
     bits.push(
       isCautiousLevel(lv)
-        ? `상대적으로 덜 무거운 해는 ${best.y.year}년(${lv})입니다. 등급 이름만 보면 신중해도, ${horizon}년 안에서는 준비가 붙기 쉬운 쪽에 가깝습니다.`
+        ? `상대적으로 적극적으로 추진하기 좋은 해는 ${best.y.year}년(${lv})입니다. 등급 이름만 보면 신중해도, ${horizon}년 안에서는 준비가 붙기 쉬운 쪽에 가깝습니다.`
         : `비교적 흐름이 열린 해는 ${best.y.year}년(${lv})입니다.`,
     );
   }
@@ -358,7 +359,7 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
       }
     } else {
       lines.push(
-        `핵심 답: ${analysisYear}년 금전은 ‘한 번에 풀린다’보다 들어온 돈과 나갈 돈을 날짜별로 보고 남는 액수를 먼저 확인하는 해가 맞습니다. 사주 점수만으로 수익·상환 성공을 보장하지 않습니다.`,
+        `핵심 답: ${analysisYear}년 금전은 ‘한 번에 풀린다’보다 들어온 돈과 나갈 돈을 날짜별로 보고 남는 액수를 먼저 확인하는 해가 맞습니다. ${scoreCounsel(scoreOfYear(yRow, "wealth"), { voice: "wealth", slot: "answer", seed: analysisYear }).line}`,
       );
     }
     if (gods.length) {
@@ -438,7 +439,7 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
   if (topic.topicId === "business") {
     const score = scoreOfYear(yRow, "wealth");
     return [
-      `핵심 답: 사업은 ‘언제 크게 터질지’보다 입금·미수·고정비가 안정되는 달을 먼저 보는 편이 실속을 남깁니다. 성패를 단정하지 않습니다.`,
+      `핵심 답: 사업은 입금·미수·고정비가 안정되는 달을 먼저 보시면 실속을 남깁니다. ${scoreCounsel(score, { voice: "business", slot: "answer", seed: analysisYear }).line} 자금·고객 확보·매출·거래처를 맞추시면 운영이 한결 안정됩니다.`,
       score != null
         ? `계산 근거: ${analysisYear}년 재물·사업 관련 ${score}점(${levelOfYear(yRow, "wealth") || yRow?.level || "—"}) · 종합 ${yRow?.score ?? "—"}점.`
         : "",
@@ -464,7 +465,7 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
         ? buildYearBoundaryCompare(reading, analysisYear, topic.topicId)
         : "";
       return [
-        `핵심 답: ${analysisYear}년 시나리오·작품은 ‘언제 채택될까’보다, 작성·수정으로 완성도를 올리는 달과 제작사 제출·피드백을 받는 달을 나누는 해가 맞습니다. 채택·흥행을 단정하지 않으며, 실제 마감일과 작품 완성도를 우선하세요.`,
+        `핵심 답: ${analysisYear}년 시나리오·작품은 ‘언제 채택될까’보다, 작성·수정으로 완성도를 올리는 달과 제작사 제출·피드백을 받는 달을 나누는 해가 맞습니다. 실제 마감일과 작품 완성도를 우선하시고, 장면을 하나씩 완성해 보세요.`,
         score != null
           ? `명리 근거: ${analysisYear}년 창작·성과 참고 지수 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}). 원국·대운·세운·월운의 표현·성과 흐름을 집필·제출 일정 참고로만 읽습니다.`
           : `명리 근거: 원국·대운·세운·월운의 표현·성과 지수를 시나리오 작성·제출 일정 참고로만 읽습니다.`,
@@ -489,34 +490,34 @@ function buildDirectAnswer(reading, analysisYear, topic, yearPack, windowYears, 
         ? `계산 근거: ${analysisYear}년 직장 전용 ${score}점(${levelOfYear(yRow, "career") || yRow?.level || "—"}) · 종합 세운 ${overall ?? "—"}점(${overallLevel}).`
         : "";
     let core = cautious
-      ? `핵심 답: ${analysisYear}년 직장 참고 지수가 높지 않아, 급하게 옮기기보다 맡은 일과 성과를 정리한 뒤 이동을 살펴보는 편이 맞습니다. 합격·승진을 보장하지 않습니다.`
-      : `핵심 답: ${analysisYear}년에는 역할이 보이기 쉬운 달에 보고나 이동 준비를 하나씩 맞추면 됩니다. 한 번의 이동이 모든 문제를 풀지는 않습니다.`;
+      ? `핵심 답: ${analysisYear}년 직장 참고 지수는 서두르기보다 맡은 성과와 인간관계를 정리하신 뒤 다음을 보시면 됩니다. ${scoreCounsel(score, { voice: "workplace", slot: "answer", seed: analysisYear }).line}`
+      : `핵심 답: ${analysisYear}년에는 역할이 보이기 쉬운 달에 보고와 업무 성과를 하나씩 맞추시면 됩니다. ${scoreCounsel(score, { voice: "workplace", slot: "answer", seed: analysisYear }).line}`;
     let openAct = best.length
-      ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 보고나 준비 중 하나만 잡으세요.`
+      ? `시기별 대응 · 추진하기 좋은 달: ${openMonths}. ${namedMonthsClause(openMonths)} 보고나 준비 중 하나만 잡으세요.`
       : "";
     let slowAct = hard.length
       ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 새 지원보다 맡은 일을 마무리하세요.`
       : "";
     if (stage === "retiree" || stage === "left") {
-      core = `핵심 답: ${analysisYear}년은 회사 안의 일과 평가를 전제로 읽지 않습니다. 하루 생활과 다음 준비의 속도를 나누는 해로 보시면 됩니다. 재취업이나 수입이 늘어난다고 단정하지 않습니다.`;
+      core = `핵심 답: ${analysisYear}년은 회사 안의 일과 평가를 전제로 읽지 않습니다. 하루 생활과 다음 준비의 속도를 나누시면 됩니다. ${scoreCounsel(score, { voice: "left", slot: "answer", seed: analysisYear }).line}`;
       openAct = best.length
-        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 하루 일과 하나와 다음 준비 하나만 적으세요.`
+        ? `시기별 대응 · 추진하기 좋은 달: ${openMonths}. ${namedMonthsClause(openMonths)} 하루 일과 하나와 다음 준비 하나만 적으세요.`
         : "";
       slowAct = hard.length
         ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 새 일정 대신 숨 고를 시간과 이미 시작한 정리만 하세요.`
         : "";
     } else if (stage === "seeker") {
-      core = `핵심 답: ${analysisYear}년은 서류와 면접 준비의 속도를 보는 해입니다. 합격이나 채용을 단정하지 않습니다.`;
+      core = `핵심 답: ${analysisYear}년 취업은 채용정보·이력서·경력·면접·자격 준비를 보는 해입니다. ${scoreCounsel(score, { voice: "hiring", slot: "answer", seed: analysisYear }).line} 관심 공고에 맞춰 적극 지원하시면 만남의 문이 열립니다.`;
       openAct = best.length
-        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 지원 한 곳의 서류를 다듬거나 면접 날짜를 하나만 잡으세요.`
+        ? `시기별 대응 · 추진하기 좋은 달: ${openMonths}. ${namedMonthsClause(openMonths)} 관심 공고의 서류를 다듬고 면접 일정에 적극 도전해 보세요.`
         : "";
       slowAct = hard.length
-        ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 지원을 늘리기보다 서류 한 건을 다시 보세요.`
+        ? `시기별 대응 · 준비와 점검이 필요한 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 서류 한 건의 부족한 점을 보완하고 꾸준히 도전해 보세요.`
         : "";
     } else if (stage === "owner") {
-      core = `핵심 답: ${analysisYear}년은 가게의 역할과 손님, 고정비를 보는 해입니다. 사업이 잘된다고 단정하지 않습니다.`;
+      core = `핵심 답: ${analysisYear}년은 가게의 역할과 손님, 고정비를 보는 해입니다. ${scoreCounsel(score, { voice: "business", slot: "answer", seed: analysisYear }).line} 숫자를 맞추시면 운영이 안정됩니다.`;
       openAct = best.length
-        ? `시기별 대응 · 비교적 가벼운 달: ${openMonths}. ${namedMonthsClause(openMonths)} 손님 반응이나 고정비 중 하나만 점검하세요.`
+        ? `시기별 대응 · 추진하기 좋은 달: ${openMonths}. ${namedMonthsClause(openMonths)} 손님 반응이나 고정비 중 하나만 점검하세요.`
         : "";
       slowAct = hard.length
         ? `시기별 대응 · 속도를 낮출 달: ${slowMonths}. ${namedMonthsClause(slowMonths)} 확장이나 채용보다 지금 나가는 돈을 보세요.`
@@ -673,7 +674,7 @@ function buildPage2(reading, analysisYear, topics) {
 
   const intro = yearPack
     ? creative
-      ? `${analysisYear}년 1~12월은 「${primary?.title || "창작·작품·성과"}」 ${axisLabel}(창작·작품 참고 지수)로 읽습니다. 작성·수정에 힘이 실리는 달과 제작사 제출·피드백을 미룰 달을 나누며, 채택·성공을 단정하지 않습니다.`
+      ? `${analysisYear}년 1~12월은 「${primary?.title || "창작·작품·성과"}」 ${axisLabel}(창작·작품 참고 지수)로 읽습니다. 작성·수정에 힘이 실리는 달과 제작사 제출·피드백을 미룰 달을 나누어, 장면을 하나씩 완성해 보세요.`
       : `${analysisYear}년 1~12월은 「${primary?.title || "종합"}」 ${axisLabel}로 읽습니다. 아래 기회·주의 달은 모두 같은 ${axisLabel} 순위이며, 종합 월운(전체 점수)과 섞지 않았습니다. 지수는 참고 지표일 뿐 사건 발생을 뜻하지 않습니다.`
     : `${analysisYear}년 월운 데이터가 없어 임의로 달을 만들지 않았습니다.`;
 
@@ -749,7 +750,7 @@ function buildPage2(reading, analysisYear, topics) {
       `창작 일정 요약: 시나리오 작성·수정은 ${best
         .slice(0, 2)
         .map((m) => `${m.month}월`)
-        .join("·")}에 진도를 두고, 제작사 제출·피드백은 완성도가 오른 뒤에만 잡으세요. 채택은 단정하지 않습니다.`,
+        .join("·")}에 진도를 두고, 제작사 제출·피드백은 완성도가 오른 뒤에만 잡으세요. 장면을 하나씩 완성해 보시면 다음 만남이 열립니다.`,
     );
   }
 
@@ -793,7 +794,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
       ? `${horizon}년 구간 안에서의 상대적 상위(등급명은 신중해도 ‘덜 무거운 해’)`
       : "구간 안 상대적 상위";
     const body = creativePrimary
-      ? "시나리오 완성·개고·제출 준비가 붙기 쉬운 해로 읽습니다. 채택은 단정하지 않습니다."
+      ? "시나리오 완성·개고·제출 준비가 붙기 쉬운 해로 읽습니다. 마감일과 완성도를 맞춰 한 장면씩 밀어 보세요."
       : tip || "준비·점검이 붙기 쉬운 해로 읽습니다.";
     return `${x.y.year}년 ${x.y.gzLabel || ""} · ${lv} · ${rel} — ${body}`;
   });
@@ -822,7 +823,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
       "이번 주, 시나리오의 ‘오늘 쓸 장면 하나·고칠 장면 하나’만 메모에 적으세요. 분량보다 완결된 장면이 우선입니다.",
     );
     actions.push(
-      "제작사 제출·피칭은 실제 마감일과 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 달력에 올리세요. 채택을 단정하지 않습니다.",
+      "제작사 제출·피칭은 실제 마감일과 완성도 체크리스트(주제·인물·갈등·결말)를 통과한 뒤에만 달력에 올리세요. 장면을 하나씩 완성해 보시면 다음 만남이 열립니다.",
     );
     actions.push(
       "피드백은 한 번에 하나만 반영하고, 지수가 낮은 달에는 새 제출보다 개고·구성 정리·휴식에 두세요.",
@@ -832,7 +833,7 @@ function buildPage3(reading, analysisYear, topics, horizon) {
       "이번 주, 수입·고정비·빚 상환액을 한 장에 적어 ‘남은 돈’을 먼저 확인하세요. 큰 투자나 보증은 하루 미루는 편이 안전합니다.",
     );
     actions.push(
-      "청구·정산·상환 날짜를 달력에 옮기고, 재물 지수가 낮은 달에는 신규 대출보다 기존 빚 줄이기에 집중하세요. 상환 성공을 보장하지는 않습니다.",
+      "청구·정산·상환 날짜를 달력에 옮기고, 재물 지수가 낮은 달에는 신규 대출보다 기존 빚 줄이기에 집중하세요. 나가는 돈부터 맞춰 보시면 숨이 트입니다.",
     );
   } else if (primary?.topicId === "business") {
     actions.push("매출보다 입금일·미수금·고정비를 같은 메모에 두고, ‘통장에 들어왔다’를 기준으로 보세요.");
@@ -874,25 +875,25 @@ function buildPage3(reading, analysisYear, topics, horizon) {
     6,
   );
 
-  const name = reading.displayName || "당신";
+  const name = reading.displayName || "고객";
   const topic = topics.map((t) => t.title).join(" · ") || "삶의 흐름";
   const openYear = oppRows[0]?.y?.year;
   const yeonhwa = isCreativeTopic(primary)
     ? [
-        `${name} 님, 남겨 주신 시나리오·작품 질문은 이미 ‘쓰고 싶은 마음’이 나침반이 되어 있다는 뜻입니다. 조급함보다, 한 장면을 끝까지 밀고 가려는 성실함이 먼저입니다.`,
-        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 채택·흥행을 약속하지 않습니다. 언제 쓰고 언제 고치고 언제 제출하면 좋은지 알려 주는 참고입니다.`,
+        `${withHonorific(name)}, 남겨 주신 시나리오·작품 질문은 이미 ‘쓰고 싶은 마음’이 나침반이 되어 있다는 뜻입니다. 조급함보다, 한 장면을 끝까지 밀고 가려는 성실함이 먼저입니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년은 언제 쓰고 언제 고치고 언제 제출하면 좋은지를 알려 드립니다. 완성도를 쌓으시면 제출의 문이 열립니다.`,
         openYear
-          ? `비교적 열린 해(${openYear}년)에는 작품 한 편의 완성도를 목표로 삼고, 그 전 해부터 개고와 피드백을 쌓으세요. 연화선생은 제작사 채택을 보장하지 않으니, 오늘 쓸 장면 하나만 고르시면 됩니다.`
-          : "연화선생은 제작사 채택·공모 합격을 단정하거나 보장하지 않습니다. 오늘 쓸 수 있는 장면 하나만 고르시면, 그 한 장이 모여 작품이 됩니다.",
+          ? `비교적 열린 해(${openYear}년)에는 작품 한 편의 완성도를 목표로 삼고, 그 전 해부터 개고와 피드백을 쌓으세요. 오늘 쓸 장면 하나만 고르시면 그 한 장이 모여 작품이 됩니다.`
+          : "오늘 쓸 수 있는 장면 하나만 고르시면, 그 한 장이 모여 작품이 됩니다.",
         "마음이 급할수록 수면과 한 끼, 그리고 ‘오늘은 여기까지’라는 마감을 지키세요. 몸이 안정되면 문장이 맑아지고, 맑은 문장이 곧 가장 가까운 개운입니다.",
-        `연화선생의 종합 조언: ${name} 님의 시나리오는 ‘빠른 제출’이 아니라 ‘믿을 수 있는 완성도’에서 힘을 얻습니다. 실제 마감일을 달력에 먼저 적고, 그 전에 인물·갈등·결말만은 스스로 통과할 수 있게 다듬으세요. 채택 여부는 하늘의 단정이 아니라 작품과 타이밍의 만남이니, 오늘 고칠 장면 하나만 선택하시면 됩니다.`,
+        `연화선생의 종합 조언: ${withHonorific(name)}의 시나리오는 ‘빠른 제출’이 아니라 ‘믿을 수 있는 완성도’에서 힘을 얻습니다. 실제 마감일을 달력에 먼저 적고, 그 전에 인물·갈등·결말만은 스스로 통과할 수 있게 다듬으세요. 오늘 고칠 장면 하나만 선택하시면 작품이 앞으로 나아갑니다.`,
       ]
     : [
-        `${name} 님, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
-        `${analysisYear}~${analysisYear + horizon - 1}년의 숫자는 운명을 정하지 않습니다. 언제 준비하고 언제 쉬면 좋은지 알려 주는 참고입니다.`,
+        `${withHonorific(name)}, 남겨 주신 한 줄은 이미 마음이 가리키는 나침반입니다. 「${topic}」에 대한 궁금함은 조급함이 아니라, 더 단단히 살고 싶다는 신호로 읽습니다.`,
+        `${analysisYear}~${analysisYear + horizon - 1}년은 언제 준비하고 언제 쉬면 좋은지를 알려 드립니다. 가벼운 해에는 도전하고, 무거운 해에는 부족한 부분을 보완하시면 됩니다.`,
         openYear
-          ? `비교적 열린 해(${openYear}년)에는 목표를 하나로 좁히고 그 전 해부터 서류·장부·관계를 쌓으세요. 연화선생은 성공·상환을 보장하지 않으니, 오늘 할 작은 일 하나만 고르시면 됩니다.`
-          : "연화선생은 성공·부채 상환·건강 회복을 단정하거나 보장하지 않습니다. 오늘 할 수 있는 작은 일 하나만 고르시면, 그 한 걸음이 모여 물줄기가 됩니다.",
+          ? `비교적 열린 해(${openYear}년)에는 목표를 하나로 좁히고 그 전 해부터 서류·장부·관계를 쌓으세요. 오늘 할 작은 일 하나만 고르시면 그 한 걸음이 모여 물줄기가 됩니다.`
+          : "오늘 할 수 있는 작은 일 하나만 고르시면, 그 한 걸음이 모여 물줄기가 됩니다. 건강 회복은 의료진 판단을 따르세요.",
         "마음이 급할수록 수면과 한 끼를 지키세요. 몸이 안정되면 판단이 맑아지고, 맑은 판단이 곧 가장 가까운 개운입니다.",
       ];
 

@@ -145,7 +145,7 @@ export function decadeAdviceForCycle(cycle, chart = null) {
           ? "벌리기보다 지키는 선택이 이득입니다. 역할은 줄이고 리듬을 남기세요."
         : primary?.id === "late"
           ? "정리·전수·건강이 우선입니다. 지키는 선택이 이득입니다."
-          : "밀 일과 지킬 일을 나누어 보세요.";
+          : "적극적으로 추진할 일과 신중하게 준비할 일을 나누어 보세요.";
 
   const stageBit = names ? `생애 단계 ${gwa(names)} 겹칩니다.` : "";
   const bits = [];
@@ -188,8 +188,8 @@ export function decadeAdviceForCycle(cycle, chart = null) {
           const side = helpEls.includes(el)
             ? "명식표에서 도움이 되는 기운 쪽에 가깝습니다"
             : giEls.includes(el)
-              ? "명식표 기신과 겹치면 속도를 낮추는 편이 맞습니다"
-              : "도움·부담 어느 한쪽으로 단정하지 않습니다";
+              ? "명식표 기신과 겹치면 부족한 부분을 보완하며 꾸준히 도전해 보세요"
+              : "중간 기운으로 보고, 할 일 하나와 쉴 때를 나눠 보시면 됩니다";
           bits.push(`천간 오행 ${eun(el)} ${side}.`);
         }
         const relLine = (label, rel) => {
@@ -253,7 +253,7 @@ export function daYunPracticeLine(cycle, chart, role = "") {
     편인: "혼자 정리한 자료 하나를 나누는 일만 시험하세요.",
     정인: "서류·경험 정리를 먼저 하고, 새 일은 나중에 두세요.",
   };
-  const core = byTg[tg] || "밀 일 하나와 지킬 일 하나를 나누세요.";
+  const core = byTg[tg] || "적극적으로 추진할 일 하나와 신중하게 준비할 일 하나를 나누세요.";
   const scene =
     role === "retiree"
       ? "은퇴 후 생활비 일정에"
@@ -349,7 +349,7 @@ export function yearTenCounselLine(y, chart, role = "") {
     dae && Number(year) === Number(dae.startYear)
       ? ` 이 해부터 ${iga(displayDaYunLabel(dae))} 시작되므로, 앞 대운과 같은 페이스로 밀지 마세요.`
       : "";
-  const core = `${year}년 ${koGz(gz) || gz} 세운 ${yTg || "—"} · ${daeBit}. ${YEAR_FLOW[yTg] || "밀 일과 지킬 일을 나누는 해입니다."} ${YEAR_MONEY[yTg] || "생활비는 입금과 고정 지출을 한 장에 맞추세요."}`;
+  const core = `${year}년 ${koGz(gz) || gz} 세운 ${yTg || "—"} · ${daeBit}. ${YEAR_FLOW[yTg] || "적극적으로 추진할 일과 신중하게 준비할 일을 나누는 해입니다."} ${YEAR_MONEY[yTg] || "생활비는 입금과 고정 지출을 한 장에 맞추세요."}`;
   if (year >= 2033) {
     return `${core} ${zBit} ${YEAR_WORK[yTg] || "일·부업은 이미 아는 일만 작게 시험하세요."}${turnBit} ${family} ${caution}`;
   }
