@@ -3,6 +3,7 @@
  */
 
 import { sanitizeConcern } from "../src/lib/concernAdvice.js";
+import { parseBirthClock } from "../src/lib/birthClock.js";
 import { normalizeRole, normalizeStatus } from "../src/lib/profile.js";
 import { resolvePublicName } from "../src/lib/publicPerson.js";
 
@@ -10,8 +11,9 @@ export function buildFormFromInput(input) {
   const year = Number(input.year);
   const month = Number(input.month);
   const day = Number(input.day);
-  const hour = input.unknownTime || input.hour === "" || input.hour == null ? 12 : Number(input.hour);
-  const minute = input.unknownTime || input.minute === "" || input.minute == null ? 0 : Number(input.minute);
+  const clock = parseBirthClock(input);
+  const hour = clock.hour;
+  const minute = clock.minute;
   const surname = String(input.surname ?? "").trim() || "고";
   const given = String(input.given ?? "").trim() || "객";
   const gender = input.gender === "female" || input.gender === "여" ? "female" : "male";
@@ -43,7 +45,7 @@ export function buildFormFromInput(input) {
     day,
     hour: Number.isFinite(hour) ? hour : 12,
     minute: Number.isFinite(minute) ? minute : 0,
-    unknownTime: Boolean(input.unknownTime),
+    unknownTime: Boolean(clock.unknown),
     yaja: Boolean(input.yaja),
     leap: calendar === "lunar" && Boolean(input.leap),
     status: normalizeStatus(input.status),
@@ -65,8 +67,7 @@ export function buildFreePublicForm(input) {
   if (!Number.isFinite(month) || month < 1 || month > 12) throw new Error("출생 월이 올바르지 않습니다.");
   if (!Number.isFinite(day) || day < 1 || day > 31) throw new Error("출생 일이 올바르지 않습니다.");
   const named = resolvePublicName(input, "본인");
-  const hour = input.unknownTime || input.hour === "" || input.hour == null ? 12 : Number(input.hour);
-  const minute = input.unknownTime || input.minute === "" || input.minute == null ? 0 : Number(input.minute);
+  const clock = parseBirthClock(input);
   const gender = input.gender === "female" || input.gender === "여" ? "female" : "male";
   const calendar = input.calendar === "lunar" || input.calendar === "음력" ? "lunar" : "solar";
   return {
@@ -76,9 +77,9 @@ export function buildFreePublicForm(input) {
     year,
     month,
     day,
-    hour: Number.isFinite(hour) ? hour : 12,
-    minute: Number.isFinite(minute) ? minute : 0,
-    unknownTime: Boolean(input.unknownTime),
+    hour: clock.hour,
+    minute: clock.minute,
+    unknownTime: Boolean(clock.unknown),
     yaja: Boolean(input.yaja),
     leap: calendar === "lunar" && Boolean(input.leap),
     status: normalizeStatus(input.status),

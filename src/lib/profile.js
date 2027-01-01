@@ -175,18 +175,21 @@ export function readProfile(raw) {
   const status = STATUSES[statusKey];
   if (!status) throw new Error("혼인 상태를 골라 주세요.");
   if (!role) throw new Error("역할(직장인·사업가·학생·취업준비생·은퇴자)을 골라 주세요.");
+  const concern = String(raw?.concern || "");
+  const startupCopy =
+    /사업|창업|개업/.test(concern) && /확정|시작하기로|퇴사 후/.test(concern) ? ROLES.owner : role;
   return {
     role: roleKey,
     status: statusKey,
-    roleLabel: role.label,
+    roleLabel: startupCopy === ROLES.owner && roleKey !== "owner" ? "창업 전환" : role.label,
     statusLabel: status.label,
-    wealth: role.wealth,
-    career: role.career,
+    wealth: startupCopy.wealth,
+    career: startupCopy.career,
     love: status.love,
-    wealthChance: role.chance,
-    wealthCaution: role.caution,
-    careerChance: role.chance,
-    careerCaution: role.caution,
+    wealthChance: startupCopy.chance,
+    wealthCaution: startupCopy.caution,
+    careerChance: startupCopy.chance,
+    careerCaution: startupCopy.caution,
     loveChance: status.chance,
     loveCaution: status.caution,
     partnered: isPartneredStatus(statusKey),

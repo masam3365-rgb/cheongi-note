@@ -13,6 +13,7 @@ import {
   specialBranches,
   tenGod,
 } from "./ganzhi.js";
+import { parseBirthClock } from "./birthClock.js";
 
 const JIEQI_KO = {
   立春: "입춘",
@@ -76,17 +77,10 @@ export function buildChart(input) {
   const year = numberIn(input.year, 1900, 2100, "연도");
   const month = numberIn(input.month, 1, 12, "월");
   const day = numberIn(input.day, 1, 31, "일");
-  const hourUnknown =
-    input.hour === "" ||
-    input.hour == null ||
-    input.hourUnknown === true ||
-    input.unknownTime === true;
-  const hour = hourUnknown ? 12 : numberIn(input.hour, 0, 23, "시");
-  const minute = hourUnknown
-    ? 0
-    : input.minute === "" || input.minute == null
-      ? 0
-      : numberIn(input.minute, 0, 59, "분");
+  const clockParsed = parseBirthClock(input);
+  const hourUnknown = Boolean(clockParsed.unknown);
+  const hour = hourUnknown ? 12 : numberIn(clockParsed.hour, 0, 23, "시");
+  const minute = hourUnknown ? 0 : numberIn(clockParsed.minute, 0, 59, "분");
   if (input.gender !== "male" && input.gender !== "female") {
     throw new Error("성별을 선택해 주세요.");
   }
@@ -117,7 +111,8 @@ export function buildChart(input) {
   ];
 
   const dayStem = eight.getDayGan();
-  const count = elementBalance(pillars);
+  const countPillars = hourUnknown ? pillars.filter((p) => p.label !== "시주") : pillars;
+  const count = elementBalance(countPillars);
   const strength = judgeStrength(dayStem, count);
   const gender = input.gender === "male" ? 1 : 0;
   const yun = eight.getYun(gender);

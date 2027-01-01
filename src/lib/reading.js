@@ -25,6 +25,7 @@ import { preferredGiven, preferredSurname } from "./hanjaSuggest.js";
 import { optionalHanjaPair, resolvePublicName } from "./publicPerson.js";
 import { dayMasterPhrase, easeSentence, favorBundlePhrase, strengthPhrase } from "./plainTerms.js";
 import { clampAnalysisYear } from "./analysisYear.js";
+import { reportNatalContext, confirmedPillars } from "./natalChartBoard.js";
 
 function normalizeName(value) {
   return String(value || "")
@@ -66,12 +67,18 @@ function missingNameology() {
 }
 
 function baziEngine(chart) {
-  const line = chart.pillars.map((pillar) => `${pillar.label} ${pillar.gzKo}·${pillar.shiShen}`).join(" / ");
+  const natal = reportNatalContext(chart);
+  const line = natal.pillars
+    .map((pillar) =>
+      `${pillar.label} ${pillar.gzKo}·${pillar.shiShen}`,
+    )
+    .concat(chart.hourUnknown ? ["시주 미상"] : [])
+    .join(" / ");
   return {
     id: "bazi",
     name: "사주명리",
     summary: easeSentence(
-      `당신의 기본 본성은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}이고, 지금은 ${strengthPhrase(chart.strength.label)}입니다. 사회생활의 결은 ${chart.monthGod}입니다. 힘이 되는 기운은 ${favorBundlePhrase(chart.strength.favorable.join("·"))}, 과하면 부담이 되는 기운은 ${favorBundlePhrase(chart.strength.unfavorable.join("·"))}입니다. ${line}. 약속이 느슨해지기 쉬운 자리는 ${chart.xunKong}라서, 그 글자가 들어오는 해에는 확인을 한 번 더 하세요.`,
+      `당신의 기본 본성은 ${dayMasterPhrase(chart.dayMasterKo, chart.dayElement)}이고, 지금은 ${strengthPhrase(natal.strengthLabel)}입니다. 사회생활의 결은 ${chart.monthGod}입니다. 힘이 되는 기운은 ${favorBundlePhrase((natal.strength?.favorable || []).join("·"))}, 과하면 부담이 되는 기운은 ${favorBundlePhrase((natal.strength?.unfavorable || []).join("·"))}입니다. ${line}. 약속이 느슨해지기 쉬운 자리는 ${chart.xunKong}라서, 그 글자가 들어오는 해에는 확인을 한 번 더 하세요.`,
     ),
     points: [
       easeSentence(`10년 운은 ${chart.daYun.forward ? "앞으로" : "뒤로"} 흐르고, ${chart.daYun.startText} 뒤에 첫 큰 운이 시작됩니다.`),
@@ -298,7 +305,9 @@ export function createReading(raw, options = {}) {
     tenYear,
     analysisYear: analysisYear ?? yearFortune.defaultYear,
     bridge: easeSentence(
-      `사주의 네 기둥(년·월·일·시)은 ${chart.pillars.map((pillar) => pillar.gzKo).join(" ")}입니다. 집과 책상 동선으로 보면, 살림·회복은 ${qimen.doors.생문} 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 ${qimen.doors.개문}이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`,
+      chart.hourUnknown
+        ? `사주의 세 기둥(년·월·일)은 ${confirmedPillars(chart).map((pillar) => pillar.gzKo).join(" ")}이고 시주는 미상입니다. 집과 책상 동선으로 보면, 살림·회복은 ${qimen.doors.생문} 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 ${qimen.doors.개문}이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`
+        : `사주의 네 기둥(년·월·일·시)은 ${chart.pillars.map((pillar) => pillar.gzKo).join(" ")}입니다. 집과 책상 동선으로 보면, 살림·회복은 ${qimen.doors.생문} 쪽을 정돈할 때 숨이 트이기 쉽고, 일과 만남은 ${qimen.doors.개문}이 수월한 편입니다. 잠자리·휴식 앞에는 버리는 물건을 오래 쌓아 두지 마세요.`,
     ),
     bridgeEvidence: `기문둔갑 · 생문 ${qimen.doors.생문} · 개문 ${qimen.doors.개문} · 사문 ${qimen.doors.사문} · ${eul(qimen.meta)}`,
   };

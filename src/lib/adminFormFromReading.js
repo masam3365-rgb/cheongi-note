@@ -4,6 +4,7 @@
  */
 
 import { sanitizeConcern } from "./concernAdvice.js";
+import { parseBirthClock, parseUnknownTimeFlag } from "./birthClock.js";
 import { normalizeRole, normalizeStatus } from "./profile.js";
 
 function hanjaOnly(value) {
@@ -96,15 +97,16 @@ export function adminFormFromReading(reading) {
 /** lastForm(무료 제출값) 또는 reading 에서 초안 */
 export function resolveAdminForm(lastForm, reading) {
   if (lastForm?.year && lastForm?.month && lastForm?.day && lastForm?.gender) {
+    const clock = parseBirthClock(lastForm);
     return {
       ...emptyAdminDraft(),
       ...lastForm,
       year: String(lastForm.year ?? ""),
       month: String(lastForm.month ?? ""),
       day: String(lastForm.day ?? ""),
-      hour: lastForm.unknownTime ? "" : String(lastForm.hour ?? ""),
-      minute: lastForm.unknownTime ? "" : String(lastForm.minute ?? lastForm.minute === 0 ? "0" : ""),
-      unknownTime: Boolean(lastForm.unknownTime || lastForm.hour === "" || lastForm.hour == null),
+      hour: clock.unknown ? "" : String(clock.hour),
+      minute: clock.unknown ? "" : String(clock.minute),
+      unknownTime: clock.unknown,
       surname: String(lastForm.surname || ""),
       given: String(lastForm.given || ""),
       surnameHanja: hanjaOnly(lastForm.surnameHanja),
@@ -135,15 +137,14 @@ export function isAdminDraftReady(draft) {
   if (!Number.isFinite(month) || month < 1 || month > 12) return false;
   if (!Number.isFinite(day) || day < 1 || day > 31) return false;
   if (draft.gender !== "female" && draft.gender !== "male") return false;
-  if (!draft.unknownTime) {
-    const hour = Number(draft.hour);
-    if (!Number.isFinite(hour) || hour < 0 || hour > 23) return false;
-  }
-  return true;
+  const clock = parseBirthClock(draft);
+  if (!clock.unknown) return true;
+  return parseUnknownTimeFlag(draft.unknownTime);
 }
 
 export function draftToPersonPayload(draft) {
-  const unknownTime = Boolean(draft.unknownTime || draft.hour === "" || draft.hour == null);
+  const clock = parseBirthClock(draft);
+  const unknownTime = Boolean(clock.unknown);
   const { surnameHanja, givenHanja } = resolvedAdminHanja(draft);
   return {
     surname: String(draft.surname || "").trim(),
@@ -153,10 +154,8 @@ export function draftToPersonPayload(draft) {
     year: Number(draft.year),
     month: Number(draft.month),
     day: Number(draft.day),
-    hour: unknownTime ? 12 : Number(draft.hour),
-    minute: unknownTime
-      ? 0
-      : Number(draft.minute === "" || draft.minute == null ? 0 : draft.minute),
+    hour: unknownTime ? 12 : clock.hour,
+    minute: unknownTime ? 0 : clock.minute,
     unknownTime,
     yaja: Boolean(draft.yaja),
     gender: draft.gender === "female" ? "female" : "male",

@@ -88,8 +88,11 @@ import {
   shenshaForPillar,
   shiShenBranchHideRows,
   shiShenBranchHideTableHtml,
+  reportNatalContext,
   yongsinSummary,
+  confirmedPillars,
 } from "./natalChartBoard.js";
+import { assertPaidReportIntegrity } from "./reportIntegrity.js";
 import { buildDangSajuRelation } from "./dangSaju.js";
 import { buildEastTenCounsel, buildEastTenTripleSections } from "./eastTenCounsel.js";
 import { buildIntegratedCounsel } from "./integratedCounsel.js";
@@ -99,6 +102,19 @@ import { buildWesternLifeCounsel } from "./westernLifeCounsel.js";
 
 function reportWestern(reading, options = {}) {
   return westernForReport(reading, { ...reportHtmlOptions, ...options });
+}
+
+function westernPlaceNeedsDetail(reading) {
+  const place = reading?.western?.place || {};
+  const label = String(reading?.notices?.birthPlaceLabel || place.label || "");
+  return Boolean(place.imprecise || reading?.western?.placeImprecise || /상세 시·군|미확인/.test(label));
+}
+
+function westernPlaceDetailNote(reading, extra = "") {
+  const raw = String(reading?.notices?.birthPlaceLabel || reading?.western?.place?.label || "선택한 지역");
+  const name = raw.replace(/\([^)]*미확인[^)]*\)/g, "").replace(/\(경도[^)]*\)/g, "").trim() || "선택한 지역";
+  const euro = hasBatchim(name) ? "으로" : "로";
+  return `출생지가 ${name}${euro} 입력되어 있으나 상세 시·군은 확인되지 않았습니다.${extra}`;
 }
 
 function buildWesternIndependentBody(reading, western, opts = {}) {
@@ -146,7 +162,9 @@ function buildWesternIndependentBody(reading, western, opts = {}) {
           p(
             ascOk
               ? `상승 ${western.rising.name}자리입니다. 처음 드러나는 태도의 참고입니다.`
-              : "출생 시각 또는 출생지가 부족해 상승은 확정하지 않습니다.",
+              : westernPlaceNeedsDetail(reading)
+                ? `${westernPlaceDetailNote(reading)} 서양 점성학 상승궁·중천·하우스는 확정하지 않습니다.`
+                : "출생 시각 또는 출생지가 부족해 상승은 확정하지 않습니다.",
             { plain: true },
           ),
         ].join(""),
@@ -199,7 +217,9 @@ function buildWesternIndependentBody(reading, western, opts = {}) {
       p(
         ascOk
           ? `상승 ${western.rising.name}자리, 중천 ${refine.angles?.mc?.sign || "—"}자리입니다. 처음 드러나는 태도와 바깥에서 보이는 역할의 참고입니다. 12하우스는 상승에서 30도씩 나눈 균등 분할이며, 이 리포트는 플라시두스 하우스 방식을 쓰지 않습니다.`
-          : "출생 시각 또는 출생지가 부족해 상승·중천·하우스는 확정하지 않습니다.",
+          : westernPlaceNeedsDetail(reading)
+            ? `${westernPlaceDetailNote(reading)} 서양 점성학 상승궁·중천·하우스는 확정하지 않습니다.`
+            : "출생 시각 또는 출생지가 부족해 상승·중천·하우스는 확정하지 않습니다.",
       ),
     ),
     card(
@@ -1239,7 +1259,7 @@ h3 {
 }
 
 /* —— 사주 도표 —— */
-.overview-grid { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+.overview-grid { display: block; }
 .pillar-board {
   display: grid;
   grid-template-columns: 54px repeat(4, 1fr);
@@ -1278,8 +1298,8 @@ h3 {
 .summary-panel {
   border: 1px solid #8b1e1e; background: #fffdf8; padding: 10px 12px;
   min-height: 0;
-  break-inside: avoid;
-  page-break-inside: avoid;
+  break-inside: auto;
+  page-break-inside: auto;
 }
 .summary-panel h3 {
   margin: 0 0 6px; color: #8b1e1e; font-size: 13px;
@@ -1975,7 +1995,24 @@ function chapterPage(inner, pageNo, extraClass = "") {
 }
 
 /** 상품 표지 제목 — 8,000 / 19,000 / 29,000원 구분 (겉표지 디자인은 동일). 55k는 coverLabel로 덮어씀 */
-export function coverPlanLabel(mode, detail = "") {
+export function coverPlanLabel(mode, detail = "", options = {}) {
+  if (options.complimentary) {
+    if (mode === "dualPerson" || mode === "dual-person") {
+      return "2인 프리미엄 종합운세 · 개인별 보고서";
+    }
+    if (mode === "dualCompat" || mode === "dual-compat") {
+      return "2인 프리미엄 종합운세 · 두 사람의 심층 궁합";
+    }
+    if (mode === "single") {
+      const year = Number(options.analysisYear) || 2027;
+      const topic = String(detail || "").trim() || "맞춤 운세";
+      return `${year}년 새해맞이 무료운세\n${topic}`;
+    }
+    if (mode === "triple") {
+      return detail ? `종합 운세 · ${detail}` : "종합 운세";
+    }
+    return "평생운세 풀 패키지 · 심층 명리";
+  }
   if (mode === "dualPerson" || mode === "dual-person") {
     return "2인 프리미엄 종합운세 · 개인별 보고서";
   }
@@ -1995,7 +2032,7 @@ export function coverPlanLabel(mode, detail = "") {
 export function resolveCoverPlanLabel(mode, detail = "", options = {}) {
   const override = String(options?.coverLabel || "").trim();
   if (override) return override;
-  return coverPlanLabel(mode, detail);
+  return coverPlanLabel(mode, detail, options);
 }
 
 function concernTextOf(reading) {
@@ -2036,7 +2073,7 @@ function coverInsightLine(reading, options = {}) {
   const year = resolveReportAnalysisYear(reading, options);
   const deep = buildWealthCounselDeep(reading, year);
   if (!deep?.coverTitle) return "";
-  return `<p class="sub cover-insight">${esc(deep.coverTitle)}</p>`;
+  return `<p class="sub cover-insight">${esc(overlayCareerYearText(deep.coverTitle, resolveLifeSituation(reading, options)))}</p>`;
 }
 
 function coverLunarDate(chart) {
@@ -2110,7 +2147,10 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
         <h1>천기노트</h1>
         ${sampleBanner}
         ${coverInsightLine(reading, options)}
-        <p class="sub cover-product">${esc(planLabel)}</p>
+        <p class="sub cover-product">${String(planLabel)
+          .split(/\n/)
+          .map((line) => esc(line))
+          .join("<br/>")}</p>
         <div class="guest-name"><em>貴人</em>${nameLine}</div>
         <p class="sub cover-meta-lines">
           작성일 ${esc(formatReportDate())}<br/>
@@ -2123,7 +2163,7 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
       <div class="cover-foot">
         <div class="cover-meta">
           <div class="gz">${esc(gz8)}</div>
-          <div class="note">${esc(dayMasterPhrase(chart.dayMasterKo, chart.dayElement))} · 명식표 ${esc(strengthPhrase(chart.strength?.label))}(글자 개수 참고)</div>
+          <div class="note">${esc(dayMasterPhrase(chart.dayMasterKo, chart.dayElement))} · 명식표 ${esc(strengthPhrase(reportNatalContext(chart).strengthLabel))}${chart.hourUnknown ? "(연·월·일 글자 참고)" : "(글자 개수 참고)"}</div>
         </div>
         <div class="seal" title="낙관">福</div>
       </div>
@@ -2133,6 +2173,9 @@ function traditionalCover(reading, planLabel = "맞춤 구성", options = {}) {
 
 function reportIntroPage(reading, pageNo, options = {}) {
   const analysisYear = resolveReportAnalysisYear(reading, options);
+  const singleIs = options.complimentary ? "이 리포트는" : "이 단품은";
+  const singleGa = options.complimentary ? "이 리포트가" : "이 단품이";
+  const singleUi = options.complimentary ? "이 리포트의" : "이 단품의";
   const howToRead = [
     p("운세를 읽는 것에서 인생을 준비하는 것으로."),
     p("동양 10대 역학과 서양 점성학을 바탕으로 어렵고 복잡한 운세를 쉬운 생활 언어로 풀어드립니다."),
@@ -2154,7 +2197,7 @@ function reportIntroPage(reading, pageNo, options = {}) {
                 (() => {
                   const topicTitle = options.singleTopicTitle || "주제";
                   const particle = hasBatchim(topicTitle) ? "을" : "를";
-                  return `운세 분석 기준연도는 ${analysisYear}년입니다. 이 단품은 선택하신 「${topicTitle}」${particle} ${analysisYear}년 흐름에 맞춰 깊게 봅니다. 사주 원국(네 기둥)은 그대로이며, 세운·월운은 이 연도 기준으로 읽습니다.`;
+                  return `운세 분석 기준연도는 ${analysisYear}년입니다. ${singleIs} 선택하신 「${topicTitle}」${particle} ${analysisYear}년 흐름에 맞춰 깊게 봅니다. 사주 원국(네 기둥)은 그대로이며, 세운·월운은 이 연도 기준으로 읽습니다.`;
                 })(),
               )
             : options.mode === "triple"
@@ -2191,14 +2234,18 @@ function reportIntroPage(reading, pageNo, options = {}) {
                 ? p("한자 성명이 입력되지 않아 성명학은 한글 자획만으로 풀이했습니다. 임의의 한자나 획수를 추정하지 않았습니다.")
                 : "",
           reading.notices?.hourUnknown || reading.chart?.hourUnknown
-            ? p("출생 시각이 없어 태양은 날짜 기준으로 읽고, 달은 정오 참고입니다. 상승궁을 확정값처럼 쓰지 않습니다.")
-            : reading.notices?.birthPlaceAssumed || /근사/.test(String(reading.notices?.birthPlaceLabel || ""))
+            ? p("출생 시각이 없어 태양은 날짜 기준으로 읽고, 달은 정오 참고입니다. 상승궁·중천·하우스는 확정하지 않습니다.")
+            : westernPlaceNeedsDetail(reading)
               ? p(
-                  "출생지가 없거나 목록에 없는 지역이라 서양 점성학 상승궁·중천점을 확정하지 않습니다. 임의 좌표를 확정값으로 쓰지 않으며 금전 점수에도 넣지 않습니다.",
+                  `${westernPlaceDetailNote(reading)} 서양 점성학 상승궁·중천·하우스는 확정하지 않습니다. 임의 좌표를 확정값으로 쓰지 않으며 금전 점수에도 넣지 않습니다.`,
                 )
-              : p(
-                  `서양 점성학 상승궁·하우스는 입력하신 출생지(${reading.notices?.birthPlaceLabel || reading.western?.place?.label || "선택 지역"}) 기준으로 계산했습니다. 태양·달·상승은 참고이며 금전 점수와는 별개입니다.`,
-                ),
+              : reading.notices?.birthPlaceAssumed || /근사/.test(String(reading.notices?.birthPlaceLabel || ""))
+                ? p(
+                    "출생지가 없거나 목록에 없는 지역이라 서양 점성학 상승궁·중천점을 확정하지 않습니다. 임의 좌표를 확정값으로 쓰지 않으며 금전 점수에도 넣지 않습니다.",
+                  )
+                : p(
+                    `서양 점성학 상승궁·하우스는 입력하신 출생지(${reading.notices?.birthPlaceLabel || reading.western?.place?.label || "선택 지역"}) 기준으로 계산했습니다. 태양·달·상승은 참고이며 금전 점수와는 별개입니다.`,
+                  ),
         ]
           .filter(Boolean)
           .join(""),
@@ -2222,9 +2269,9 @@ function reportIntroPage(reading, pageNo, options = {}) {
             ? p("좋은 달·주의 달은 월별 점수 순위와 같습니다. 실천 한 줄은 메모에 옮기면 됩니다.")
             : options.mode === "single"
               ? p(
-                  `④ 맺음의 점검 목록을 메모에 옮기면 이 단품이 일상 점검표가 됩니다. 평생 총운 전체·대운 곡선·다른 주제 장은 풀 패키지에 있습니다.${
+                  `④ 맺음의 점검 목록을 메모에 옮기면 ${singleGa} 일상 점검표가 됩니다. 평생 총운 전체·대운 곡선·다른 주제 장은 풀 패키지에 있습니다.${
                     /재물/.test(String(options.singleTopicTitle || ""))
-                      ? " 이 단품의 연도별 재물 지수는 선택한 주제 참고입니다."
+                      ? ` ${singleUi} 연도별 재물 지수는 선택한 주제 참고입니다.`
                       : ""
                   }`,
                 )
@@ -2241,40 +2288,45 @@ function reportIntroPage(reading, pageNo, options = {}) {
   );
 }
 
-/** 2. 내 사주 한눈에 — 정식 사주명식표(엔진 계산) + 총평 */
-function overviewPage(reading, pageNo) {
+/** 2. 내 사주 한눈에 — 명식표와 총평을 나눠 인쇄에서 총평이 잘리지 않게 한다. */
+function overviewPages(reading, startNo) {
   const chart = reading.chart;
-  const ys = yongsinSummary(chart);
+  const natal = reportNatalContext(chart);
+  const ys = natal.yongsin;
   const character = reading.dashboard?.character?.personality;
   const summaryLines = [
     character?.summary,
     character?.deep,
     character?.balance,
-    `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"}에 가깝습니다. 오행 개수 목${chart.count?.목 || 0}·화${chart.count?.화 || 0}·토${chart.count?.토 || 0}·금${chart.count?.금 || 0}·수${chart.count?.수 || 0}.`,
+    `사회에서 자주 드러나는 태도(월주)는 ${chart.monthGod || "—"}에 가깝습니다. 오행 개수 목${natal.count?.목 || 0}·화${natal.count?.화 || 0}·토${natal.count?.토 || 0}·금${natal.count?.금 || 0}·수${natal.count?.수 || 0}.`,
     `용신 ${elementMarks(ys.yong)} · 희신 ${elementMarks(ys.hee)} · 기신 ${elementMarks(ys.gi)}. 이번 주에는 도움 기운을 들이는 규칙 하나만 메모하세요.`,
     ys.layerNote || "",
     ys.note || "",
   ].filter(Boolean);
-
-  return page(
+  const natalPage = page(
     `<div class="section-head"><h2>내 사주 한눈에</h2><span class="num">四柱圖表</span></div>
-    <div class="overview-grid">
-      <div>${buildNatalChartBoardHtml(chart, { title: "사주명식표", includeWuxingSvg: false })}</div>
-      <div class="summary-panel">
-        <h3>핵심 기질과 인생 흐름 총평</h3>
-        ${summaryLines.map((line) => p(line, /용신 칸은|희신 칸은|도움 기운 후보/.test(line) ? { plain: true } : {})).join("")}
-      </div>
+    ${buildNatalChartBoardHtml(chart, { title: "사주명식표", includeWuxingSvg: false })}
+    ${p("다음 쪽에 ‘핵심 기질과 인생 흐름 총평’이 이어집니다.")}`,
+    startNo,
+    "keep-apart",
+  );
+  const summaryPage = page(
+    `<div class="section-head"><h2>핵심 기질과 인생 흐름 총평</h2><span class="num">總評</span></div>
+    <div class="summary-panel">
+      ${summaryLines.map((line) => p(line, /용신 칸은|희신 칸은|도움 기운 후보/.test(line) ? { plain: true } : {})).join("")}
     </div>
     ${solidCard(
       "한눈에 이어 읽기",
       [
-        p("다음 장의 핵심 용어는 위 도표에 실제로 나온 역할·호흡·신호만 골라 쉬운 말로 풀어 둡니다."),
+        p("다음 장의 핵심 용어는 앞 도표에 실제로 나온 역할·호흡·신호만 골라 쉬운 말로 풀어 둡니다."),
         p("관심 주제(재물·직업 등)로 바로 넘어가도 되고, 대운·세운·월운은 ‘언제 움직일지’를 맞출 때 펼치세요."),
       ].join(""),
       "intro-card",
     )}`,
-    pageNo,
+    startNo + 1,
+    "flow",
   );
+  return [natalPage, summaryPage];
 }
 
 const TOC_PARTS = [
@@ -2804,9 +2856,11 @@ function buildConcernDeepBodies(reading, analysisYear) {
     const text = String(line || "");
     return !/달\([^)]*\).*달\([^)]*\).*(나눠|나누세요)/.test(text);
   });
+  const sitNow = resolveLifeSituation(reading, reportHtmlOptions.analysisYear);
+  const ocLine = (line) => overlayCareerYearText(line, sitNow);
   const improved = Boolean(reportHtmlOptions.improvedWealthCounsel || reportHtmlOptions.improvedCounsel);
-  const coreLead = coreLines.slice(0, 4);
-  const coreRest = coreLines.slice(4);
+  const coreLead = coreLines.slice(0, 4).map(ocLine);
+  const coreRest = coreLines.slice(4).map(ocLine);
   const coreCard = card(
     improved ? "① 질문에 대한 직접 답변" : "질문의 핵심 답변",
     (coreLead.length ? coreLead : coreLines).map((line) => p(line)).join("") ||
@@ -3232,7 +3286,8 @@ function keepHead(title, num, firstBlockHtml) {
 /** 제1부 · 본원 (얇은 장은 아래에서 합침) */
 function buildOriginPages(reading, western) {
   const chart = reading.chart;
-  const ys = yongsinSummary(chart);
+  const natal = reportNatalContext(chart);
+  const ys = natal.yongsin;
   const character = reading.dashboard?.character?.personality;
   const engines = engineMap(reading);
   const pages = [];
@@ -3271,9 +3326,9 @@ function buildOriginPages(reading, western) {
   markSharedCharacterTold();
 
   const countLines = ["목", "화", "토", "금", "수"].map((k) =>
-    pt(`${elementPhrase(k, "origin")} ${chart.count?.[k] ?? 0} — ${WX_COLOR[k]?.label || k} 기운의 비중입니다.`),
+    pt(`${elementPhrase(k, "origin")} ${natal.count?.[k] ?? 0} — ${WX_COLOR[k]?.label || k} 기운의 비중입니다.`),
   );
-  const hideCards = (chart.pillars || [])
+  const hideCards = (natal.pillars || [])
     .map((pillar, idx) =>
       card(
         `${pillar.label} 지장간 · ${pillar.gzKo}`,
@@ -3300,10 +3355,12 @@ function buildOriginPages(reading, western) {
   // 오행·지장간을 한 흐름으로 묶어 단독 희소 장 방지
   pages.push(
     sectionBlocks("오행·지장간", "본원", [
-      svgWuxingBalance(chart.count || {}),
+      svgWuxingBalance(natal.count || {}),
       card("오행 분포", [
         pt(
-          "아래 숫자는 사주 여덟 글자(천간 넷·지지 넷)의 오행만 센 값입니다. 지장간(지지 속 숨은 천간)은 더하지 않았고, 명식표 신강·신약·용신도 이 여덟 글자 기준입니다.",
+          natal.hourExcluded
+            ? "아래 숫자는 출생 시각이 없어 연·월·일 여섯 글자(천간 셋·지지 셋)의 오행만 센 값입니다. 정오 시주 글자는 세지 않았고, 명식표 신강·신약·용신도 이 기준입니다."
+            : "아래 숫자는 사주 여덟 글자(천간 넷·지지 넷)의 오행만 센 값입니다. 지장간(지지 속 숨은 천간)은 더하지 않았고, 명식표 신강·신약·용신도 이 여덟 글자 기준입니다.",
         ),
         countLines.join("") || pt("오행 분포를 준비 중입니다."),
         (() => {
@@ -3312,17 +3369,17 @@ function buildOriginPages(reading, western) {
         })(),
       ].join("")),
       card("해석", [
-        pt(`나를 돕는 기운 ${chart.strength?.support ?? "—"}대 나를 쓰게 하는 기운 ${chart.strength?.drain ?? "—"}의 비교로 기운의 세기를 봅니다. 글자 개수 기준이며, 월령·통근 읽기와 다를 수 있습니다.`),
+        pt(`나를 돕는 기운 ${natal.strength?.support ?? "—"}대 나를 쓰게 하는 기운 ${natal.strength?.drain ?? "—"}의 비교로 기운의 세기를 봅니다. ${natal.hourExcluded ? "연·월·일 글자" : "글자 개수"} 기준이며, 월령·통근 읽기와 다를 수 있습니다.`),
         pt(`도움이 되는 기운은 ${favorBundlePhrase(ys.hee, "origin")}, 과하면 부담인 기운은 ${favorBundlePhrase(ys.gi, "origin")}입니다. 옷·식탁·방위에 도움 기운을 먼저 들이면 고르기가 수월합니다.`),
         pt("오행이 부족한 쪽은 ‘더 하려는 욕심’보다 ‘한 가지를 규칙으로 넣는 일’이 효과가 큽니다."),
       ].join("")),
       hideCards,
-      svgShiShenBars(chart.pillars || []),
+      svgShiShenBars(natal.pillars || []),
       shiShenBranchHideTableHtml(chart),
     ]),
   );
 
-  const diShiCards = (chart.pillars || [])
+  const diShiCards = (natal.pillars || [])
     .map((pillar, idx) =>
       card(
         `${pillar.label} 12운성 · ${pillar.diShi || "—"}`,
@@ -3384,13 +3441,13 @@ function buildOriginPages(reading, western) {
           strengthLayerCopy(chart),
         ),
         pt(
-          chart.strength?.strong
+          natal.strength?.strong
             ? "글자 개수로 밀 힘이 커 보여도, 주변 몫까지 혼자 지려 하면 관계가 먼저 피곤해질 수 있습니다. 신강으로 단정하지는 않습니다."
             : "글자 개수로 채움이 필요해 보여도, 역할을 나누면 실력이 드러나기 쉽습니다. 신약으로 단정하지는 않습니다.",
         ),
         pt(ys.layerNote || `명식표 용신 후보는 ${elementMarks(ys.yong)}, 희신 후보는 ${elementMarks(ys.hee)}, 기신 후보는 ${elementMarks(ys.gi)}입니다. 여덟 글자 개수 기준 후보이며 확정이 아닙니다.`),
         pt(`도움이 되는 기운(희신)은 ${favorBundlePhrase(ys.hee, "origin")}이고, 과하면 부담인 기운(기신)은 ${favorBundlePhrase(ys.gi, "origin")}입니다. 억부·조후 후보와 글자가 달라도 맞추지 않습니다.`),
-        pt(`역할로 보면, 나를 키우는 쪽은 ${elementPhrase(chart.strength?.roles?.mine || "—", "origin")}, 배움·돌봄은 ${elementPhrase(chart.strength?.roles?.parent || "—", "origin")}, 표현·결과물은 ${elementPhrase(chart.strength?.roles?.child || "—", "origin")}, 재물은 ${elementPhrase(chart.strength?.roles?.wealth || "—", "origin")}, 자리·책임은 ${elementPhrase(chart.strength?.roles?.officer || "—", "origin")}입니다.`),
+        pt(`역할로 보면, 나를 키우는 쪽은 ${elementPhrase(natal.strength?.roles?.mine || "—", "origin")}, 배움·돌봄은 ${elementPhrase(natal.strength?.roles?.parent || "—", "origin")}, 표현·결과물은 ${elementPhrase(natal.strength?.roles?.child || "—", "origin")}, 재물은 ${elementPhrase(natal.strength?.roles?.wealth || "—", "origin")}, 자리·책임은 ${elementPhrase(natal.strength?.roles?.officer || "—", "origin")}입니다.`),
       ].join("")),
       card("생활 적용", [
         pt(ys.note || "도움이 되는 기운이 들어오는 색·음식·방위를 작은 규칙으로 두면, 운이 막연한 말이 아니라 체크리스트가 됩니다."),
@@ -3427,7 +3484,7 @@ function buildOriginPages(reading, western) {
           pt(`상승(첫인상): ${western.rising?.text || "—"}`),
           pt(`태양 ${western.sun?.name || "—"}자리와 달 ${western.moon?.name || "—"}자리를 겹치면, 말·목표와 ‘언제 쉴지’가 한 메모에 모입니다.`),
           pt("길흉보다 타이밍과 태도를 보세요. 추진할 주와 정리할 주를 달력에 먼저 표시하세요."),
-          pt(engines.bazi?.summary || `네 기둥 ${(chart.pillars || []).map((x) => x.gzKo).join(" ")}.`),
+          pt(engines.bazi?.summary || `네 기둥 ${confirmedPillars(chart).map((x) => x.gzKo).join(" ")}${chart.hourUnknown ? " (시주 미상)" : ""}.`),
           pt(engines.ziwei?.summary || reading.dashboard?.character?.ziwei || "자미두수는 명궁·신궁의 별로 성격을 보조 해석합니다."),
           pt(engines.qimen?.summary || reading.bridge || "기문둔갑은 살림·책상·출입 방위를 생활 동선으로 번역합니다."),
           pt(engines.yijing?.summary || "주역 파생은 ‘지금 이 선택의 태도’를 한 줄로 짚어 줍니다."),
@@ -3514,11 +3571,14 @@ function buildTopicPages(item, reading, western, partLabel) {
     retirement: "이 장은 노후 리듬과 병원 일정만 봅니다. 부업 금액은 재물 장을 따릅니다.",
     family: "이 장은 가족·집안 리듬만 봅니다. 생활비는 재물 장, 일의 속도는 직업 장입니다.",
   };
+  const sitNow = resolveLifeSituation(reading, reportHtmlOptions.analysisYear);
   const personalLines = [
     topicScope[item.id] || "",
     ...situationLines([voiceTopic], voiceCtx).map(takeTopicSituationLine),
     ...halfLines([voiceTopic], voiceCtx),
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .map((line) => overlayCareerYearText(line, sitNow));
   if (item.id === "health") {
     personalLines.splice(
       0,
@@ -4060,6 +4120,11 @@ function buildMonthDetailPages(reading, opts = {}) {
   const hiringAsk = intents.some((row) => row.id === "hiring") || /취업|구직|입사|채용/.test(concernText);
   const jobChangeAsk = intents.some((row) => row.id === "jobChange");
   const promoAsk = intents.some((row) => row.id === "promotion");
+  const businessAsk =
+    topicId === "business" ||
+    selected.includes("business") ||
+    intents.some((row) => row.id === "business") ||
+    /사업|창업|개업/.test(concernText);
   const marriageAsk =
     topicId === "marriage" ||
     selected.includes("marriage") ||
@@ -4077,9 +4142,11 @@ function buildMonthDetailPages(reading, opts = {}) {
       ? "jobChange"
       : promoAsk
         ? "promotion"
-        : careerAsk
-          ? "career"
-          : "";
+        : businessAsk
+          ? "business"
+          : careerAsk
+            ? "career"
+            : "";
   const askedCount = [wealthAsk, Boolean(careerBranch) || successAsk, marriageAsk].filter(Boolean).length;
   if (!opts.oneMonthPerPage && askedCount >= 3) GROUP = Math.min(GROUP, 2);
   const monthFocus =
@@ -4095,9 +4162,11 @@ function buildMonthDetailPages(reading, opts = {}) {
               ? "wealth"
               : marriageAsk
                 ? "relation"
-                : careerAsk
-                  ? "career"
-                  : "mixed";
+                : businessAsk
+                  ? "business"
+                  : careerAsk
+                    ? "career"
+                    : "mixed";
 
   const HIRING_TG = {
     식신: "보여줄 경험·실습·학업을 한 장으로 정리하기 좋은 달입니다.",
@@ -4135,6 +4204,15 @@ function buildMonthDetailPages(reading, opts = {}) {
     if (use === "jobChange") {
       return filledMonthLine(CHANGE_TG[m.tg], `${m.month}월에는 옮길 조건 한 줄만 적으세요.`);
     }
+    if (use === "business") {
+      const raw = String(m.career || "")
+        .replace(/지원·면접·승진·계약/g, "계약·정산")
+        .replace(/채용|이직|생활비|부업|승진|월급|성과급/g, "");
+      return filledMonthLine(
+        overlayCareerYearText(raw, resolveLifeSituation(reading, reportHtmlOptions.analysisYear)),
+        `${m.month}월에는 거래처·고정비·손익분기점 숫자 하나만 맞추세요. 수익을 보장하지 않습니다.`,
+      );
+    }
     if (use === "promotion") {
       return filledMonthLine(
         String(m.career || "").replace(/채용|이직|생활비|부업/g, ""),
@@ -4159,7 +4237,10 @@ function buildMonthDetailPages(reading, opts = {}) {
     return filledMonthLine(raw, `${m.month}월에는 짧은 연락이나 만남 하나만 유지하면 됩니다.`);
   }
   function monthWealthPlain(m) {
-    return filledMonthLine(m.wealth, `${m.month}월에는 들어올 날짜와 나갈 항목만 맞춰 보세요.`);
+    return filledMonthLine(
+      overlayCareerYearText(String(m.wealth || ""), resolveLifeSituation(reading, reportHtmlOptions.analysisYear)),
+      `${m.month}월에는 들어올 날짜와 나갈 항목만 맞춰 보세요.`,
+    );
   }
 
   function monthCardCompact(m, showGuide) {
@@ -4222,14 +4303,16 @@ function buildMonthDetailPages(reading, opts = {}) {
             ? "이직"
             : careerBranch === "promotion"
               ? "승진·평가"
-              : "직장";
+              : careerBranch === "business"
+                ? "사업"
+                : "직장";
       const topicLines =
         monthFocus === "mixed"
           ? [
               wealthAsk ? pt(`재물: ${monthWealthPlain(m)}`) : "",
               careerBranch || successAsk
                 ? pt(
-                    `${successAsk && careerBranch !== "hiring" ? "성공·직장" : careerLabel}: ${monthCareerPlain(m, careerBranch || "career")}`,
+                    `${careerBranch === "business" ? "사업" : successAsk && careerBranch !== "hiring" ? "성공·직장" : careerLabel}: ${monthCareerPlain(m, careerBranch || "career")}`,
                   )
                 : "",
               marriageAsk ? pt(`결혼·인연: ${monthRelationPlain(m)}`) : "",
@@ -4470,6 +4553,16 @@ function reportProductKind(options = {}) {
 }
 
 function closingRecommendCard(options = {}) {
+  if (options.complimentary) {
+    return solidCard(
+      "안내",
+      [
+        p("천기노트와 함께해 주셔서 감사합니다. 이 리포트는 참고용 안내 자료입니다."),
+        `<p>천기노트 홈페이지<br><a href="${REPORT_HOME_URL}">${REPORT_HOME_URL}</a></p>`,
+      ].join(""),
+      "closing-card",
+    );
+  }
   const kind = reportProductKind(options);
   const copy = {
     single: {
@@ -4503,7 +4596,9 @@ function closingRecommendCard(options = {}) {
 function closingPage(reading, pageNo, options = {}) {
   const chart = reading.chart;
   const engines = engineMap(reading);
-  const pillars = (chart.pillars || []).map((x) => x.gzKo).filter(Boolean).join(" · ") || "—";
+  const pillars =
+    (confirmedPillars(chart).map((x) => x.gzKo).filter(Boolean).join(" · ") || "—") +
+    (chart.hourUnknown ? " · 시주미상" : "");
   const senior = seniorLife(reading);
   const concern = String(reading.concern || reading.concernAdvice?.concern || "").trim();
   const sunName = reportWestern(reading, options)?.sun?.name;
@@ -4533,7 +4628,7 @@ function closingPage(reading, pageNo, options = {}) {
       return "질문의 핵심은 다음 자리로 옮길 준비입니다. 경력과 조건을 한 장에 맞춘 뒤, 면담과 큰 서명을 같은 날에 두지 마세요.";
     }
     if (sit.mode === "owner" || sit.asked?.business) {
-      return "질문의 핵심은 매출을 키우는 속도보다 입금일과 고정비가 맞는 달입니다. 확장·채용·광고는 한 번에 하나만 여세요.";
+      return "질문의 핵심은 창업 준비와 초기 운영에서 자금·거래처·고객 확보·매출·고정비·손익분기점을 맞추는 일입니다. 사업 성공이나 수익을 보장하지 않습니다.";
     }
     if (sit.mode === "employee") {
       return "질문의 핵심은 자리의 안정과 이번 달 마감을 나누는 일입니다. 평가와 큰 서명을 같은 날에 두지 마세요.";
@@ -4618,18 +4713,17 @@ export function generateSingleProductHtml(reading, topicId, options = {}) {
   pages.push(traditionalCover(reading, planLabel, singleOpts));
   n = 1;
   pages.push(reportIntroPage(reading, ++n, singleOpts));
-  // 한눈보기·용어는 keep-apart — balance 병합으로 본문이 사라지지 않게
   {
-    let ov = overviewPage(reading, ++n);
-    if (!ov.includes("keep-apart")) ov = ov.replace(/class="page /, 'class="page keep-apart ');
-    pages.push(markFirstToc(ov, "한눈", "사주명식표"));
+    const ovs = overviewPages(reading, n + 1);
+    ovs[0] = markFirstToc(ovs[0], "한눈", "사주명식표");
+    pages.push(...ovs);
+    n += ovs.length;
   }
   {
-    let gloss = glossaryGuidePages(reading, ++n)[0];
-    if (!String(gloss).includes("keep-apart")) {
-      gloss = String(gloss).replace(/class="page /, 'class="page keep-apart ');
-    }
-    pages.push(markFirstToc(gloss, "용어", "핵심 용어"));
+    const gloss = glossaryGuidePages(reading, n + 1);
+    if (gloss[0]) gloss[0] = markFirstToc(gloss[0], "용어", "핵심 용어");
+    pages.push(...gloss);
+    n += gloss.length;
   }
   const isCompatDual =
     Boolean(reading.partner?.dangSaju) &&
@@ -4770,11 +4864,15 @@ export function generateTripleProductHtml(reading, selectedIds = [], options = {
   pages.push(traditionalCover(reading, planLabel, options));
   n = 1;
   pages.push(reportIntroPage(reading, ++n, options));
-  pages.push(overviewPage(reading, ++n));
   {
-    const gloss = glossaryGuidePages(reading, ++n);
+    const ovs = overviewPages(reading, n + 1);
+    pages.push(...ovs);
+    n += ovs.length;
+  }
+  {
+    const gloss = glossaryGuidePages(reading, n + 1);
     pages.push(...gloss);
-    n += gloss.length - 1;
+    n += gloss.length;
   }
 
   const tripleSeed = [
@@ -4998,11 +5096,15 @@ export function generateFullProductHtml(reading, options = {}) {
   );
   n = 1;
   pages.push(reportIntroPage(reading, ++n, options));
-  pages.push(overviewPage(reading, ++n));
   {
-    const gloss = glossaryGuidePages(reading, ++n);
+    const ovs = overviewPages(reading, n + 1);
+    pages.push(...ovs);
+    n += ovs.length;
+  }
+  {
+    const gloss = glossaryGuidePages(reading, n + 1);
     pages.push(...gloss);
-    n += gloss.length - 1;
+    n += gloss.length;
   }
   pages.push(tocPage(++n, analysisYear, { hasConcern }));
 
@@ -5448,7 +5550,7 @@ function applyPaidReportArtPass(pageList, reading = null) {
   for (let i = 0; i < balanced.length; i += 1) {
     const html = balanced[i];
     if (
-      /cover-page|toc-page|目次|book-cover|맺음|closing-card|intro-card|리포트 시작 안내|읽기 순서 안내|이 보고서를 읽는 방법|명리학적 근거 요약|고객님이 가장 궁금해|고객 질문|질문에 대한 직접|맞춤[1-4]/.test(
+      /cover-page|toc-page|目次|book-cover|맺음|closing-card|intro-card|natal-board|사주명식표|四柱圖表|핵심 기질과 인생 흐름 총평|리포트 시작 안내|읽기 순서 안내|이 보고서를 읽는 방법|명리학적 근거 요약|고객님이 가장 궁금해|고객 질문|질문에 대한 직접|맞춤[1-4]/.test(
         html,
       )
     ) {
@@ -5537,17 +5639,20 @@ export function generateProductReportHtml(reading, options = {}) {
   resetReportDedupe();
   try {
     const mode = options.mode || "full";
+    let html;
     if (mode === "single") {
-      return generateSingleProductHtml(
+      html = generateSingleProductHtml(
         reading,
         options.topicId || options.selected?.[0] || "wealth",
         options,
       );
+    } else if (mode === "triple") {
+      html = generateTripleProductHtml(reading, options.selected || [], options);
+    } else {
+      html = generateFullProductHtml(reading, options);
     }
-    if (mode === "triple") {
-      return generateTripleProductHtml(reading, options.selected || [], options);
-    }
-    return generateFullProductHtml(reading, options);
+    assertPaidReportIntegrity(reading, html);
+    return html;
   } finally {
     reportSubject = null;
     reportHtmlOptions = {};

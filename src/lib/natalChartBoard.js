@@ -96,6 +96,16 @@ export function shenshaForPillar(chart, pillar) {
   return tags.join("·") || "—";
 }
 
+/** PDF·표지·한눈 보기가 같은 신강·용신 원천을 쓰게 한다. 시각 미입력이면 시주 정오 글자를 세지 않는다. */
+export function reportNatalContext(chart) {
+  const stats = confirmedNatalStats(chart);
+  return {
+    ...stats,
+    strengthLabel: stats.strength?.label || chart?.strength?.label || "",
+    pillars: confirmedPillars(chart),
+  };
+}
+
 export function yongsinSummary(chart) {
   const fav = [...new Set((chart?.strength?.favorable || []).filter(Boolean))];
   const unfav = [...new Set((chart?.strength?.unfavorable || []).filter(Boolean))];
@@ -117,7 +127,7 @@ export function yongsinSummary(chart) {
       fav.length > 1
         ? `명식표 도움 기운 후보는 ${fav.slice(0, 2).join("·")}입니다. 용신 칸은 그중 첫째(${fav[0]}), 희신 칸은 같은 묶음(${heeList.join("·")})을 적습니다. 월령·통근으로 본 억부 후보와 글자가 달라도 하나로 맞추지 않으며, 확정이 아닙니다.`
         : fav.length
-          ? `명식표 도움 기운 후보는 ${fav[0]}입니다. 여덟 글자 개수 기준이며 월령 억부와 달라도 맞추지 않습니다. 확정이 아닙니다.`
+          ? `명식표 도움 기운 후보는 ${fav[0]}입니다. ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"} 개수 기준이며 월령 억부와 달라도 맞추지 않습니다. 확정이 아닙니다.`
           : "명식표 용신·희신 후보가 짧습니다. 확정하지 않습니다.",
   };
 }

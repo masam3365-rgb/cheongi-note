@@ -10,6 +10,7 @@ import {
   sanitizePersistMeta,
   sanitizePersistenceHint,
 } from "./jsonBlobStore.mjs";
+import { parseBirthClock } from "../src/lib/birthClock.js";
 import {
   acceptedLatpeedOptions,
   defaultPaymentMethod,
@@ -521,7 +522,8 @@ function sanitizePersonProfile(raw) {
   const surname = String(raw.surname || "").trim().slice(0, 5);
   const given = String(raw.given || "").trim().slice(0, 5);
   if (!surname || !given) return null;
-  const unknownTime = Boolean(raw.unknownTime || raw.hour === "" || raw.hour == null);
+  const clock = parseBirthClock(raw);
+  const unknownTime = Boolean(clock.unknown);
   return {
     surname,
     given,
@@ -534,8 +536,8 @@ function sanitizePersonProfile(raw) {
     year,
     month,
     day,
-    hour: unknownTime ? "" : String(Number(raw.hour)),
-    minute: unknownTime ? "" : String(Number(raw.minute === "" || raw.minute == null ? 0 : raw.minute)),
+    hour: unknownTime ? "" : String(clock.hour),
+    minute: unknownTime ? "" : String(clock.minute),
     unknownTime,
     yaja: Boolean(raw.yaja),
     gender,

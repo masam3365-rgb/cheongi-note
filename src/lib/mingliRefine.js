@@ -718,10 +718,10 @@ export function strengthLayerCopy(chart) {
   const a = letter.includes("신강") ? "신강" : letter.includes("신약") ? "신약" : "";
   const b = refine.includes("신강") ? "신강" : refine.includes("신약") ? "신약" : "";
   if (a && b && a !== b) {
-    return `겉으로 드러난 여덟 글자의 개수만 보면 ${a}으로 분류됩니다. 다만 월령과 지장간, 통근까지 고려하면 ${b}으로 해석할 여지도 있어 어느 한쪽으로 단정하지 않습니다.`;
+    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a}으로 분류됩니다. 다만 월령과 지장간, 통근까지 고려하면 ${b}으로 해석할 여지도 있어 어느 한쪽으로 단정하지 않습니다.`;
   }
   if (a) {
-    return `겉으로 드러난 여덟 글자의 개수만 보면 ${a}으로 분류됩니다. 월령과 지장간, 통근까지 보아도 한쪽만으로 단정하지 않습니다.`;
+    return `겉으로 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}의 개수만 보면 ${a}으로 분류됩니다. 월령과 지장간, 통근까지 보아도 한쪽만으로 단정하지 않습니다.`;
   }
   return "신강·신약은 글자 개수와 월령·지장간·통근을 함께 보며, 어느 한쪽으로 단정하지 않습니다.";
 }
@@ -988,7 +988,7 @@ export function customerRefineParagraphs(chart, yearZhi) {
   const rel = analyzeRelationsRefine(chart, []);
   const lines = [];
   lines.push(
-    `명식표의 ${st.legacyLabel}은 드러난 여덟 글자만 센 표시입니다. 나를 받치는 기운 ${st.legacySupport}와 나를 쓰이게 하는 기운 ${st.legacyDrain}을 비교한 값이며, 지장간(기둥 속에 숨은 천간)은 이 숫자에 넣지 않습니다. 글자 개수만으로 신강·신약을 확정하지 않습니다.`,
+    `명식표의 ${st.legacyLabel}은 드러난 ${chart?.hourUnknown ? "연·월·일 여섯 글자" : "여덟 글자"}만 센 표시입니다. 나를 받치는 기운 ${st.legacySupport}와 나를 쓰이게 하는 기운 ${st.legacyDrain}을 비교한 값이며, 지장간(기둥 속에 숨은 천간)은 이 숫자에 넣지 않습니다. 글자 개수만으로 신강·신약을 확정하지 않습니다.`,
   );
   lines.push(
     `태어난 달의 힘(월령)·일지의 뿌리(득지)·지지 속 같은 천간(통근)까지 보면 ${st.refineLabel}${hasBatchim(st.refineLabel) ? "으로" : "로"} 읽을 여지도 있습니다. 글자 개수와 월령·통근은 보는 층이 달라, 서로 다른 판단을 하나로 맞추지 않습니다.`,

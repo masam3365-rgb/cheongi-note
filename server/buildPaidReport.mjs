@@ -8,6 +8,7 @@ import { clampAnalysisYear, defaultAnalysisYear } from "../src/lib/analysisYear.
 import { buildDualPackReports } from "../src/lib/dualPackReport.js";
 import { buildFormFromInput, productMode } from "./reportInput.mjs";
 import { localImprovedHtmlFlags } from "../src/lib/localImprovedIntegration.js";
+import { isComplimentaryOrderType } from "./orderStatuses.mjs";
 
 function pickSelected(input, fallback) {
   if (Array.isArray(input.selected) && input.selected.length) {
@@ -60,16 +61,18 @@ export function buildPaidReport(input) {
   const topicId = String(input.topicId || customSelected[0] || prod.topicId || "wealth");
 
   const flags = explicitReportFlags(input);
+  const complimentary = Boolean(input.complimentary) || isComplimentaryOrderType(input.orderType);
   const htmlOptions =
     prod.mode === "full"
-      ? { mode: "full", analysisYear, ...flags }
+      ? { mode: "full", analysisYear, complimentary, ...flags }
       : prod.mode === "triple"
-        ? { mode: "triple", selected: customSelected.slice(0, 3), analysisYear, ...flags }
+        ? { mode: "triple", selected: customSelected.slice(0, 3), analysisYear, complimentary, ...flags }
         : {
             mode: "single",
             topicId,
             selected: [topicId],
             analysisYear,
+            complimentary,
             ...flags,
           };
 

@@ -20,7 +20,7 @@ import {
   salesSummaryAdmin,
   updateOrder,
 } from "./ordersStore.mjs";
-import { ORDER_STATUSES, ORDER_TYPES } from "./orderStatuses.mjs";
+import { isComplimentaryOrderType, ORDER_STATUSES, ORDER_TYPES } from "./orderStatuses.mjs";
 import {
   getAdminBankSettings,
   getPublicBankTransfer,
@@ -174,6 +174,8 @@ export async function handleAdminReport(req, res) {
   try {
     const body = await readJsonBody(req);
     const orderId = String(body.orderId || "").trim();
+    let complimentary = Boolean(body.complimentary);
+    let orderType = body.orderType;
     if (orderId) {
       const order = await getAdminOrder(orderId);
       if (!order.canGeneratePaidReport) {
@@ -186,9 +188,13 @@ export async function handleAdminReport(req, res) {
         });
         return;
       }
+      complimentary = isComplimentaryOrderType(order.orderType || order.type);
+      orderType = order.orderType || order.type;
     }
     const wantPdf = body.format === "pdf" || body.pdf === true;
     const report = buildPaidReport({
+      complimentary,
+      orderType,
       surname: body.surname,
       given: body.given,
       surnameHanja: body.surnameHanja,
@@ -289,6 +295,10 @@ export async function handleAdminReport(req, res) {
         : null,
     });
   } catch (cause) {
+    if (cause?.code === "REPORT_INTEGRITY") {
+      sendJson(res, 409, { ok: false, error: cause.message, code: "REPORT_INTEGRITY" });
+      return;
+    }
     const status = cause?.status || (cause?.message?.includes("올바르지") ? 400 : 500);
     sendJson(res, status, errorBody(cause, "보고서 생성 실패"));
   }

@@ -129,7 +129,7 @@ export function westernForReport(reading, options = {}) {
           name: "미확정",
           label: "상승 미확정",
           approximate: true,
-          text: "출생 시각 또는 출생지가 없어 상승궁·중천점을 확정하지 않습니다.",
+          text: "출생 시각이 없거나 출생지가 도 단위·미선택이어서 상승궁·중천·하우스를 확정하지 않습니다.",
         },
     planets,
     houses: refine.formalHouses && refine.houses?.length

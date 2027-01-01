@@ -263,7 +263,7 @@ export function buildHealthElementReading(chart, options = {}) {
   const master = dayMasterLabel(chart);
   if (master) {
     personal.push(
-      `일간은 ${master}입니다. 일간은 일주 천간만 가리키고, 일지 오행을 붙여 부르지 않습니다. 명식표 강약 표시는 ${chart.strength?.label || "—"}(여덟 글자 개수)이며 확정이 아닙니다. 지장간 개수와는 따로 셉니다.`,
+      `일간은 ${master}입니다. 일간은 일주 천간만 가리키고, 일지 오행을 붙여 부르지 않습니다. 명식표 강약 표시는 ${chart.strength?.label || "—"}${chart.hourUnknown ? "(연·월·일 여섯 글자)" : "(여덟 글자 개수)"}이며 확정이 아닙니다. 지장간 개수와는 따로 셉니다.`,
     );
   }
   if (monthPillar?.zhiKo || monthSeason) {

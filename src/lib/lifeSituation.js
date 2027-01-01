@@ -21,19 +21,25 @@ export function resolveLifeSituation(reading, analysisYear) {
     jobSeek: /취업|첫 직장|지원 시기|구직|직종|지원서|이력서|면접/.test(q),
     jobChange: /이직/.test(q),
     career: /직장|직업|일 리듬|평가|경력/.test(q),
-    business: /사업|가게|확장|창업|현금 흐름/.test(q),
+    business: /사업|가게|확장|창업|개업|현금 흐름/.test(q),
+    startupConfirmed: /사업|창업|개업/.test(q) && /확정|시작하기로|퇴사 후/.test(q),
+    leaveJob: /퇴사|그만두/.test(q),
     sideJob: /부업|알바|투잡|나눔 수입/.test(q),
     retire: /은퇴|연금|부업|생활비/.test(q),
     health: /건강|병원/.test(q),
     family: /가족|배우자|자녀|결혼/.test(q),
   };
+  const startMonthHit = q.match(/(\d{1,2})\s*월[^.]{0,24}(퇴사|사업|창업|개업)/);
+  asked.startupMonth = startMonthHit ? Number(startMonthHit[1]) : null;
 
   let mode = "general";
-  if (role === "seeker") mode = "seeker";
+  if (asked.startupConfirmed || (asked.business && asked.leaveJob)) mode = "owner";
+  else if (role === "seeker") mode = "seeker";
   else if (role === "student") mode = "student";
   else if (role === "owner") mode = "owner";
   else if (role === "retiree") mode = asked.health || asked.family ? "seniorCare" : "retiree";
   else if (role === "employee" && asked.jobChange) mode = "jobChange";
+  else if (role === "employee" && asked.business) mode = "owner";
   else if (role === "employee") mode = "employee";
   else if (asked.jobSeek) mode = "seeker";
   else if (asked.jobChange) mode = "jobChange";
@@ -126,7 +132,26 @@ export function overlayCareerYearText(text, sit) {
       .replace(/힘을 써도 되는 10년입니다\. 미뤄 둔 자격, 이직, 살림의 판을 하나씩 여세요\./g, "가게의 역할과 정산을 다듬을 수 있는 10년입니다. 한 번에 점포를 키우기보다 입금이 보이는 일부터 남기세요.")
       .replace(/자격, 문서, 공부를 쌓는 10년입니다\. 당장의 현금보다 간판과 실력이 나중에 돈이 됩니다\./g, "허가·계약·정산 서류가 가게를 지키는 10년입니다. 당장의 매출보다 장부가 나중에 돈이 됩니다.")
       .replace(/지원·면접·승진·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "계약·정산·기한 서류가 힘을 받기 쉽습니다. 정해진 절차를 지키세요.")
-      .replace(/면접·승진/g, "계약·정산");
+      .replace(/지원·면접··계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "계약·정산·기한 서류가 힘을 받기 쉽습니다. 정해진 절차를 지키세요.")
+      .replace(/지원·면접·계약 서류가 힘을 받기 쉽습니다\. 정해진 절차와 기한을 지키세요\./g, "계약·정산·기한 서류가 힘을 받기 쉽습니다. 정해진 절차를 지키세요.")
+      .replace(/새 지원보다 지금 맡은 일을 마무리하세요/g, "새 거래처를 늘리기보다 고정비와 이미 받은 일을 정리하세요")
+      .replace(/보고나 지원 일정 중 하나만 잡으세요/g, "거래처 일정과 계약 중 하나만 잡으세요")
+      .replace(/이직 결정보다 역할 범위를 정리하세요/g, "확장 결정보다 고정비와 역할을 정리하세요")
+      .replace(/새 자리보다 맡은 일을 지키는 쪽이 이득입니다/g, "새 판을 키우기보다 지금 거래와 고정비를 지키는 쪽이 이득입니다")
+      .replace(/개업·채용·광고는 미루세요/g, "초기 투자와 고정비를 먼저 맞추세요")
+      .replace(/열지 않고 준비할 달/g, "초기 투자와 고정비를 볼 달")
+      .replace(/개업·채용보다 준비만 하세요/g, "초기 투자 규모와 고정비를 먼저 맞추세요")
+      .replace(/사업 시험과 맡은 일 정리/g, "사업 시험과 계약·정산 정리")
+      .replace(/면접·승진/g, "계약·정산")
+      .replace(/부업/g, "초기 매출")
+      .replace(/승진/g, "거래 확대")
+      .replace(/월급, 성과급, 승진에 묶인 돈이 중심입니다\. 부업은 회사 규정을 확인한 뒤에만 여세요\./g, "매출·입금일·고정비가 중심입니다. 손익분기점 숫자를 먼저 적으세요.")
+      .replace(/직장에서는/g, "사업에서는")
+      .replace(/급여·성과급/g, "매출·입금")
+      .replace(/월급/g, "매출")
+      .replace(/성과급/g, "추가 수입")
+      .replace(/입사지원/g, "거래 제안")
+      .replace(/지원서/g, "제안서");
   }
   if (sit?.mode === "jobChange") {
     return raw

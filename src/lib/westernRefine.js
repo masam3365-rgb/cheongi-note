@@ -277,7 +277,12 @@ function transits2027(natal, timeNatal) {
 export function buildWesternRefine(chart, options = {}) {
   const { hour, minute, hourUnknown } = parseClock(chart);
   const place = resolveRefinePlace(options.birthPlaceId || chart.birthPlaceId || "");
-  const hasPlace = Boolean(options.birthPlaceId || chart.birthPlaceId) && !place.assumed;
+  const hasPlace =
+    Boolean(options.birthPlaceId || chart.birthPlaceId) &&
+    !place.assumed &&
+    place.precise !== false &&
+    place.lat != null &&
+    place.lng != null;
   const solar = chart.solar || {};
   const placeForUtc = hasPlace || place.iana === "Asia/Seoul" ? place : { tz: 9, iana: "Asia/Seoul" };
   const utc = civilToUtcDate(solar, hour, minute, placeForUtc);

@@ -45,7 +45,7 @@ export function svgWuxingBalance(count = {}) {
       <rect width="${w}" height="${h}" fill="#fffdf8"/>
       ${bars}
     </svg>
-    <p class="visual-caption">오행 균형도 · 여덟 글자(천간 넷·지지 넷)만 집계. 지장간은 넣지 않음</p>
+    <p class="visual-caption">오행 균형도 · ${values.reduce((n, v) => n + v.n, 0) === 6 ? "연·월·일 여섯 글자(천간 셋·지지 셋)" : "여덟 글자(천간 넷·지지 넷)"}만 집계. 지장간은 넣지 않음</p>
   </div>`;
 }
 

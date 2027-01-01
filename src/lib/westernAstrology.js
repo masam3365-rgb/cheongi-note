@@ -1,6 +1,6 @@
 /** 출생 시각·출생지 기반 열대 황도 근사 점성학 — 쉬운 일상어 풀이 */
 
-import { resolveBirthPlace } from "./birthPlaces.js";
+import { placeHasPreciseCoords, resolveBirthPlace } from "./birthPlaces.js";
 import { dayMasterPhrase, strengthPhrase } from "./plainTerms.js";
 
 export function signByName(name) {
@@ -250,8 +250,9 @@ function planetBlock(id, long, asc) {
 export function buildWesternAstrology(chart, options = {}) {
   const { hour, minute, hourUnknown } = parseClock(chart);
   const place = resolveBirthPlace(options.birthPlaceId || chart.birthPlaceId || "");
+  const precisePlace = placeHasPreciseCoords(place);
   const longs = approximateLongitudes(chart.solar, hour, minute);
-  const ascLong = ascendantLong(longs.sun, hour, minute, place);
+  const ascLong = ascendantLong(longs.sun, hour, minute, precisePlace ? place : { ...place, lng: 126.978, tz: 9 });
   const sun = signFromLong(longs.sun);
   const moon = signFromLong(longs.moon);
   const rising = signFromLong(ascLong);
@@ -280,19 +281,24 @@ export function buildWesternAstrology(chart, options = {}) {
   ];
   if (hourUnknown) {
     accuracyNotes.push(
-      "출생 시각이 없어 정오(12:00) 기준으로 상승궁·하우스를 참고 계산했습니다. 시간대별 세부 해석은 제한됩니다.",
+      "출생 시각이 없어 상승궁·하우스는 확정하지 않습니다. 정오 참고 계산을 실제 상승으로 읽지 마세요.",
     );
   }
   if (place.assumed) {
     accuracyNotes.push(
-      `출생지를 선택하지 않아 ${place.name} 경도·시간대 기준으로 상승궁·하우스를 근사했습니다.`,
+      `출생지를 선택하지 않아 ${place.name} 경도·시간대는 참고만 합니다. 상승궁은 확정하지 않습니다.`,
+    );
+  } else if (!precisePlace) {
+    accuracyNotes.push(
+      `출생지 ${place.label}입니다. 상세 시·군이 없어 상승궁·하우스는 확정하지 않습니다. 전남 등을 전주로 바꾸지 않았습니다.`,
     );
   } else {
     accuracyNotes.push(`출생지 ${place.name}(경도 ${place.lng}°) 기준으로 상승궁·하우스를 근사했습니다.`);
   }
 
-  const risingText = hourUnknown
-    ? `상승궁(첫인상)은 출생 시각이 없어 ${place.label}·정오 기준 참고값으로 ${signEasy(rising.name)}에 가깝게 읽힙니다. 실제 상승궁은 시각·지역에 따라 달라질 수 있습니다. ${rising.tip}`
+  const withholdAsc = hourUnknown || !precisePlace;
+  const risingText = withholdAsc
+    ? `상승궁(첫인상)은 출생 시각 또는 상세 출생지가 부족해 확정하지 않습니다. ${place.label}만 기록합니다.`
     : `상승궁(첫인상·몸이 세상을 맞는 태도)이 ${signEasy(rising.name)}입니다. ${place.assumed ? `${place.name} 근사 기준이며, ` : `${place.name} 기준이며, `}처음 만난 사람이 당신에게서 먼저 느끼는 분위기가 바로 이 부분입니다. ${rising.tip}`;
 
   return {
@@ -312,14 +318,18 @@ export function buildWesternAstrology(chart, options = {}) {
     },
     rising: {
       ...rising,
-      label: hourUnknown ? `상승 ${rising.name}자리(참고)` : `상승 ${rising.name}자리`,
-      approximate: hourUnknown || place.assumed,
+      name: withholdAsc ? "미확정" : rising.name,
+      label: withholdAsc ? "상승 미확정" : `상승 ${rising.name}자리`,
+      approximate: withholdAsc,
       text: risingText,
     },
+    placeImprecise: Boolean(place.imprecise || !precisePlace),
     planets,
     houses,
     elementCount,
-    summary: `쉽게 말하면, 겉모습의 인상은 상승 ${rising.name}자리(${rising.easy}${hourUnknown || place.assumed ? " · 참고" : ""}), 삶의 목표 감각은 태양 ${sun.name}자리(${sun.easy}), 속마음과 쉬는 방식은 달 ${moon.name}자리(${moon.easy})에 가깝습니다. 세 가지를 함께 보면 ‘왜 첫인상과 속마음이 다르게 느껴지는지’가 훨씬 분명해집니다.`,
+    summary: withholdAsc
+      ? `쉽게 말하면, 상승궁은 시각·상세 지역이 부족해 확정하지 않습니다. 삶의 목표 감각은 태양 ${sun.name}자리(${sun.easy}), 속마음과 쉬는 방식은 달 ${moon.name}자리(${moon.easy})를 참고합니다.`
+      : `쉽게 말하면, 겉모습의 인상은 상승 ${rising.name}자리(${rising.easy}), 삶의 목표 감각은 태양 ${sun.name}자리(${sun.easy}), 속마음과 쉬는 방식은 달 ${moon.name}자리(${moon.easy})에 가깝습니다. 세 가지를 함께 보면 ‘왜 첫인상과 속마음이 다르게 느껴지는지’가 훨씬 분명해집니다.`,
   };
 }
 

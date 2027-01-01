@@ -441,13 +441,15 @@ export async function refitHtmlPagesForPrint(browser, fullHtml) {
         out.push(chunk);
         continue;
       }
+      const keepApartHold =
+        /keep-apart/.test(chunk) && !concernCont && chunkText.length >= 280;
       if (
         !out.length ||
         /cover-page/.test(chunk) ||
         (/\bchapter\b/.test(chunk) && !shortContinuation && !concernCont) ||
         /toc-page|目次/.test(chunk) ||
         /\blast-page\b/.test(chunk) ||
-        (/keep-apart/.test(chunk) && !concernCont)
+        keepApartHold
       ) {
         out.push(chunk);
         continue;
